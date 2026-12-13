@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import br.dev.deliveryintelligence.platform.ConflictException;
+import br.dev.deliveryintelligence.platform.EntitlementExceededException;
 import br.dev.deliveryintelligence.platform.InvalidInputException;
 import br.dev.deliveryintelligence.platform.NotFoundException;
 
@@ -31,6 +32,17 @@ class ApiExceptionHandler {
 	@ExceptionHandler(ObjectOptimisticLockingFailureException.class)
 	ProblemDetail concurrentUpdate() {
 		return problem(HttpStatus.CONFLICT, ConflictException.VERSION_CONFLICT, "O recurso mudou. Recarregue e tente de novo.");
+	}
+
+	@ExceptionHandler(EntitlementExceededException.class)
+	ProblemDetail entitlementExceeded(EntitlementExceededException ex) {
+		ProblemDetail problem = problem(HttpStatus.FORBIDDEN, "ENTITLEMENT_EXCEEDED",
+				"Seu plano não permite esta operação.");
+		problem.setProperty("entitlement", ex.entitlement());
+		if (ex.limit() != null) {
+			problem.setProperty("limit", ex.limit());
+		}
+		return problem;
 	}
 
 	@ExceptionHandler(InvalidInputException.class)

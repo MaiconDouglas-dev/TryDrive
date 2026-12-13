@@ -49,7 +49,8 @@ verificação depende do provedor de e-mail).
 | GET ✅ | `/me` | → `Profile` (padrões com `version: null` se nunca salvo) |
 | PUT ✅ | `/me` | `Profile` completo (+ `version` opcional) → `Profile` |
 | DELETE ⏳ | `/me` | exclusão de conta (assíncrona) — ciclo de LGPD |
-| GET ⏳ | `/me/entitlements` | `{plan:"FREE", entitlements:{"route.max_stops":20,...}}` — ciclo 6 |
+| GET ✅ | `/me/entitlements` | `{plan:{code,name}, source: DEFAULT|SUBSCRIPTION, validUntil, entitlements:{"route.max_stops":20, "import.csv":false, ...}}` |
+| GET ✅ | `/plans` | catálogo ativo: `[{code, name, price:{cents,currency,period}|null, entitlements}]` |
 | GET ✅ | `/vehicles` | → `Vehicle[]` ativos, em ordem de criação |
 | POST ✅ | `/vehicles` | `VehicleInput` → 201 `Vehicle` + `Location` |
 | GET ✅ | `/vehicles/{id}` | → `Vehicle` |
@@ -80,6 +81,7 @@ warnings[], createdAt, version}`.
 | Recurso inexistente **ou de outro usuário** (mesma resposta) | 404 | `NOT_FOUND` |
 | `version` diferente da atual, ou gravação simultânea | 409 | `VERSION_CONFLICT` |
 | Mais de 20 veículos ativos (teto anti-abuso, não limite de plano) | 409 | `VEHICLE_LIMIT_REACHED` |
+| Operação acima do plano (ex.: paradas na rota) | 403 | `ENTITLEMENT_EXCEEDED` + `entitlement`, `limit` |
 
 ## Rotas e importação
 | POST ✅ | `/routes` | `{serviceDate, name?, vehicleId?, start?:{lat,lng,label?}, endMode?, end?}` → 201 `Route` |
@@ -105,7 +107,8 @@ warnings[], createdAt, version}`.
   windowStart, windowEnd, serviceTimeS, notes, parcels:[{id, externalId, complement, status, failureReason, version}], version}`.
 - **Commit:** exige lote revisado (`IMPORT_NOT_READY`) e não usado (`IMPORT_ALREADY_COMMITTED`); depois o lote fica
   somente leitura. Mesma chave de parada junta encomendas, inclusive com paradas que já estavam na rota. Novas paradas
-  entram no fim da sequência. Teto técnico de 500 paradas por rota (`ROUTE_STOP_LIMIT`); o limite de plano vem no ciclo 6.
+  entram no fim da sequência. Limite do plano `route.max_stops` ⇒ 403 `ENTITLEMENT_EXCEEDED` (Free = 20); teto técnico
+  de 500 paradas por rota ⇒ 409 `ROUTE_STOP_LIMIT`. Ver [`docs/product/PLANS.md`](../product/PLANS.md).
 - **Trava (`locked: true`):** prende a parada na posição em que está. Ordem manual que mova parada travada ⇒ 409
   `LOCKED_POSITION_VIOLATED`; que mova parada já visitada (nenhuma encomenda aberta) ⇒ 409 `SETTLED_STOP_MOVED`;
   que não seja permutação exata ⇒ 400 `stopIds`.

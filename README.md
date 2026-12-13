@@ -13,7 +13,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 1 — Core Backend**, ciclos 1 a 5 concluídos (scaffold, identity, perfil/veículos, endereços, rotas/execução) · próximo: planos e entitlements |
+| **Fase atual** | **Fase 1 — Core Backend**, ciclos 1 a 6 concluídos (scaffold, identity, perfil/veículos, endereços, rotas/execução, planos) · próximo: BOLA e PII em logs (fecha a Fase 1) |
 | **Última atualização deste README** | 2026-12-12 |
 
 > ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
@@ -117,7 +117,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | Fase | Objetivo | Status |
 |---|---|---|
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
-| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclos 1 a 5 ✅ |
+| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclos 1 a 6 ✅ |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | ⏳ |
 | 3 — Mobile MVP | App Flutter offline-first | ⏳ |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
@@ -133,8 +133,8 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | 3 | Perfil e veículos (custo/km) | US-301, 302 | ✅ |
 | 4 | Endereços: parser BR, normalização, deduplicação, alertas, importação por colagem | US-401, 403, 404 (prévia) | ✅ (US-402 CSV adiado) |
 | 5 | Rotas, paradas, encomendas, commit da importação, máquina de estados, versões | US-404, 501…504 | ✅ |
-| 6 | Planos e entitlements | US-901 | ⏳ próximo |
-| 7 | Testes automáticos de acesso cruzado (BOLA) em todos os endpoints | US-1001 | ⏳ |
+| 6 | Planos e entitlements | US-901 | ✅ |
+| 7 | Testes automáticos de acesso cruzado (BOLA) em todos os endpoints + PII em logs | US-1001, 1002 | ⏳ próximo |
 
 Roadmap completo: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -210,9 +210,8 @@ Módulos só são criados quando entram em escopo — nada vazio.
 | `users` | Perfil e preferências | ✅ ciclo 3 |
 | `vehicles` | Veículos, consumo, custo/km | ✅ ciclo 3 |
 | `addresses` | Parser BR, normalização, problemas, dedupe, importação (memória de endereços depois) | ✅ ciclo 4 |
-| `deliveries` | Encomendas, paradas, estados, eventos | Fase 1 |
 | `routes` | Rotas, paradas, encomendas, versões, execução (estados + eventos) | ✅ ciclo 5 |
-| `subscriptions` | Planos e entitlements (sem pagamento) | Fase 1 |
+| `subscriptions` | Planos, entitlements e assinaturas (sem cobrança) | ✅ ciclo 6 |
 | `geocoding`, `routing`, `optimization` | Portas + adapters + OR-Tools | Fase 2 |
 | `sync` | Sincronização offline e idempotência | Fase 3 |
 | `finance`, `analytics`, `notifications`, `integrations`, `address-intelligence` | — | Fase 4+ |
@@ -503,7 +502,7 @@ com `Idempotency-Key` · paginação por cursor.
 | Grupo | Endpoints principais |
 |---|---|
 | Auth | ✅ `POST /auth/register`, `/login`, `/refresh`, `/logout`, `/logout-all` · ⏳ `/password/forgot`, `/password/reset` |
-| Usuário | ✅ `GET/PUT /me` · ⏳ `DELETE /me`, `GET /me/entitlements` |
+| Usuário | ✅ `GET/PUT /me`, `GET /me/entitlements`, `GET /plans` · ⏳ `DELETE /me` |
 | Veículos | ✅ `GET/POST /vehicles`, `GET/PUT/DELETE /vehicles/{id}` |
 | Rotas | ✅ `POST/GET /routes`, `GET/PUT/DELETE /routes/{id}`, `POST /routes/{id}/imports/{batchId}/commit`, `PUT /routes/{id}/sequence`, `PUT /routes/{id}/stops/{stopId}`, `GET /routes/{id}/versions` |
 | Execução | ✅ `POST /parcels/{id}/transitions` · ⏳ `/sync` (Fase 3) |

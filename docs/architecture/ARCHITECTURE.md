@@ -46,7 +46,7 @@ Criados **somente quando entram em escopo** (nada vazio):
 | `users` | Perfil, preferências | 1 |
 | `vehicles` | Veículos e custo/km | 1 |
 | `addresses` | Normalização, parser BR, deduplicação, memória de endereços | 1 |
-| `deliveries` | Encomendas, paradas, máquina de estados, eventos | 1 |
+| ~~`deliveries`~~ | Unificado em `routes` no ciclo 5: paradas, encomendas e estados são o mesmo agregado da rota | — |
 | `routes` | Rotas, versões, sequência manual, execução | 1 |
 | `subscriptions` | Planos e entitlements (sem pagamento) | 1 |
 | `geocoding` | Porta + adapters + cache | 2 |

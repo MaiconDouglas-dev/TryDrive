@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 em andamento.** ADRs 0001–0008 aceitas. Ciclos 1–5 concluídos (scaffold, identity, perfil/veículos, endereços/importação, rotas/execução); próximo: planos e entitlements (ciclo 6).
+**Fase 1 em andamento.** ADRs 0001–0008 aceitas. Ciclos 1–6 concluídos (scaffold, identity, perfil/veículos, endereços/importação, rotas/execução, planos/entitlements); próximo: ciclo 7 (BOLA + PII em logs).
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)

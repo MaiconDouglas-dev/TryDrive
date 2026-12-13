@@ -59,9 +59,9 @@ Convenções: PK `id uuid` (UUIDv7 gerado na aplicação, ordenável), `created_
 | `route_version` | ✅ V5 (por enquanto: route_id, number, kind, quality, created_at; métricas na Fase 2) · route_id, number, kind (IMPORT, MANUAL, OPTIMIZED, REOPTIMIZED), objective, quality (OPTIMAL, FEASIBLE_APPROXIMATE, INFEASIBLE, MANUAL), total_distance_m, total_duration_s, estimated_cost_cents, violations jsonb, explanation jsonb, created_by_run_id | Imutável |
 | `route_version_stop` | version_id, stop_id, seq, eta, leg_distance_m, leg_duration_s | unique(version_id, seq), unique(version_id, stop_id) |
 | `optimization_run` | route_id, user_id, strategy, objective, stop_count, matrix_provider, matrix_ms, solve_ms, time_limit_ms, status, baseline jsonb, error_code | Para benchmark e auditoria |
-| `plan` | code (FREE, PRO, PREMIUM, DAY_PASS), name, active | Preço não é regra de código |
-| `plan_entitlement` | plan_id, key, value_int, value_bool | ex.: `route.max_stops=20` |
-| `subscription` | user_id, plan_id, status, starts_at, ends_at, source (MANUAL, STORE, PSP) | Pagamento só na Fase 5 |
+| `plan` | code PK, name, active, price_cents, currency, billing_period, sort_order | ✅ V6. Preço é dado, não código |
+| `plan_entitlement` | plan_code, key, value_int, value_bool | ✅ V6. CHECK: exatamente um valor. Ex.: `route.max_stops=20` |
+| `subscription` | user_id, plan_code, status (ACTIVE, CANCELLED), starts_at, ends_at, source (MANUAL, STORE, PSP) | ✅ V6. Uma ativa por usuário; vigência checada por data. Pagamento só na Fase 5 |
 | `sync_operation` | user_id, idempotency_key, op_type, payload_hash, result jsonb, received_at | unique(user_id, idempotency_key) |
 
 ## 4. Restrições e regras no banco

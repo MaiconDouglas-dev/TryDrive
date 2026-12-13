@@ -154,15 +154,11 @@ public class Route {
 	 */
 	public ImportResult addImportedParcels(List<ImportedParcel> lines, UUID batchId, int maxStops, Supplier<UUID> ids,
 			Instant now) {
-		Map<String, Stop> byKey = new HashMap<>();
-		stops.stream().filter(s -> s.getStopKey() != null).forEach(s -> byKey.put(s.getStopKey(), s));
-		HashSet<String> newKeys = new HashSet<>();
-		long newStops = lines.stream()
-			.filter(l -> l.stopKey() == null || (!byKey.containsKey(l.stopKey()) && newKeys.add(l.stopKey())))
-			.count();
-		if (stops.size() + newStops > maxStops) {
+		if (stops.size() + newStopsFor(lines) > maxStops) {
 			throw new ConflictException(ROUTE_STOP_LIMIT);
 		}
+		Map<String, Stop> byKey = new HashMap<>();
+		stops.stream().filter(s -> s.getStopKey() != null).forEach(s -> byKey.put(s.getStopKey(), s));
 		HashSet<String> existingExternalIds = new HashSet<>();
 		stops.forEach(s -> s.getParcels().stream().map(Parcel::getExternalId).filter(Objects::nonNull)
 			.forEach(e -> existingExternalIds.add(e.toUpperCase(java.util.Locale.ROOT))));
@@ -191,6 +187,13 @@ public class Route {
 		}
 		updatedAt = now;
 		return new ImportResult(created, created.size(), lines.size(), merged, alreadyInRoute);
+	}
+
+	/** Quantas paradas novas estas linhas criariam (o resto junta em paradas existentes ou entre si). */
+	public int newStopsFor(List<ImportedParcel> lines) {
+		HashSet<String> existing = new HashSet<>();
+		stops.stream().map(Stop::getStopKey).filter(Objects::nonNull).forEach(existing::add);
+		return (int) lines.stream().filter(l -> l.stopKey() == null || existing.add(l.stopKey())).count();
 	}
 
 	/**

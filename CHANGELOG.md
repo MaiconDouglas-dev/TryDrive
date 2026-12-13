@@ -5,6 +5,10 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 1 / ciclo 6 — módulo `subscriptions`: planos, entitlements e assinaturas como dados (ADR-0008), catálogo de
+  chaves no código, `GET /api/v1/me/entitlements`, `GET /api/v1/plans`, limite `route.max_stops` aplicado no commit da
+  importação (403 `ENTITLEMENT_EXCEEDED`, sem efeito parcial), plano padrão configurável e vigência por data;
+  migração V6 com os planos semeados; docs/product/PLANS.md; 1 teste unitário e 7 de integração novos.
 - Fase 1 / ciclo 5 — módulo `routes`: rotas do dia (`/api/v1/routes`), commit do lote de importação em paradas e
   encomendas (junta encomendas do mesmo local, inclusive com paradas existentes), versões imutáveis da sequência
   (`IMPORT`, `MANUAL`), ordem manual com travas e paradas visitadas respeitadas, planejamento por parada (prioridade,

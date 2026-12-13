@@ -43,6 +43,14 @@ class RouteTest {
 	}
 
 	@Test
+	void newStopsForCountsOnlyStopsThatWouldBeCreated() {
+		Route route = route();
+		add(route, List.of(line(1, "K1", null, null)));
+		assertThat(route.newStopsFor(List.of(line(1, "K1", null, null), line(2, "K2", null, null),
+				line(3, "K2", null, null), line(4, null, null, null), line(5, null, null, null)))).isEqualTo(3);
+	}
+
+	@Test
 	void stopLimitIsCheckedBeforeChangingAnything() {
 		Route route = route();
 		List<Route.ImportedParcel> lines = List.of(line(1, "K1", null, null), line(2, "K2", null, null));

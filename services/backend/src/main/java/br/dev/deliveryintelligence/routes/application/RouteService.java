@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import br.dev.deliveryintelligence.addresses.ImportCommits;
 import br.dev.deliveryintelligence.platform.ConflictException;
+import br.dev.deliveryintelligence.platform.EntitlementExceededException;
 import br.dev.deliveryintelligence.platform.InvalidInputException;
 import br.dev.deliveryintelligence.platform.NotFoundException;
 import br.dev.deliveryintelligence.platform.Uuid7;
@@ -29,6 +30,8 @@ import br.dev.deliveryintelligence.routes.domain.StopPriority;
 import br.dev.deliveryintelligence.routes.infra.RouteProperties;
 import br.dev.deliveryintelligence.routes.infra.RouteRepository;
 import br.dev.deliveryintelligence.routes.infra.RouteVersionRepository;
+import br.dev.deliveryintelligence.subscriptions.Entitlement;
+import br.dev.deliveryintelligence.subscriptions.Entitlements;
 import br.dev.deliveryintelligence.vehicles.VehicleDirectory;
 
 /** Planejamento de rotas. Toda operação recebe o dono; rota de outro usuário ou arquivada = 404. */
@@ -48,16 +51,19 @@ public class RouteService {
 
 	private final VehicleDirectory vehicleDirectory;
 
+	private final Entitlements entitlements;
+
 	private final RouteProperties properties;
 
 	private final Clock clock;
 
 	RouteService(RouteRepository routes, RouteVersionRepository versions, ImportCommits importCommits,
-			VehicleDirectory vehicleDirectory, RouteProperties properties, Clock clock) {
+			VehicleDirectory vehicleDirectory, Entitlements entitlements, RouteProperties properties, Clock clock) {
 		this.routes = routes;
 		this.versions = versions;
 		this.importCommits = importCommits;
 		this.vehicleDirectory = vehicleDirectory;
+		this.entitlements = entitlements;
 		this.properties = properties;
 		this.clock = clock;
 	}
@@ -112,6 +118,11 @@ public class RouteService {
 					new StopAddress(l.street(), l.number(), l.district(), l.city(), l.state(), l.postalCode()),
 					l.complement(), l.parcelId()))
 			.toList();
+		// Limite do plano (ADR-0008) antes do teto técnico; exceção desfaz também a marcação do lote.
+		int planLimit = entitlements.limit(userId, Entitlement.ROUTE_MAX_STOPS);
+		if (route.getStops().size() + route.newStopsFor(lines) > planLimit) {
+			throw new EntitlementExceededException(Entitlement.ROUTE_MAX_STOPS.key(), planLimit);
+		}
 		Instant now = clock.instant();
 		Route.ImportResult result = route.addImportedParcels(lines, batchId, properties.maxStopsPerRoute(),
 				() -> Uuid7.next(now), now);
