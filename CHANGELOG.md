@@ -5,6 +5,13 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 1 / ciclo 4 — módulo `addresses`: parser determinístico de endereço brasileiro (rua, número, complemento,
+  bairro, cidade, UF, CEP, id da encomenda), normalização, validação CEP × UF, detecção de duplicidades e
+  agrupamento de encomendas do mesmo prédio em uma parada; `POST/GET /api/v1/imports` e revisão por linha
+  (`PUT .../lines/{lineNo}`: aceitar, corrigir, ignorar); migração V4; dataset sintético rotulado de 100 linhas
+  e benchmark (docs/research/ADDRESS_PARSING.md); 33 testes unitários e 9 de integração novos.
+### Changed
+- Contrato: importação deixa de ser aninhada em `/routes/{id}`; o lote liga-se à rota no commit (ciclo 5).
 - Fase 1 / ciclo 3 — módulos `users` e `vehicles`: `GET/PUT /api/v1/me` (perfil e preferências) e CRUD de
   `/api/v1/vehicles` com custo/km calculado (preço ÷ consumo) ou informado, avisos (moto roteada como carro),
   arquivamento, lock otimista por `version` e teto de 20 veículos ativos; migração V3; `CurrentUser` e erros

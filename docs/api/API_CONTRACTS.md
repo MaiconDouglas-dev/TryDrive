@@ -85,12 +85,26 @@ warnings[], createdAt, version}`.
 | POST | `/routes` | `{serviceDate,name,vehicleId,start:{lat,lng}|{addressId},endMode,end?}` → `Route` |
 | GET | `/routes?from=&to=` | lista |
 | GET | `/routes/{id}` | rota + versão atual + paradas |
-| POST | `/routes/{id}/imports` | `{source:"PASTE"|"MANUAL", text}` ou multipart CSV → `ImportBatch` |
-| GET | `/routes/{id}/imports/{batchId}` | linhas com `parsed`, `issues[]` |
-| PATCH | `/routes/{id}/imports/{batchId}/lines/{lineNo}` | `{resolution:"ACCEPTED"|"FIXED"|"IGNORED", fixed?}` |
-| POST | `/routes/{id}/imports/{batchId}/commit` | cria endereços/paradas/encomendas → `{stopsCreated,parcelsCreated,merged}` |
+| POST ✅ | `/imports` | `{source:"PASTE", text}` → 201 `ImportBatch` |
+| GET ✅ | `/imports/{batchId}` | → `ImportBatch` |
+| PUT ✅ | `/imports/{batchId}/lines/{lineNo}` | `{resolution, fields?, version?}` → `ImportBatch` |
+| POST ⏳ | `/routes/{id}/imports/{batchId}/commit` | cria paradas/encomendas → `{stopsCreated,parcelsCreated,merged}` (ciclo 5) |
+| POST ⏳ | `/imports` (multipart CSV) | mapeamento de colunas (US-402) |
 | PATCH | `/routes/{id}/stops/{stopId}` | prioridade, `lockedPosition`, janela, tempo de serviço, notas |
 | PUT | `/routes/{id}/sequence` | ordem manual `{stopIds:[...]}` → nova `RouteVersion(kind=MANUAL)` |
+
+**Importação (ciclo 4).** O lote existe sem rota: é revisado primeiro e ligado à rota no commit (ciclo 5).
+Antes, o contrato aninhava a importação em `/routes/{id}`.
+- Limites: texto ≤ 50.000 caracteres, ≤ 500 linhas não vazias (linhas em branco são ignoradas), linha > 300
+  caracteres é guardada truncada com `LINE_TOO_LONG`.
+- `ImportBatch`: `{id, source, createdAt, stats:{lines, ok, warnings, needsReview, ignored, stops}, readyToCommit,
+  stopGroups:[{stopGroup, lineNos, parcels}], lines:[...], version}`.
+- Linha: `{lineNo, raw, fields:{street, number, complement, district, city, state, postalCode, parcelId}, unparsed,
+  issues:[{code, severity}], status: OK|WARNING|NEEDS_REVIEW|IGNORED, resolution, stopGroup}`.
+- `resolution`: `PENDING`, `ACCEPTED` (aceita os problemas), `FIXED` (exige `fields`; problemas recalculados),
+  `IGNORED` (fora da rota, mas a linha continua guardada). `readyToCommit` = nenhuma linha `NEEDS_REVIEW`.
+- Códigos de problema e regras: [`docs/research/ADDRESS_PARSING.md`](../research/ADDRESS_PARSING.md).
+- Lote de outro usuário ⇒ 404 `NOT_FOUND`; `version` desatualizada ⇒ 409 `VERSION_CONFLICT`.
 
 ## Otimização
 `POST /routes/{id}/optimizations`

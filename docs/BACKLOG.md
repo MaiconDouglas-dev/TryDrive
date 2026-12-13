@@ -29,10 +29,10 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-302** CRUD de veículos com custo/km calculado (consumo × preço) e sobrescrevível. AC: valores em centavos; validação de faixas. P1 · **DONE (2026-12-12, ciclo 3)** — custo/km com 2 casas de centavo; arquivamento; teste de BOLA.
 
 ## EPIC-04 Importação de endereços (Fase 1)
-- **US-401** Colar lista de endereços. AC: cada linha vira `import_line` com campos parseados e `issues`. P0
-- **US-402** Importar CSV com mapeamento de colunas. AC: limite de tamanho; fórmulas CSV neutralizadas. P1
-- **US-403** Detectar duplicados/incompletos/CEP incompatível. AC: dataset sintético de 100 linhas com casos rotulados; precisão medida e registrada. P0
-- **US-404** Agrupar encomendas no mesmo endereço em uma parada. AC: 3 encomendas ⇒ 1 parada, 3 parcels; nada descartado. P0
+- **US-401** Colar lista de endereços. AC: cada linha vira `import_line` com campos parseados e `issues`. P0 · **DONE (2026-12-12, ciclo 4)** — `POST /imports` (PASTE).
+- **US-402** Importar CSV com mapeamento de colunas. AC: limite de tamanho; fórmulas CSV neutralizadas. P1 · **TODO** — adiado do ciclo 4 (P1); precisa de leitor de CSV e mapeamento de colunas.
+- **US-403** Detectar duplicados/incompletos/CEP incompatível. AC: dataset sintético de 100 linhas com casos rotulados; precisão medida e registrada. P0 · **DONE (2026-12-12, ciclo 4)** — 100 linhas sintéticas; ver docs/research/ADDRESS_PARSING.md (números otimistas, validar em campo).
+- **US-404** Agrupar encomendas no mesmo endereço em uma parada. AC: 3 encomendas ⇒ 1 parada, 3 parcels; nada descartado. P0 · **PARCIAL (ciclo 4)** — agrupamento e prévia de paradas prontos e testados; criação das paradas no commit (ciclo 5).
 
 ## EPIC-05 Rotas e execução (Fase 1 API / Fase 3 app)
 - **US-501** Criar rota com início/fim/retorno. P0

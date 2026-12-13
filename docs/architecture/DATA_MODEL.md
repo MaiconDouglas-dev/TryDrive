@@ -51,8 +51,8 @@ Convenções: PK `id uuid` (UUIDv7 gerado na aplicação, ordenável), `created_
 | `geocode_result` | address_id, provider, query_hash, location, confidence, raw_label, fetched_at, expires_at | Respeitar termos de cache de cada provedor |
 | `address_memory` | user_id, address_id, corrected_location geography, entrance_location geography, notes, recurring bool, visits int, avg_service_time_s | Privado; base da futura Address Intelligence |
 | `route` | user_id, vehicle_id, service_date, name, status (DRAFT, PLANNED, IN_PROGRESS, DONE, ARCHIVED), start_location, start_address_id, end_mode (RETURN_TO_START, FIXED_END, OPEN), end_location, current_version_id | |
-| `import_batch` | route_id, user_id, source (MANUAL, PASTE, CSV, …), status, stats jsonb | Extensível para XLSX/OCR |
-| `import_line` | batch_id, line_no, raw_text, parsed jsonb, issues text[], resolution (PENDING, ACCEPTED, FIXED, IGNORED), address_id | Nunca apagar silenciosamente |
+| `import_batch` | user_id, source (PASTE; CSV/XLSX/OCR depois), line_count | ✅ V4. Sem rota até o commit (ciclo 5); estatísticas calculadas na leitura |
+| `import_line` | batch_id, user_id, line_no, raw_text (≤300), too_long, street, number, complement, district, city, state, postal_code, parcel_id, unparsed, issues varchar[], resolution (PENDING, ACCEPTED, FIXED, IGNORED), stop_group | ✅ V4. Campos em colunas (não jsonb) para consulta e CHECK. Nunca apagar silenciosamente |
 | `stop` | route_id, user_id, address_id, priority smallint, locked_position int null, window_start time, window_end time, service_time_s, notes | |
 | `parcel` | stop_id, user_id, external_id, platform, recipient_name_enc, recipient_phone_enc, status, failure_reason, load_slot | Dados de destinatário **opcionais e criptografados** (minimização) |
 | `delivery_event` | parcel_id, user_id, from_status, to_status, reason, device_time, server_time, location geography null, idempotency_key | Append-only |
