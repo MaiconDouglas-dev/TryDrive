@@ -42,9 +42,9 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-505** Abrir navegação externa (Google Maps/Waze) por deep link. P0 (Fase 3)
 
 ## EPIC-06 Otimização (Fase 2)
-- **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0
+- **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0 · **PARCIAL (2026-12-13, ciclo 2.1)** — `/table` com servidor falso; falta motor real (2.2) e `/route`.
 - **US-602** Otimizador OR-Tools com limite de tempo. P0
-- **US-603** Validador independente + baseline NN. AC: propriedade testada em 1.000 instâncias sintéticas: todas as paradas, sem duplicatas, travas respeitadas. P0
+- **US-603** Validador independente + baseline NN. AC: propriedade testada em 1.000 instâncias sintéticas: todas as paradas, sem duplicatas, travas respeitadas. P0 · **DONE (2026-12-13, ciclo 2.1)** — propriedade em 1.000 instâncias sintéticas × 2 objetivos.
 - **US-604** Reotimizar restantes preservando concluídas. P0
 - **US-605** Benchmarks 10/20/50/100/200 (tempo, memória, distância, duração, violações, vs. baseline). P0
 - **US-606** Geocoding: benchmark de provedores com endereços sintéticos/públicos BR. P0

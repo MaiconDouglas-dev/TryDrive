@@ -50,8 +50,8 @@ Criados **somente quando entram em escopo** (nada vazio):
 | `routes` | Rotas, versões, sequência manual, execução | 1 |
 | `subscriptions` | Planos e entitlements (sem pagamento) | 1 |
 | `geocoding` | Porta + adapters + cache | 2 |
-| `routing` | Portas Routing/Matrix + adapter OSRM | 2 |
-| `optimization` | Porta + OR-Tools + estratégias + benchmark | 2 |
+| `routing` | Porta de matriz + adapter OSRM `/table` (✅ ciclo 2.1); `/route` depois | 2 |
+| `optimization` | Problema, validador independente, baselines (✅ ciclo 2.1); OR-Tools e benchmark (2.3) | 2 |
 | `sync` | Endpoint de sincronização offline, idempotência | 3 |
 | `finance`, `analytics`, `notifications`, `integrations`, `address-intelligence` | — | 4+ |
 

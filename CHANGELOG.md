@@ -5,6 +5,11 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 2 / ciclo 2.1 — módulos `routing` e `optimization`: `DistanceMatrixPort` e `TravelMatrix` (assimétrica,
+  inalcançável explícito, sem estimativa em linha reta), adapter OSRM `/table` com timeouts e códigos de erro,
+  `OptimizationProblem` (travas, paradas visitadas, janelas, modos de término), `RouteValidator` independente
+  (cobertura, duplicatas, travas, visitadas, trechos impossíveis, janelas, totais pela matriz) e baselines
+  ordem original e vizinho mais próximo; 23 testes unitários novos, incluindo propriedade em 1.000 instâncias.
 - Fase 1 / ciclo 7 — fechamento da Fase 1: varredura automática de autenticação e BOLA em todos os endpoints com
   inventário obrigatório (`ApiSecuritySweepIT`); máscara de segredos e dados pessoais nos logs (`LogMasker`,
   conversores Logback, `logback-spring.xml`) com teste do fluxo completo (`LogPrivacyIT`); erros de framework em
