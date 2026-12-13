@@ -45,8 +45,8 @@ Convenções: PK `id uuid` (UUIDv7 gerado na aplicação, ordenável), `created_
 | `app_user` | email (citext, unique), password_hash, email_verified_at, status, deleted_at | Soft delete + rotina de anonimização |
 | `refresh_token` | user_id, family_id, token_hash, expires_at, revoked_at, replaced_by, device_label | Só hash é armazenado |
 | `password_reset_token` | user_id, token_hash, expires_at, used_at | Uso único |
-| `user_profile` | user_id PK/FK, display_name, base_city, platforms text[], nav_app, locale, theme, default_service_time_s | |
-| `vehicle` | user_id, type, name, fuel_type, consumption_per_unit numeric, fuel_price_cents, cost_per_km_cents, cost_per_km_override, capacity_volume_l, capacity_weight_kg, active | Dinheiro em centavos (bigint) |
+| `user_profile` | user_id PK/FK, display_name, base_city, platforms varchar(40)[], nav_app, locale, theme, default_service_time_s | ✅ V3. Criado na primeira gravação |
+| `vehicle` | user_id, type, name, fuel_type, consumption_km_per_unit numeric(6,2), fuel_price_cents int, cost_per_km_override_cents numeric(10,2), capacity_volume_l, capacity_weight_kg, archived_at | ✅ V3. Custo/km calculado na leitura (não armazenado); override só quando o usuário informa. Taxa com 2 casas de centavo. Arquivar em vez de apagar |
 | `address` | user_id, raw_text, street, number, complement, district, city, state char(2), postal_code char(8), normalized_key, location geography(Point,4326), geocode_confidence numeric(3,2), geocode_source, status | `normalized_key` para dedupe; unique (user_id, normalized_key) |
 | `geocode_result` | address_id, provider, query_hash, location, confidence, raw_label, fetched_at, expires_at | Respeitar termos de cache de cada provedor |
 | `address_memory` | user_id, address_id, corrected_location geography, entrance_location geography, notes, recurring bool, visits int, avg_service_time_s | Privado; base da futura Address Intelligence |

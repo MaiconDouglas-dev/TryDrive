@@ -25,8 +25,8 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-205** Rate limiting em `/auth/*`. AC: N tentativas ⇒ 429. P0 · **DONE (2026-12-12, ciclo 2)** — por IP (30/min) e por conta (5 falhas/15 min), em memória.
 
 ## EPIC-03 Perfil e veículos (Fase 1)
-- **US-301** Perfil e preferências (app de navegação preferido). P1
-- **US-302** CRUD de veículos com custo/km calculado (consumo × preço) e sobrescrevível. AC: valores em centavos; validação de faixas. P1
+- **US-301** Perfil e preferências (app de navegação preferido). P1 · **DONE (2026-12-12, ciclo 3)** — `GET/PUT /me`.
+- **US-302** CRUD de veículos com custo/km calculado (consumo × preço) e sobrescrevível. AC: valores em centavos; validação de faixas. P1 · **DONE (2026-12-12, ciclo 3)** — custo/km com 2 casas de centavo; arquivamento; teste de BOLA.
 
 ## EPIC-04 Importação de endereços (Fase 1)
 - **US-401** Colar lista de endereços. AC: cada linha vira `import_line` com campos parseados e `issues`. P0

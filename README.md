@@ -13,7 +13,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 1 — Core Backend**, ciclos 1 (scaffold) e 2 (identity) concluídos · próximo: perfil e veículos |
+| **Fase atual** | **Fase 1 — Core Backend**, ciclos 1 (scaffold), 2 (identity) e 3 (perfil e veículos) concluídos · próximo: endereços |
 | **Última atualização deste README** | 2026-12-12 |
 
 > ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
@@ -117,7 +117,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | Fase | Objetivo | Status |
 |---|---|---|
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
-| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclos 1 e 2 ✅ |
+| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclos 1 a 3 ✅ |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | ⏳ |
 | 3 — Mobile MVP | App Flutter offline-first | ⏳ |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
@@ -130,8 +130,8 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 |---|---|---|---|
 | 1 | Scaffold: Spring Boot, PostGIS, Flyway, segurança base, Testcontainers, CI | US-101 | ✅ |
 | 2 | Identity: cadastro, login, refresh rotativo, logout, rate limit | US-201…203, 205 | ✅ (US-204 reset de senha bloqueado: provedor de e-mail) |
-| 3 | Perfil e veículos (custo/km) | US-301, 302 | ⏳ próximo |
-| 4 | Endereços: parser BR, normalização, deduplicação, alertas | US-401…404 | ⏳ |
+| 3 | Perfil e veículos (custo/km) | US-301, 302 | ✅ |
+| 4 | Endereços: parser BR, normalização, deduplicação, alertas | US-401…404 | ⏳ próximo |
 | 5 | Rotas, paradas, encomendas, máquina de estados, versões | US-501…504 | ⏳ |
 | 6 | Planos e entitlements | US-901 | ⏳ |
 | 7 | Testes automáticos de acesso cruzado (BOLA) em todos os endpoints | US-1001 | ⏳ |
@@ -205,10 +205,10 @@ Módulos só são criados quando entram em escopo — nada vazio.
 
 | Módulo | Responsabilidade | Status |
 |---|---|---|
-| `platform` | Configuração transversal (segurança HTTP) | ✅ existe |
-| `identity` | Credenciais, tokens, sessões, reset de senha | Ciclo 2 |
-| `users` | Perfil e preferências | Fase 1 |
-| `vehicles` | Veículos, consumo, custo/km | Fase 1 |
+| `platform` | Segurança HTTP, `CurrentUser`, erros padronizados, UUIDv7, relógio | ✅ |
+| `identity` | Credenciais, tokens, sessões (reset de senha pendente) | ✅ ciclo 2 |
+| `users` | Perfil e preferências | ✅ ciclo 3 |
+| `vehicles` | Veículos, consumo, custo/km | ✅ ciclo 3 |
 | `addresses` | Parser BR, normalização, dedupe, memória de endereços | Fase 1 |
 | `deliveries` | Encomendas, paradas, estados, eventos | Fase 1 |
 | `routes` | Rotas, versões, sequência, execução | Fase 1 |
@@ -502,9 +502,9 @@ com `Idempotency-Key` · paginação por cursor.
 
 | Grupo | Endpoints principais |
 |---|---|
-| Auth | `POST /auth/register`, `/login`, `/refresh`, `/logout`, `/logout-all`, `/password/forgot`, `/password/reset` |
-| Usuário | `GET/PATCH/DELETE /me`, `GET /me/entitlements` |
-| Veículos | `GET/POST /vehicles`, `GET/PATCH/DELETE /vehicles/{id}` |
+| Auth | ✅ `POST /auth/register`, `/login`, `/refresh`, `/logout`, `/logout-all` · ⏳ `/password/forgot`, `/password/reset` |
+| Usuário | ✅ `GET/PUT /me` · ⏳ `DELETE /me`, `GET /me/entitlements` |
+| Veículos | ✅ `GET/POST /vehicles`, `GET/PUT/DELETE /vehicles/{id}` |
 | Rotas | `POST/GET /routes`, `GET /routes/{id}`, `PUT /routes/{id}/sequence`, `PATCH /routes/{id}/stops/{stopId}` |
 | Importação | `POST /routes/{id}/imports`, `PATCH .../lines/{lineNo}`, `POST .../commit` |
 | Otimização | `POST /routes/{id}/optimizations` (assíncrona), `GET .../{runId}`, `GET /routes/{id}/versions` |

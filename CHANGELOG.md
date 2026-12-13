@@ -5,6 +5,13 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 1 / ciclo 3 — módulos `users` e `vehicles`: `GET/PUT /api/v1/me` (perfil e preferências) e CRUD de
+  `/api/v1/vehicles` com custo/km calculado (preço ÷ consumo) ou informado, avisos (moto roteada como carro),
+  arquivamento, lock otimista por `version` e teto de 20 veículos ativos; migração V3; `CurrentUser` e erros
+  padronizados (`NOT_FOUND`, `VERSION_CONFLICT`, `VALIDATION_FAILED`) em `platform`; primeiro teste de acesso
+  cruzado entre usuários (BOLA); 12 testes unitários e 14 de integração novos.
+### Changed
+- Contrato: perfil e veículos usam PUT (substituição completa) em vez de PATCH.
 - Fase 1 / ciclo 2 — módulo `identity`: cadastro, login, refresh rotativo com detecção de reuso, logout e
   logout-all (`/api/v1/auth/*`); senhas Argon2id; access token JWT RS256 de 15 min validado pelo resource server;
   refresh opaco de 30 dias guardado só como SHA-256; rate limit por IP e por conta (429 + `Retry-After`);

@@ -44,11 +44,42 @@ verificação depende do provedor de e-mail).
 | 5 falhas de login na conta em 15 min, ou 30 req/min por IP em `/auth/*` | 429 + `Retry-After` | `RATE_LIMITED` |
 
 ## Usuário e veículos
-| GET/PATCH | `/me` | perfil + preferências |
-| DELETE | `/me` | exclusão de conta (assíncrona) |
-| GET | `/me/entitlements` | `{plan:"FREE", entitlements:{"route.max_stops":20,...}}` |
-| GET/POST | `/vehicles` | lista / cria |
-| GET/PATCH/DELETE | `/vehicles/{id}` | |
+| Método | Caminho | Corpo → Resposta |
+|---|---|---|
+| GET ✅ | `/me` | → `Profile` (padrões com `version: null` se nunca salvo) |
+| PUT ✅ | `/me` | `Profile` completo (+ `version` opcional) → `Profile` |
+| DELETE ⏳ | `/me` | exclusão de conta (assíncrona) — ciclo de LGPD |
+| GET ⏳ | `/me/entitlements` | `{plan:"FREE", entitlements:{"route.max_stops":20,...}}` — ciclo 6 |
+| GET ✅ | `/vehicles` | → `Vehicle[]` ativos, em ordem de criação |
+| POST ✅ | `/vehicles` | `VehicleInput` → 201 `Vehicle` + `Location` |
+| GET ✅ | `/vehicles/{id}` | → `Vehicle` |
+| PUT ✅ | `/vehicles/{id}` | `VehicleInput` completo (+ `version` opcional) → `Vehicle` |
+| DELETE ✅ | `/vehicles/{id}` | → 204 (arquiva; some das listagens, fica para o histórico de rotas) |
+
+**PUT em vez de PATCH (mudança do ciclo 3):** o app sempre tem o objeto inteiro, e substituir tudo evita a
+ambiguidade entre "campo ausente" e "campo apagado". Campo opcional omitido ou `null` = sem valor.
+
+`Profile`: `{displayName?, baseCity?, platforms: [MERCADO_LIVRE|SHOPEE|AMAZON|CARRIER|OWN_ECOMMERCE|OTHER],
+navApp: GOOGLE_MAPS|WAZE|APPLE_MAPS|ASK, locale: pt-BR|en-US|es, theme: SYSTEM|LIGHT|DARK,
+defaultServiceTimeS (0–3600, padrão 120), version}`. O e-mail não está aqui (pertence ao módulo identity).
+
+`VehicleInput`: `{type: MOTORCYCLE|CAR|UTILITY|VAN|OTHER, name (1–60), fuelType: GASOLINE|ETHANOL|FLEX|DIESEL|CNG|ELECTRIC|OTHER,
+consumptionKmPerUnit? (0–200, 2 casas), fuelPriceCents? (1–50000, por unidade), costPerKmOverrideCents? (2 casas),
+capacityVolumeL? (1–100000), capacityWeightKg? (1–50000)}`.
+
+`Vehicle` = `VehicleInput` + `{id, energyUnit: LITER|CUBIC_METER|KWH|UNIT, costPerKm: {cents, source}, routingProfile: "car",
+warnings[], createdAt, version}`.
+- `costPerKm.source`: `OVERRIDE` (valor do usuário, pode incluir manutenção), `FUEL_ONLY` (preço ÷ consumo, só
+  combustível) ou `UNKNOWN` (`cents: null`). `cents` tem 2 casas decimais: é uma taxa, não um valor cobrado.
+- `warnings`: `MOTORCYCLE_ROUTED_AS_CAR` (sem perfil de moto até haver dados, PRD RF-03), `COST_PER_KM_UNKNOWN`.
+
+| Erro | HTTP | `code` |
+|---|---|---|
+| Valor fora da faixa / obrigatório ausente | 400 | `VALIDATION_FAILED` + `field` |
+| Enum desconhecido, JSON inválido, id não-UUID | 400 | — |
+| Recurso inexistente **ou de outro usuário** (mesma resposta) | 404 | `NOT_FOUND` |
+| `version` diferente da atual, ou gravação simultânea | 409 | `VERSION_CONFLICT` |
+| Mais de 20 veículos ativos (teto anti-abuso, não limite de plano) | 409 | `VEHICLE_LIMIT_REACHED` |
 
 ## Rotas e importação
 | POST | `/routes` | `{serviceDate,name,vehicleId,start:{lat,lng}|{addressId},endMode,end?}` → `Route` |
