@@ -108,7 +108,7 @@ class ImportController {
 	}
 
 	record BatchResponse(UUID id, ImportBatch.Source source, Instant createdAt, Stats stats, boolean readyToCommit,
-			List<StopGroup> stopGroups, List<LineResponse> lines, Long version) {
+			UUID committedRouteId, List<StopGroup> stopGroups, List<LineResponse> lines, Long version) {
 
 		static BatchResponse from(ImportBatch b) {
 			List<LineResponse> lines = b.getLines().stream().map(LineResponse::from).toList();
@@ -125,8 +125,9 @@ class ImportController {
 			Stats stats = new Stats(lines.size(), count(byStatus, ImportLine.Status.OK),
 					count(byStatus, ImportLine.Status.WARNING), count(byStatus, ImportLine.Status.NEEDS_REVIEW),
 					count(byStatus, ImportLine.Status.IGNORED), groups.size() + (int) ungrouped);
-			return new BatchResponse(b.getId(), b.getSource(), b.getCreatedAt(), stats, b.isReadyToCommit(), groups,
-					lines, b.getVersion());
+			return new BatchResponse(b.getId(), b.getSource(), b.getCreatedAt(), stats,
+					b.isReadyToCommit() && b.getCommittedRouteId() == null, b.getCommittedRouteId(), groups, lines,
+					b.getVersion());
 		}
 
 		private static int count(Map<ImportLine.Status, Long> byStatus, ImportLine.Status status) {

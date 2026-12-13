@@ -1,0 +1,24 @@
+package br.dev.deliveryintelligence.routes.infra;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.repository.Repository;
+
+import br.dev.deliveryintelligence.routes.domain.Route;
+
+/** Só buscas com o dono; rotas arquivadas são tratadas como inexistentes. */
+public interface RouteRepository extends Repository<Route, UUID> {
+
+	@EntityGraph(attributePaths = "stops")
+	Optional<Route> findByIdAndUserIdAndArchivedAtIsNull(UUID id, UUID userId);
+
+	List<Route> findAllByUserIdAndArchivedAtIsNullAndServiceDateBetweenOrderByServiceDateDescCreatedAtDesc(UUID userId,
+			LocalDate from, LocalDate to);
+
+	Route saveAndFlush(Route route);
+
+}

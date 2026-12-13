@@ -16,6 +16,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import br.dev.deliveryintelligence.platform.ConflictException;
 import br.dev.deliveryintelligence.platform.InvalidInputException;
 
 /**
@@ -53,6 +54,13 @@ public class ImportBatch {
 	@OrderBy("lineNo")
 	private List<ImportLine> lines = new ArrayList<>();
 
+	/** Rota que recebeu as paradas deste lote; depois disso o lote é somente leitura. */
+	@Column(name = "committed_route_id")
+	private UUID committedRouteId;
+
+	@Column(name = "committed_at")
+	private Instant committedAt;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -89,6 +97,7 @@ public class ImportBatch {
 
 	/** Revisão de uma linha. {@code fixed} só vale (e é obrigatório) com {@link LineResolution#FIXED}. */
 	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, Instant now) {
+		requireOpen();
 		ImportLine line = lines.stream().filter(l -> l.getLineNo() == lineNo).findFirst()
 			.orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Import line"));
 		InvalidInputException.check(resolution != null, "resolution", "Obrigatório.");
@@ -102,6 +111,28 @@ public class ImportBatch {
 		line.resolve(resolution);
 		updatedAt = now;
 		analyze();
+	}
+
+	/** Marca o lote como usado pela rota. Exige revisão concluída e lote ainda não usado. */
+	public List<ImportLine> commitTo(UUID routeId, Instant now) {
+		requireOpen();
+		if (!isReadyToCommit()) {
+			throw new ConflictException(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY);
+		}
+		committedRouteId = routeId;
+		committedAt = now;
+		updatedAt = now;
+		return lines.stream().filter(l -> l.getResolution() != LineResolution.IGNORED).toList();
+	}
+
+	private void requireOpen() {
+		if (committedRouteId != null) {
+			throw new ConflictException(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_ALREADY_COMMITTED);
+		}
+	}
+
+	public UUID getCommittedRouteId() {
+		return committedRouteId;
 	}
 
 	private void analyze() {

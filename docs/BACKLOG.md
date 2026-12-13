@@ -32,13 +32,13 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-401** Colar lista de endereços. AC: cada linha vira `import_line` com campos parseados e `issues`. P0 · **DONE (2026-12-12, ciclo 4)** — `POST /imports` (PASTE).
 - **US-402** Importar CSV com mapeamento de colunas. AC: limite de tamanho; fórmulas CSV neutralizadas. P1 · **TODO** — adiado do ciclo 4 (P1); precisa de leitor de CSV e mapeamento de colunas.
 - **US-403** Detectar duplicados/incompletos/CEP incompatível. AC: dataset sintético de 100 linhas com casos rotulados; precisão medida e registrada. P0 · **DONE (2026-12-12, ciclo 4)** — 100 linhas sintéticas; ver docs/research/ADDRESS_PARSING.md (números otimistas, validar em campo).
-- **US-404** Agrupar encomendas no mesmo endereço em uma parada. AC: 3 encomendas ⇒ 1 parada, 3 parcels; nada descartado. P0 · **PARCIAL (ciclo 4)** — agrupamento e prévia de paradas prontos e testados; criação das paradas no commit (ciclo 5).
+- **US-404** Agrupar encomendas no mesmo endereço em uma parada. AC: 3 encomendas ⇒ 1 parada, 3 parcels; nada descartado. P0 · **DONE (2026-12-13, ciclo 5)** — commit do lote cria 1 parada com N encomendas (teste).
 
 ## EPIC-05 Rotas e execução (Fase 1 API / Fase 3 app)
-- **US-501** Criar rota com início/fim/retorno. P0
-- **US-502** Ordem manual gera versão. P0
-- **US-503** Máquina de estados por encomenda. AC: todas as transições inválidas ⇒ 409 (teste parametrizado). P0
-- **US-504** Prioridade, trava de posição, janela de horário por parada. P1
+- **US-501** Criar rota com início/fim/retorno. P0 · **DONE (2026-12-13, ciclo 5)**.
+- **US-502** Ordem manual gera versão. P0 · **DONE (2026-12-13, ciclo 5)** — respeita travas e paradas visitadas.
+- **US-503** Máquina de estados por encomenda. AC: todas as transições inválidas ⇒ 409 (teste parametrizado). P0 · **DONE (2026-12-13, ciclo 5)** — 49 combinações testadas; eventos com horário do dispositivo; idempotência.
+- **US-504** Prioridade, trava de posição, janela de horário por parada. P1 · **DONE (2026-12-13, ciclo 5)** — trava = posição atual.
 - **US-505** Abrir navegação externa (Google Maps/Waze) por deep link. P0 (Fase 3)
 
 ## EPIC-06 Otimização (Fase 2)
@@ -61,7 +61,7 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-901** Entitlements configuráveis e checagem de `route.max_stops`. AC: nenhum preço/limite hardcoded. P1
 
 ## EPIC-10 Segurança e LGPD (contínuo)
-- **US-1001** Testes automáticos BOLA em todos os endpoints. P0
+- **US-1001** Testes automáticos BOLA em todos os endpoints. P0 · **EM ANDAMENTO** — teste de acesso cruzado em todos os endpoints existentes (perfil, veículos, importação, rotas, encomendas).
 - **US-1002** Mascaramento de PII em logs + teste. P0
 - **US-1003** Exclusão de conta e anonimização por retenção. P1
 - **US-1004** Auditoria do APK release com REA (Fase 4). P1

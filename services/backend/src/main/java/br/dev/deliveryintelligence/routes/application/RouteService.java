@@ -1,0 +1,187 @@
+package br.dev.deliveryintelligence.routes.application;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import br.dev.deliveryintelligence.addresses.ImportCommits;
+import br.dev.deliveryintelligence.platform.ConflictException;
+import br.dev.deliveryintelligence.platform.InvalidInputException;
+import br.dev.deliveryintelligence.platform.NotFoundException;
+import br.dev.deliveryintelligence.platform.Uuid7;
+import br.dev.deliveryintelligence.routes.application.RouteViews.CommitResult;
+import br.dev.deliveryintelligence.routes.application.RouteViews.RouteDetails;
+import br.dev.deliveryintelligence.routes.application.RouteViews.RouteSummary;
+import br.dev.deliveryintelligence.routes.application.RouteViews.VersionView;
+import br.dev.deliveryintelligence.routes.domain.Route;
+import br.dev.deliveryintelligence.routes.domain.RouteVersion;
+import br.dev.deliveryintelligence.routes.domain.StopAddress;
+import br.dev.deliveryintelligence.routes.domain.StopPriority;
+import br.dev.deliveryintelligence.routes.infra.RouteProperties;
+import br.dev.deliveryintelligence.routes.infra.RouteRepository;
+import br.dev.deliveryintelligence.routes.infra.RouteVersionRepository;
+import br.dev.deliveryintelligence.vehicles.VehicleDirectory;
+
+/** Planejamento de rotas. Toda operação recebe o dono; rota de outro usuário ou arquivada = 404. */
+@Service
+public class RouteService {
+
+	/** Datas de serviço são do Brasil; o padrão da listagem usa o fuso de Brasília. */
+	static final ZoneId SERVICE_ZONE = ZoneId.of("America/Sao_Paulo");
+
+	static final int MAX_LIST_SPAN_DAYS = 366;
+
+	private final RouteRepository routes;
+
+	private final RouteVersionRepository versions;
+
+	private final ImportCommits importCommits;
+
+	private final VehicleDirectory vehicleDirectory;
+
+	private final RouteProperties properties;
+
+	private final Clock clock;
+
+	RouteService(RouteRepository routes, RouteVersionRepository versions, ImportCommits importCommits,
+			VehicleDirectory vehicleDirectory, RouteProperties properties, Clock clock) {
+		this.routes = routes;
+		this.versions = versions;
+		this.importCommits = importCommits;
+		this.vehicleDirectory = vehicleDirectory;
+		this.properties = properties;
+		this.clock = clock;
+	}
+
+	@Transactional
+	public RouteDetails create(UUID userId, Route.Plan plan) {
+		checkVehicle(userId, plan);
+		Instant now = clock.instant();
+		Route route = routes.saveAndFlush(Route.create(Uuid7.next(now), userId, plan, now));
+		return RouteDetails.of(route, null);
+	}
+
+	@Transactional(readOnly = true)
+	public List<RouteSummary> list(UUID userId, LocalDate from, LocalDate to) {
+		LocalDate today = LocalDate.now(clock.withZone(SERVICE_ZONE));
+		LocalDate start = from != null ? from : today.minusDays(30);
+		LocalDate end = to != null ? to : today.plusDays(30);
+		InvalidInputException.check(!end.isBefore(start), "to", "Deve ser igual ou posterior a from.");
+		InvalidInputException.check(ChronoUnit.DAYS.between(start, end) <= MAX_LIST_SPAN_DAYS, "to",
+				"Intervalo máximo de " + MAX_LIST_SPAN_DAYS + " dias.");
+		return routes.findAllByUserIdAndArchivedAtIsNullAndServiceDateBetweenOrderByServiceDateDescCreatedAtDesc(userId,
+				start, end).stream().map(RouteSummary::of).toList();
+	}
+
+	@Transactional(readOnly = true)
+	public RouteDetails get(UUID userId, UUID routeId) {
+		Route route = owned(userId, routeId);
+		return RouteDetails.of(route, current(route));
+	}
+
+	@Transactional
+	public RouteDetails replacePlan(UUID userId, UUID routeId, Route.Plan plan, Long expectedVersion) {
+		Route route = owned(userId, routeId);
+		ConflictException.requireVersion(expectedVersion, route.getVersion());
+		checkVehicle(userId, plan);
+		route.replacePlan(plan, clock.instant());
+		routes.saveAndFlush(route);
+		return RouteDetails.of(route, current(route));
+	}
+
+	@Transactional
+	public void archive(UUID userId, UUID routeId) {
+		owned(userId, routeId).archive(clock.instant());
+	}
+
+	/** Transforma um lote revisado em paradas e encomendas, numa única transação com a marcação do lote. */
+	@Transactional
+	public CommitResult commitImport(UUID userId, UUID routeId, UUID batchId) {
+		Route route = owned(userId, routeId);
+		List<Route.ImportedParcel> lines = importCommits.commit(userId, batchId, routeId).stream()
+			.map(l -> new Route.ImportedParcel(l.lineNo(), l.stopKey(),
+					new StopAddress(l.street(), l.number(), l.district(), l.city(), l.state(), l.postalCode()),
+					l.complement(), l.parcelId()))
+			.toList();
+		Instant now = clock.instant();
+		Route.ImportResult result = route.addImportedParcels(lines, batchId, properties.maxStopsPerRoute(),
+				() -> Uuid7.next(now), now);
+		RouteVersion current = current(route);
+		if (!result.newStopIds().isEmpty()) {
+			List<UUID> sequence = new ArrayList<>(current == null ? List.of() : current.getStopIds());
+			sequence.addAll(result.newStopIds());
+			current = newVersion(route, current, RouteVersion.Kind.IMPORT, sequence, now);
+		}
+		routes.saveAndFlush(route);
+		return new CommitResult(result.stopsCreated(), result.parcelsCreated(), result.mergedIntoExisting(),
+				result.parcelsAlreadyInRoute(), RouteDetails.of(route, current));
+	}
+
+	/** Ordem manual (US-502): cria uma versão nova; a anterior fica no histórico. */
+	@Transactional
+	public RouteDetails reorder(UUID userId, UUID routeId, List<UUID> stopIds, Long expectedVersion) {
+		Route route = owned(userId, routeId);
+		ConflictException.requireVersion(expectedVersion, route.getVersion());
+		RouteVersion current = current(route);
+		List<UUID> sequence = current == null ? List.of() : current.getStopIds();
+		if (route.checkReorder(sequence, stopIds)) {
+			Instant now = clock.instant();
+			current = newVersion(route, current, RouteVersion.Kind.MANUAL, stopIds, now);
+			routes.saveAndFlush(route);
+		}
+		return RouteDetails.of(route, current);
+	}
+
+	@Transactional
+	public RouteDetails planStop(UUID userId, UUID routeId, UUID stopId, StopPriority priority, boolean locked,
+			LocalTime windowStart, LocalTime windowEnd, Integer serviceTimeS, String notes, Long expectedStopVersion) {
+		Route route = owned(userId, routeId);
+		var stop = route.stop(stopId).orElseThrow(() -> new NotFoundException("Stop"));
+		ConflictException.requireVersion(expectedStopVersion, stop.getVersion());
+		RouteVersion current = current(route);
+		route.planStop(stopId, priority, locked, windowStart, windowEnd, serviceTimeS, notes,
+				current == null ? List.of() : current.getStopIds(), clock.instant());
+		routes.saveAndFlush(route);
+		return RouteDetails.of(route, current);
+	}
+
+	@Transactional(readOnly = true)
+	public List<VersionView> versions(UUID userId, UUID routeId) {
+		Route route = owned(userId, routeId);
+		return versions.findAllByRouteIdOrderByNumberDesc(route.getId()).stream().map(VersionView::of).toList();
+	}
+
+	private RouteVersion newVersion(Route route, RouteVersion previous, RouteVersion.Kind kind, List<UUID> sequence,
+			Instant now) {
+		int number = previous == null ? 1 : previous.getNumber() + 1;
+		RouteVersion version = versions.save(RouteVersion.of(Uuid7.next(now), route.getId(), number, kind, sequence, now));
+		route.currentVersion(version.getId(), now);
+		return version;
+	}
+
+	private RouteVersion current(Route route) {
+		return route.getCurrentVersionId() == null ? null
+				: versions.findByIdAndRouteId(route.getCurrentVersionId(), route.getId()).orElse(null);
+	}
+
+	/** Veículo alheio ou arquivado responde igual a inexistente (400 no campo), sem revelar posse. */
+	private void checkVehicle(UUID userId, Route.Plan plan) {
+		InvalidInputException.check(plan.vehicleId() == null || vehicleDirectory.isActiveVehicleOf(userId, plan.vehicleId()),
+				"vehicleId", "Veículo não encontrado.");
+	}
+
+	private Route owned(UUID userId, UUID routeId) {
+		return routes.findByIdAndUserIdAndArchivedAtIsNull(routeId, userId)
+			.orElseThrow(() -> new NotFoundException("Route"));
+	}
+
+}

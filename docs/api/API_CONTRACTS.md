@@ -82,16 +82,33 @@ warnings[], createdAt, version}`.
 | Mais de 20 veículos ativos (teto anti-abuso, não limite de plano) | 409 | `VEHICLE_LIMIT_REACHED` |
 
 ## Rotas e importação
-| POST | `/routes` | `{serviceDate,name,vehicleId,start:{lat,lng}|{addressId},endMode,end?}` → `Route` |
-| GET | `/routes?from=&to=` | lista |
-| GET | `/routes/{id}` | rota + versão atual + paradas |
+| POST ✅ | `/routes` | `{serviceDate, name?, vehicleId?, start?:{lat,lng,label?}, endMode?, end?}` → 201 `Route` |
+| GET ✅ | `/routes?from=&to=` | resumos (padrão: hoje ± 30 dias; máx. 366 dias) |
+| GET ✅ | `/routes/{id}` | `Route` com versão atual, paradas na sequência e encomendas |
+| PUT ✅ | `/routes/{id}` | plano completo (+ `version`) → `Route` |
+| DELETE ✅ | `/routes/{id}` | 204 (arquiva; some da API, encomendas inclusive) |
+| GET ✅ | `/routes/{id}/versions` | histórico `[{number, kind, quality, stopCount, createdAt}]` |
 | POST ✅ | `/imports` | `{source:"PASTE", text}` → 201 `ImportBatch` |
 | GET ✅ | `/imports/{batchId}` | → `ImportBatch` |
 | PUT ✅ | `/imports/{batchId}/lines/{lineNo}` | `{resolution, fields?, version?}` → `ImportBatch` |
-| POST ⏳ | `/routes/{id}/imports/{batchId}/commit` | cria paradas/encomendas → `{stopsCreated,parcelsCreated,merged}` (ciclo 5) |
+| POST ✅ | `/routes/{id}/imports/{batchId}/commit` | → `{stopsCreated, parcelsCreated, mergedIntoExistingStops, parcelsAlreadyInRoute, route}` |
 | POST ⏳ | `/imports` (multipart CSV) | mapeamento de colunas (US-402) |
-| PATCH | `/routes/{id}/stops/{stopId}` | prioridade, `lockedPosition`, janela, tempo de serviço, notas |
-| PUT | `/routes/{id}/sequence` | ordem manual `{stopIds:[...]}` → nova `RouteVersion(kind=MANUAL)` |
+| PUT ✅ | `/routes/{id}/stops/{stopId}` | `{priority, locked, windowStart?, windowEnd?, serviceTimeS?, notes?, version?}` → `Route` |
+| PUT ✅ | `/routes/{id}/sequence` | `{stopIds:[...], version?}` → `Route` com nova versão `MANUAL` (sem mudança = sem versão) |
+
+**Rotas (ciclo 5).**
+- `Route`: `{id, serviceDate, name, vehicleId, start, endMode: RETURN_TO_START|FIXED_END|OPEN, end, status:
+  PLANNING|IN_PROGRESS|COMPLETED, progress:{stops, stopsCompleted, parcels, delivered, failed, open}, nextStopId,
+  currentVersion:{number, kind: IMPORT|MANUAL|OPTIMIZED|REOPTIMIZED, quality, stopCount, createdAt}, stops:[...], version}`.
+  Nome padrão "Rota dd/MM/aaaa"; `end` obrigatório só com `FIXED_END`; veículo precisa ser do usuário e ativo.
+- Parada: `{id, seq, status: PENDING|ACTIVE|PARTIAL|COMPLETED, address, priority: NORMAL|HIGH|URGENT, locked,
+  windowStart, windowEnd, serviceTimeS, notes, parcels:[{id, externalId, complement, status, failureReason, version}], version}`.
+- **Commit:** exige lote revisado (`IMPORT_NOT_READY`) e não usado (`IMPORT_ALREADY_COMMITTED`); depois o lote fica
+  somente leitura. Mesma chave de parada junta encomendas, inclusive com paradas que já estavam na rota. Novas paradas
+  entram no fim da sequência. Teto técnico de 500 paradas por rota (`ROUTE_STOP_LIMIT`); o limite de plano vem no ciclo 6.
+- **Trava (`locked: true`):** prende a parada na posição em que está. Ordem manual que mova parada travada ⇒ 409
+  `LOCKED_POSITION_VIOLATED`; que mova parada já visitada (nenhuma encomenda aberta) ⇒ 409 `SETTLED_STOP_MOVED`;
+  que não seja permutação exata ⇒ 400 `stopIds`.
 
 **Importação (ciclo 4).** O lote existe sem rota: é revisado primeiro e ligado à rota no commit (ciclo 5).
 Antes, o contrato aninhava a importação em `/routes/{id}`.
@@ -125,9 +142,16 @@ Os números acima são **ilustrativos** (formato), não resultados.
 `GET /routes/{id}/versions` · `POST /routes/{id}/versions/{versionId}/activate`.
 
 ## Execução
-| POST | `/parcels/{id}/transitions` | `{to:"DELIVERED"|"FAILED"|…, reason?, deviceTime, location?}` + `Idempotency-Key` |
+| POST ✅ | `/parcels/{id}/transitions` | `{to, reason?, deviceTime?, location?:{lat,lng}}` + `Idempotency-Key` opcional → `{parcel, event, replayed}` |
 | POST | `/sync` | `{operations:[{idempotencyKey,type,payload,deviceTime}]}` → resultados por operação (`APPLIED`,`DUPLICATE`,`REJECTED{code}`) |
 | GET | `/sync/changes?since=cursor` | alterações do servidor para o app |
+
+**Transições (ciclo 5).** Tabela do PRD §4; fora dela ⇒ 409 `INVALID_TRANSITION`. `FAILED` exige `reason`
+(`RECIPIENT_ABSENT|ADDRESS_NOT_FOUND|REFUSED|ACCESS_DENIED|BUSINESS_CLOSED|DAMAGED|OTHER`); motivo só com `FAILED` ou
+`CANCELLED`. `deviceTime` (horário da ação no celular) aceito até 5 min no futuro e 7 dias no passado; ausente = horário
+do servidor. Cada transição grava um `delivery_event` imutável. `Idempotency-Key` (8–100 caracteres): mesma chave +
+mesma encomenda + mesmo destino ⇒ 200 com o resultado original e `replayed: true`; chave reaproveitada em outra ação ⇒
+409 `IDEMPOTENCY_KEY_REUSED`. `/sync` (lote offline) fica para a Fase 3.
 
 ## Memória de endereços
 | GET | `/addresses/{id}/memory` | |

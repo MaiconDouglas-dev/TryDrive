@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 em andamento.** ADRs 0001–0008 aceitas. Ciclos 1–4 concluídos (scaffold, identity, perfil/veículos, endereços/importação); próximo: rotas e paradas (ciclo 5).
+**Fase 1 em andamento.** ADRs 0001–0008 aceitas. Ciclos 1–5 concluídos (scaffold, identity, perfil/veículos, endereços/importação, rotas/execução); próximo: planos e entitlements (ciclo 6).
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -39,6 +39,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Endereço ≠ parada ≠ encomenda. Duplicidade nunca descarta encomenda silenciosamente.
 - Valores de planos/limites são configuração (entitlements), nunca hardcoded.
 - LLM interpreta e explica; cálculos, rotas e mudanças de estado são serviços determinísticos.
+- Dependência entre módulos só por interface pública no pacote raiz do módulo (ex.: `vehicles.VehicleDirectory`,
+  `addresses.ImportCommits`); `ModularityTests` quebra o build caso contrário.
 - Isolamento por usuário em toda query (anti-IDOR/BOLA): controllers recebem `CurrentUser`; repositórios só
   expõem buscas com `userId` (sem `findById`); recurso alheio → `NotFoundException` (404). Teste de acesso cruzado obrigatório.
 - Logs sem endereço completo, nome/telefone de destinatário, tokens ou senhas.

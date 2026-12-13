@@ -5,6 +5,12 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 1 / ciclo 5 — módulo `routes`: rotas do dia (`/api/v1/routes`), commit do lote de importação em paradas e
+  encomendas (junta encomendas do mesmo local, inclusive com paradas existentes), versões imutáveis da sequência
+  (`IMPORT`, `MANUAL`), ordem manual com travas e paradas visitadas respeitadas, planejamento por parada (prioridade,
+  trava, janela, tempo de atendimento, notas), máquina de estados da encomenda com eventos append-only e
+  `Idempotency-Key`, status e progresso derivados, próxima parada; APIs públicas `VehicleDirectory` e
+  `ImportCommits`; migração V5; 106 testes unitários e 11 de integração novos.
 - Fase 1 / ciclo 4 — módulo `addresses`: parser determinístico de endereço brasileiro (rua, número, complemento,
   bairro, cidade, UF, CEP, id da encomenda), normalização, validação CEP × UF, detecção de duplicidades e
   agrupamento de encomendas do mesmo prédio em uma parada; `POST/GET /api/v1/imports` e revisão por linha
