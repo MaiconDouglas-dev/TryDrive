@@ -15,7 +15,9 @@ import br.dev.deliveryintelligence.identity.domain.WeakPasswordException;
 import br.dev.deliveryintelligence.identity.infra.RetryAfter;
 
 /** Erros RFC 9457 com {@code code} estável (docs/api/API_CONTRACTS.md). */
+/** Precedência máxima: o handler global tem um {@code Exception.class} que, se viesse antes, engoliria estes. */
 @RestControllerAdvice(assignableTypes = AuthController.class)
+@org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
 class IdentityExceptionHandler {
 
 	@ExceptionHandler(InvalidEmailException.class)

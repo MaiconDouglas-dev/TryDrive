@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 em andamento.** ADRs 0001–0008 aceitas. Ciclos 1–6 concluídos (scaffold, identity, perfil/veículos, endereços/importação, rotas/execução, planos/entitlements); próximo: ciclo 7 (BOLA + PII em logs).
+**Fase 1 em andamento.** ADRs 0001–0008 aceitas. **Fase 1 concluída** (7 ciclos), aguardando aprovação do PO para a Fase 2. Resumo: `docs/handoff/PHASE1_REVIEW.md`.
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -43,6 +43,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
   `addresses.ImportCommits`); `ModularityTests` quebra o build caso contrário.
 - Isolamento por usuário em toda query (anti-IDOR/BOLA): controllers recebem `CurrentUser`; repositórios só
   expõem buscas com `userId` (sem `findById`); recurso alheio → `NotFoundException` (404). Teste de acesso cruzado obrigatório.
+- **Endpoint novo** ⇒ classificar em `ApiSecuritySweepIT.INVENTORY` e, se recebe ids, incluir na varredura de BOLA
+  (o build quebra até isso ser feito).
 - Logs sem endereço completo, nome/telefone de destinatário, tokens ou senhas.
 - Sem dados reais em dev/test. Sem tiles/geocoders públicos de demonstração em produção.
 - Sem tokens no repositório; usar variáveis de ambiente (`.env` é ignorado).

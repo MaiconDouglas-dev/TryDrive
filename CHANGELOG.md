@@ -5,6 +5,14 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 1 / ciclo 7 — fechamento da Fase 1: varredura automática de autenticação e BOLA em todos os endpoints com
+  inventário obrigatório (`ApiSecuritySweepIT`); máscara de segredos e dados pessoais nos logs (`LogMasker`,
+  conversores Logback, `logback-spring.xml`) com teste do fluxo completo (`LogPrivacyIT`); erros de framework em
+  RFC 9457 com `code` e sem ecoar valores; revisão da fase (docs/handoff/PHASE1_REVIEW.md); 14 testes unitários e
+  10 de integração novos.
+### Changed
+- `logout-all` passa a usar `CurrentUser` como os demais endpoints; handler de erros de identity com precedência
+  explícita sobre o handler global.
 - Fase 1 / ciclo 6 — módulo `subscriptions`: planos, entitlements e assinaturas como dados (ADR-0008), catálogo de
   chaves no código, `GET /api/v1/me/entitlements`, `GET /api/v1/plans`, limite `route.max_stops` aplicado no commit da
   importação (403 `ENTITLEMENT_EXCEEDED`, sem efeito parcial), plano padrão configurável e vigência por data;

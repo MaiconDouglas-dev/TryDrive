@@ -13,7 +13,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 1 — Core Backend**, ciclos 1 a 6 concluídos (scaffold, identity, perfil/veículos, endereços, rotas/execução, planos) · próximo: BOLA e PII em logs (fecha a Fase 1) |
+| **Fase atual** | **Fase 1 — Core Backend**, **concluída** (7 ciclos), aguardando aprovação do PO · próximo: Fase 2 (Routing Engine) — ver `docs/handoff/PHASE1_REVIEW.md` |
 | **Última atualização deste README** | 2026-12-12 |
 
 > ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
@@ -117,7 +117,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | Fase | Objetivo | Status |
 |---|---|---|
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
-| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclos 1 a 6 ✅ |
+| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | ✅ Concluída — aguardando aprovação |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | ⏳ |
 | 3 — Mobile MVP | App Flutter offline-first | ⏳ |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
@@ -134,7 +134,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | 4 | Endereços: parser BR, normalização, deduplicação, alertas, importação por colagem | US-401, 403, 404 (prévia) | ✅ (US-402 CSV adiado) |
 | 5 | Rotas, paradas, encomendas, commit da importação, máquina de estados, versões | US-404, 501…504 | ✅ |
 | 6 | Planos e entitlements | US-901 | ✅ |
-| 7 | Testes automáticos de acesso cruzado (BOLA) em todos os endpoints + PII em logs | US-1001, 1002 | ⏳ próximo |
+| 7 | Testes automáticos de acesso cruzado (BOLA) em todos os endpoints + PII em logs + erros padronizados | US-1001, 1002 | ✅ |
 
 Roadmap completo: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -675,7 +675,6 @@ Detalhes: [`docs/research/REVERSE_ENGINEERING.md`](docs/research/REVERSE_ENGINEE
 
 | Item | Responsável |
 |---|---|
-| Nenhuma funcionalidade de negócio implementada | Fase 1 em andamento |
 | Token do GitHub MCP | PO |
 | Confirmar se o REA é o "repositório de engenharia reversa" esperado | PO |
 | Política de retenção de dados de destinatários e parecer LGPD | PO + jurídico |

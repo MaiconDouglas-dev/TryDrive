@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logs com máscara de segredos e dados pessoais (US-1002, docs/security/LGPD_REQUIREMENTS.md).
+  Igual ao padrão do Spring Boot, trocando %m por %maskedMsg e %wEx por %maskedEx.
+-->
+<configuration>
+	<conversionRule conversionWord="maskedMsg" class="br.dev.deliveryintelligence.platform.logging.MaskingMessageConverter"/>
+	<conversionRule conversionWord="maskedEx" class="br.dev.deliveryintelligence.platform.logging.MaskingThrowableConverter"/>
+
+	<property name="LOG_EXCEPTION_CONVERSION_WORD" value="%maskedEx"/>
+	<property name="CONSOLE_LOG_PATTERN" value="%clr(%d{${LOG_DATEFORMAT_PATTERN:-yyyy-MM-dd'T'HH:mm:ss.SSSXXX}}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}){} %clr(${PID:-}){magenta} %clr(--- %esb(){APPLICATION_NAME}%esb{APPLICATION_GROUP}[%15.15t] ${LOG_CORRELATION_PATTERN:-}){faint}%clr(%-40.40logger{39}){cyan} %clr(:){faint} %maskedMsg%n%maskedEx"/>
+
+	<include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+	<include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+	<root level="INFO">
+		<appender-ref ref="CONSOLE"/>
+	</root>
+</configuration>

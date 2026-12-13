@@ -36,6 +36,8 @@ dependências (supply chain) · CI/CD · banco · OSRM/serviços internos · fut
 | E | Injeção SQL/CSV formula | JPA parametrizado; escape de `=+-@` em exportações CSV |
 | — | Supply chain | Versões fixadas, Dependabot/renovate, verificação de checksums, SBOM futuro |
 
+Situação dos controles após a Fase 1, com testes que os comprovam: [`docs/handoff/PHASE1_REVIEW.md`](../handoff/PHASE1_REVIEW.md).
+
 ## 4. Segurança física do entregador
 Trajetos e horários revelam rotina. Não expor localização em tempo real a terceiros no MVP; não
 compartilhar rotas; permissões de localização apenas "durante o uso" por padrão.

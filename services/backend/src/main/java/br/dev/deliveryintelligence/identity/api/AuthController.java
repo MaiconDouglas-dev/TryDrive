@@ -12,8 +12,6 @@ import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import br.dev.deliveryintelligence.identity.application.AuthService;
+import br.dev.deliveryintelligence.platform.CurrentUser;
 import br.dev.deliveryintelligence.identity.application.RefreshOutcome;
 import br.dev.deliveryintelligence.identity.application.TokenPair;
 
@@ -64,8 +63,8 @@ class AuthController {
 
 	@PostMapping("/logout-all")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void logoutAll(@AuthenticationPrincipal Jwt jwt) {
-		auth.logoutAll(UUID.fromString(jwt.getSubject()));
+	void logoutAll(CurrentUser user) {
+		auth.logoutAll(user.id());
 	}
 
 	private TokenResponse toResponse(TokenPair tokens) {

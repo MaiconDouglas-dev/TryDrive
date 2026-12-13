@@ -7,6 +7,9 @@ O OpenAPI definitivo será gerado pelo springdoc a partir do código (Fase 1); e
 - IDs UUID. Datas ISO-8601 UTC; `serviceDate` é data local.
 - Dinheiro em centavos (`*Cents`), distâncias em metros (`*M`), durações em segundos (`*S`).
 - Erros: RFC 9457 `application/problem+json` com `code` estável (ex.: `INVALID_TRANSITION`, `ENTITLEMENT_EXCEEDED`).
+  Erros de framework também têm `code`: `MALFORMED_REQUEST` (JSON inválido, enum desconhecido), `VALIDATION_FAILED`
+  (+ `field` e `errors:[{field,message}]`), `INVALID_PARAMETER` (+ `field`), `NOT_FOUND`, `METHOD_NOT_ALLOWED`,
+  `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL_ERROR`. Respostas nunca ecoam o valor enviado.
 - Recurso de outro usuário ⇒ **404**. Conflito de versão ⇒ 409 (`If-Match`/`version`).
 - Mutações vindas do app offline aceitam `Idempotency-Key`.
 - Paginação por cursor: `?limit=&cursor=`.

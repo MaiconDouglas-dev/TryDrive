@@ -1,87 +1,82 @@
-# Última sessão — 2026-12-13 (Fase 1, ciclo 6: planos e entitlements)
+# Última sessão — 2026-12-13 (Fase 1, ciclo 7: fechamento da Fase 1)
 
-_Handoffs anteriores: [ciclo 5](SESSION_2026-12-13_FASE1_CICLO5.md) · [ciclo 4](SESSION_2026-12-12_FASE1_CICLO4.md) · [ciclo 3](SESSION_2026-12-12_FASE1_CICLO3.md) · [ciclo 2](SESSION_2026-12-12_FASE1_CICLO2.md) · [ciclo 1](SESSION_2026-12-12_FASE1_CICLO1.md) · [Fase 0](SESSION_2026-12-12_FASE0.md)._
+_Revisão completa da fase: [`PHASE1_REVIEW.md`](PHASE1_REVIEW.md). Handoffs anteriores: [ciclo 6](SESSION_2026-12-13_FASE1_CICLO6.md) · [ciclo 5](SESSION_2026-12-13_FASE1_CICLO5.md) · [ciclo 4](SESSION_2026-12-12_FASE1_CICLO4.md) · [ciclo 3](SESSION_2026-12-12_FASE1_CICLO3.md) · [ciclo 2](SESSION_2026-12-12_FASE1_CICLO2.md) · [ciclo 1](SESSION_2026-12-12_FASE1_CICLO1.md) · [Fase 0](SESSION_2026-12-12_FASE0.md)._
 
 ## HANDOFF — CHATGPT CTO
 
 **Projeto:** Delivery Intelligence (nome interno provisório). Repositório privado `MaiconDouglas-dev/TryDrive`.
 
-**Fase atual:** Fase 1 — Core Backend. Ciclo 6 (US-901) concluído localmente no branch `feat/entitlements`.
-Ciclos 1–5 na `main` com CI verde. Branches já mergeadas foram apagadas (local e remoto) por instrução do PO; a regra
-vale daqui em diante.
+**Fase atual:** Fase 1 — Core Backend, ciclo 7 (US-1001, US-1002) concluído localmente no branch
+`feat/phase1-hardening`. **Com este ciclo a Fase 1 está concluída**, aguardando aprovação do PO para a Fase 2.
 
-**Objetivo da sessão:** modelo de planos e limites configuráveis (ADR-0008), sem pagamentos, e o primeiro limite
-aplicado de verdade: paradas por rota no plano grátis (PRD: Free = 20).
+**Objetivo da sessão:** provar por testes automáticos que nenhum endpoint atravessa usuários e que nenhum dado
+pessoal vai para os logs; padronizar todos os erros; consolidar a revisão da fase.
 
 **Implementação realizada:**
-- **Módulo `subscriptions`:** `plan` (com preço como dado), `plan_entitlement` (inteiro ou booleano) e
-  `subscription` (origem MANUAL/STORE/PSP; uma ativa por usuário; vigência por data). Catálogo de chaves no código
-  (`Entitlement`: `route.max_stops`, `import.csv`, `ocr.labels`, `finance.basic`, `history.days`,
-  `predictive.delivery`, `ai.copilot`); valores só no banco. Chave ausente = mais restritivo.
-- **API pública `Entitlements`** (`current`, `limit`, `allows`) consumida por `routes`.
-- **Endpoints:** `GET /api/v1/me/entitlements` (plano vigente, origem, validade, valores) e `GET /api/v1/plans`
-  (catálogo para a tela de planos).
-- **Aplicação do limite:** o commit da importação calcula quantas paradas novas seriam criadas e, acima de
-  `route.max_stops`, responde 403 `ENTITLEMENT_EXCEEDED` com chave e limite — na mesma transação, então nem a
-  marcação do lote é gravada.
-- **Migração V6** com os 4 planos semeados (FREE, DAY_PASS, PRO, PREMIUM) e seus valores.
-- **Operação manual** de concessão de plano documentada em `docs/product/PLANS.md` (SQL), já que não há cobrança nem
-  papel de administrador.
+- **Varredura de segurança (`ApiSecuritySweepIT`):**
+  - Inventário: todos os endpoints `/api/**` descobertos do Spring MVC precisam estar classificados (PUBLIC, SELF,
+    CATALOG, OWNED). Endpoint novo quebra o build até ser classificado.
+  - Todo endpoint não público responde 401 sem token.
+  - Todo endpoint SELF/OWNED recebe `CurrentUser` (escopo vindo do token).
+  - BOLA: um intruso autenticado tenta as 14 operações com ids do dono (incluindo lote alheio na própria rota e lote
+    próprio em rota alheia) ⇒ sempre 404 `NOT_FOUND`; referência alheia no corpo (veículo do dono) ⇒ 400; e os dados
+    do dono (rota, veículo, lote, versões) ficam byte a byte iguais depois da varredura.
+- **Logs sem PII (`LogMasker` + `logback-spring.xml`):** padrão do Spring Boot com `%maskedMsg` e `%maskedEx`, que
+  trocam por marcadores e-mail, JWT, Bearer, `senha=`/`token=`/`authorization=`, CEP, CPF, CNPJ, telefone, refresh
+  token opaco e valores ecoados pelo PostgreSQL em erros de constraint ("Key (email)=(…)"). É uma rede de segurança;
+  a regra continua sendo logar só IDs.
+- **`LogPrivacyIT`:** fluxo completo com valores únicos (cadastro, login errado, login, refresh, reuso do refresh,
+  importação, commit, transição válida e inválida) e um log descuidado proposital. Nenhum e-mail, senha, token,
+  rua, CEP ou id de encomenda na saída; o log descuidado sai como `email=[EMAIL] token=[JWT] cep=[CEP]`.
+- **Erros padronizados:** `ApiExceptionHandler` estende o handler do Spring MVC: JSON inválido/enum desconhecido ⇒
+  `MALFORMED_REQUEST` (sem ecoar a mensagem do Jackson, que cita o valor); Bean Validation ⇒ `VALIDATION_FAILED` com
+  `errors`; id malformado ⇒ `INVALID_PARAMETER`; 404/405/415 com `code`; exceção inesperada ⇒ 500 genérico
+  (`INTERNAL_ERROR`) e detalhe só no log mascarado. O handler de identity ganhou precedência explícita.
+- **`logout-all`** passou a usar `CurrentUser`, como os demais.
+- **Revisão da fase** em `docs/handoff/PHASE1_REVIEW.md`: entregas, controles × testes, lacunas, riscos, decisões
+  pendentes consolidadas e proposta de Fase 2.
 
-**Arquivos criados:** `db/migration/V6__plans_and_entitlements.sql`; `subscriptions/{package-info, Entitlement,
-Entitlements}`, `subscriptions/domain/{Plan, EntitlementValue, Subscription}`,
-`subscriptions/application/EntitlementService`, `subscriptions/infra/{PlanRepository, SubscriptionRepository,
-SubscriptionProperties}`, `subscriptions/api/EntitlementController`; `platform/EntitlementExceededException`;
-`subscriptions/api/EntitlementsIT`; `docs/product/PLANS.md`.
+**Arquivos criados:** `platform/logging/{LogMasker, MaskingMessageConverter, MaskingThrowableConverter}`,
+`src/main/resources/logback-spring.xml`; testes `platform/logging/{LogMaskerTest, LogPrivacyIT}`,
+`platform/web/ErrorFormatIT`, `security/ApiSecuritySweepIT`; `docs/handoff/PHASE1_REVIEW.md`.
 
-**Arquivos modificados:** `routes/domain/Route` (`newStopsFor`), `routes/application/RouteService` (checagem do
-plano), `platform/web/ApiExceptionHandler` (403); `RouteTest`; docs: `API_CONTRACTS.md`, `DATA_MODEL.md`,
-`BACKLOG.md`, `CHANGELOG.md`, `README.md`, `CLAUDE.md`.
+**Arquivos modificados:** `platform/web/ApiExceptionHandler`, `identity/api/{AuthController, IdentityExceptionHandler}`;
+docs: `API_CONTRACTS.md`, `BACKLOG.md`, `ROADMAP.md`, `THREAT_MODEL.md`, `CHANGELOG.md`, `README.md`, `CLAUDE.md`.
 
-**Decisões técnicas (para revisão):**
-1. **403 `ENTITLEMENT_EXCEEDED`** (não 402 nem 409): a operação é válida, o plano é que não permite. Leva chave e
-   limite para o app explicar e mostrar planos.
-2. **Chave ausente = mais restritivo** (fail closed) + teste que garante que todo plano ativo define todo o catálogo.
-3. **Preço como dado no plano**, nulo quando indefinido (FREE, DAY_PASS). Sem cobrança.
-4. **Sem endpoint de concessão de plano**: evita autoelevação; concessão manual por SQL até existir pagamento ou papel
-   de administrador.
-5. **Plano padrão por configuração** (`di.subscriptions.default-plan`), não constante.
+**Decisões técnicas:**
+1. **Inventário obrigatório** em vez de varredura "best effort": transforma "lembrar de testar BOLA" em erro de build.
+2. **Máscara na camada de saída** (conversores do Logback), não em cada `log.info`: cobre bibliotecas e exceções.
+3. **Erros sem ecoar entrada:** a mensagem do Jackson e o valor de parâmetros inválidos podem conter dados do
+   usuário; a resposta diz só o campo.
 
-**Alternativas consideradas:** limites em `application.yml` (rejeitado pela ADR-0008: exige deploy); cache dos
-entitlements (desnecessário agora: duas consultas pequenas por commit); papel ADMIN com endpoint de concessão (adiado:
-superfície de ataque sem necessidade imediata).
+**Alternativas consideradas:** filtro de log com regex em appender próprio (equivalente, mais código); logs JSON já
+agora (adiado: a máscara precisaria ser replicada no encoder estruturado); fuzzing de API com ferramenta externa
+(ZAP/Schemathesis — bom para a Fase 4, exige instalar ferramenta).
 
-**MCPs utilizados:** nenhum novo (sem API de biblioteca nova).
+**MCPs utilizados:** Context7 — Logback (conversores customizados, `conversionRule`) e Spring Framework (aplicação
+de `@ControllerAdvice` a qualquer handler). Inspeção dos jars locais do Spring Boot 4.2 (padrão de log, conversor de
+exceções) e do Spring MVC 7.1 (assinaturas do `ResponseEntityExceptionHandler`).
 
 **Engenharia reversa:** não aplicada.
 
-**Testes executados:** `./mvnw -B verify` → **BUILD SUCCESS**, 179 unitários + 66 de integração, 0 falhas.
-- `EntitlementsIT` (7): integridade do catálogo semeado; 401 sem token; usuário sem assinatura ⇒ FREE/DEFAULT;
-  catálogo ordenado com preço vindo do banco; **Free com limite+1 paradas ⇒ 403 sem nenhum efeito (rota vazia, lote
-  ainda livre) e com exatamente o limite ⇒ ok**; assinatura PRO manual vigente eleva o limite só para aquele
-  usuário; assinatura vencida ou de plano inativo ⇒ volta ao padrão. Os testes leem os limites do banco em vez de
-  repeti-los.
-- `RouteTest`: contagem de paradas novas (junções com existentes e entre si).
+**Testes executados:** `./mvnw -B verify` → **BUILD SUCCESS**, 193 unitários + 76 de integração, 0 falhas.
+- `LogMaskerTest` (14): 10 formatos sensíveis mascarados; 4 linhas operacionais intactas (UUIDs, datas, tempos).
+- `ApiSecuritySweepIT` (4), `ErrorFormatIT` (5), `LogPrivacyIT` (1).
+- Log bruto do build inteiro conferido: 0 e-mails, 0 JWT, 0 CEPs sem máscara.
+- Bugs achados e corrigidos: dupla máscara em `Authorization: Bearer`; 404 de rota inexistente saía sem `code`
+  (o handler base do Spring passa corpo nulo e monta o ProblemDetail depois).
 
-**Estado atual:** backend completo para o fluxo do dia, com plano grátis limitado. Nada commitado no branch
-`feat/entitlements`.
+**Estado atual:** Fase 1 completa e verificada: API segura para o fluxo do dia, sem mapa nem otimização.
+Nada commitado no branch `feat/phase1-hardening`.
 
-**Problemas encontrados / riscos:**
-- Valores além de Free = 20 são **hipóteses** (PRO 200, PREMIUM 500, DAY_PASS 200, histórico 7/365 dias, distribuição
-  de recursos). Precisam de decisão comercial.
-- `history.days` e os recursos ainda não implementados (CSV, OCR, finanças, preditivo, copiloto) existem só como dado.
-- Concessão manual por SQL exige acesso ao banco; registrar quem concedeu fica para quando houver painel/admin.
+**Problemas encontrados / riscos:** ver `PHASE1_REVIEW.md` (parser medido só com dados sintéticos, limites em
+memória, sem expurgo de dados de destinatários, logs JSON futuros sem máscara, valores de planos hipotéticos).
 
-**Decisões pendentes:**
-1. Validar os valores dos planos pagos e do passe diário (tabela em `docs/product/PLANS.md`).
-2. Confirmar 403 como resposta de bloqueio de plano.
-3. Pendentes anteriores: atalho de entrega (1 toque), trava = posição atual, provedor de e-mail, retenção de lotes e
-   eventos, exemplos reais de listas, PUT vs PATCH.
+**Decisões pendentes:** 8 itens consolidados em `PHASE1_REVIEW.md` — os mais urgentes: provedor de e-mail, valores dos
+planos, atalho de entrega, política de retenção e **aprovação para iniciar a Fase 2**.
 
-**Próxima etapa sugerida:** Ciclo 7, que fecha a Fase 1 — varredura automática de BOLA cobrindo todos os endpoints
-autenticados (US-1001), mascaramento/garantia de ausência de PII em logs com teste (US-1002), padronização dos erros
-de validação/JSON com `code`, e revisão final da Fase 1 para o CTO.
+**Próxima etapa sugerida:** Fase 2 — Routing Engine, começando por OSRM regional em Docker (medindo RAM real) e as
+portas de geocodificação/roteamento/matriz. **Não iniciada: depende de aprovação.**
 
-**Contexto técnico para revisão:** `subscriptions/application/EntitlementService.java`;
-`subscriptions/domain/Plan.java` (fail closed); `routes/application/RouteService.java#commitImport`;
-`db/migration/V6__plans_and_entitlements.sql`; `subscriptions/api/EntitlementsIT.java`; `docs/product/PLANS.md`.
+**Contexto técnico para revisão:** `security/ApiSecuritySweepIT.java`; `platform/logging/LogMasker.java`;
+`src/main/resources/logback-spring.xml`; `platform/web/ApiExceptionHandler.java`; `docs/handoff/PHASE1_REVIEW.md`.

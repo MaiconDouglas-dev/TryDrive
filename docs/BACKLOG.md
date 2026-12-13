@@ -61,7 +61,7 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-901** Entitlements configuráveis e checagem de `route.max_stops`. AC: nenhum preço/limite hardcoded. P1 · **DONE (2026-12-13, ciclo 6)** — valores além de Free=20 são hipóteses (docs/product/PLANS.md).
 
 ## EPIC-10 Segurança e LGPD (contínuo)
-- **US-1001** Testes automáticos BOLA em todos os endpoints. P0 · **EM ANDAMENTO** — teste de acesso cruzado em todos os endpoints existentes (perfil, veículos, importação, rotas, encomendas).
-- **US-1002** Mascaramento de PII em logs + teste. P0
+- **US-1001** Testes automáticos BOLA em todos os endpoints. P0 · **DONE (2026-12-13, ciclo 7)** — `ApiSecuritySweepIT`: inventário obrigatório, 401 e BOLA em todos os endpoints.
+- **US-1002** Mascaramento de PII em logs + teste. P0 · **DONE (2026-12-13, ciclo 7)** — máscara no Logback + `LogPrivacyIT` no fluxo completo.
 - **US-1003** Exclusão de conta e anonimização por retenção. P1
 - **US-1004** Auditoria do APK release com REA (Fase 4). P1
