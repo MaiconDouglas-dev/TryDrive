@@ -9,6 +9,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
@@ -22,6 +24,17 @@ class ProdProfileIT {
 
 	@Autowired
 	MockMvc mvc;
+
+	/** Em prod a chave é obrigatória; aqui geramos uma só para o teste. */
+	@DynamicPropertySource
+	static void jwtKey(DynamicPropertyRegistry registry) throws Exception {
+		var generator = java.security.KeyPairGenerator.getInstance("RSA");
+		generator.initialize(2048);
+		String pem = "-----BEGIN PRIVATE KEY-----\n" + java.util.Base64.getMimeEncoder()
+			.encodeToString(generator.generateKeyPair().getPrivate().getEncoded()) + "\n-----END PRIVATE KEY-----";
+		registry.add("JWT_PRIVATE_KEY_PEM", () -> pem);
+		registry.add("JWT_KEY_ID", () -> "prod-test");
+	}
 
 	@Test
 	void apiDocsAreNotServedInProduction() throws Exception {

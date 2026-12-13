@@ -23,6 +23,21 @@ spring:
     virtual:
       enabled: true
 
+di:
+  identity:
+    issuer: delivery-intelligence
+    access-token-ttl: 15m
+    refresh-token-ttl: 30d
+    jwt:
+      private-key-pem: ${JWT_PRIVATE_KEY_PEM:}
+      key-id: ${JWT_KEY_ID:dev}
+      allow-ephemeral-key: true   # somente dev/test; desligado no perfil prod
+    rate-limit:
+      requests-per-ip: 30
+      ip-window: 1m
+      login-failures-per-account: 5
+      login-failure-window: 15m
+
 server:
   error:
     include-stacktrace: never

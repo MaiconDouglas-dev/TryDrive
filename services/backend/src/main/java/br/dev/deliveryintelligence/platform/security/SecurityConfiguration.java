@@ -2,18 +2,16 @@ package br.dev.deliveryintelligence.platform.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 
 /**
- * Política HTTP base: API stateless, negar por padrão.
- *
- * <p>Enquanto o módulo identity (ADR-0007) não existe, nenhum endpoint de negócio é acessível.
- * Rotas públicas são listadas explicitamente.
+ * Política HTTP: API stateless autenticada por access token JWT (ADR-0007), negar por padrão.
+ * O {@code JwtDecoder} é fornecido pelo módulo identity. Rotas públicas são listadas explicitamente.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
@@ -25,6 +23,10 @@ class SecurityConfiguration {
 			"/error"
 	};
 
+	static final String[] PUBLIC_AUTH_ENDPOINTS = {
+			"/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"
+	};
+
 	@Bean
 	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {
 		http
@@ -34,10 +36,12 @@ class SecurityConfiguration {
 			.httpBasic(basic -> basic.disable())
 			.formLogin(form -> form.disable())
 			.logout(logout -> logout.disable())
-			.exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-				.anyRequest().authenticated());
+				.requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
+				.anyRequest().authenticated())
+			// 401 com "WWW-Authenticate: Bearer" (RFC 6750) quando o token falta ou é inválido.
+			.oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
 		return http.build();
 	}
 

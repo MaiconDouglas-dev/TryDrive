@@ -5,6 +5,13 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 1 / ciclo 2 — módulo `identity`: cadastro, login, refresh rotativo com detecção de reuso, logout e
+  logout-all (`/api/v1/auth/*`); senhas Argon2id; access token JWT RS256 de 15 min validado pelo resource server;
+  refresh opaco de 30 dias guardado só como SHA-256; rate limit por IP e por conta (429 + `Retry-After`);
+  migração V2 (`app_user`, `refresh_token`); UUIDv7 para IDs; 26 novos testes unitários e 18 de integração.
+### Changed
+- 401 agora traz `WWW-Authenticate: Bearer` (antes: sem desafio).
+- Perfil `prod` exige `JWT_PRIVATE_KEY_PEM` (RSA ≥ 2048 bits, PKCS#8); sem ela, a aplicação não sobe.
 - Fase 1 / ciclo 1: scaffold do backend (Spring Boot 4.2.0, Java 21, Maven Wrapper), Spring Modulith 2.2.0
   com teste de fronteiras, Flyway V1 (postgis, citext), segurança stateless negar-por-padrão (401 sem
   desafio Basic), Actuator health/info, springdoc (desligado no perfil `prod`), imagem PostgreSQL 18 +

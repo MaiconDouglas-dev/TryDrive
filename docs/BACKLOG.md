@@ -18,11 +18,11 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
   - P0 · depende de ADR-0001/0002 · **DONE localmente (2026-12-12)** — CI escrito mas ainda não executado (sem remoto)
 
 ## EPIC-02 Identidade (Fase 1)
-- **US-201** Cadastro e login. AC: senha com hash forte; e-mail duplicado ⇒ 409 genérico; login devolve access+refresh. P0
-- **US-202** Refresh rotativo com detecção de reuso. AC: reutilizar refresh antigo revoga a família (teste). P0
-- **US-203** Logout e logout-all. P0
-- **US-204** Recuperação de senha. AC: resposta idêntica para e-mail inexistente; token uso único, expira. P1
-- **US-205** Rate limiting em `/auth/*`. AC: N tentativas ⇒ 429. P0
+- **US-201** Cadastro e login. AC: senha com hash forte; e-mail duplicado ⇒ 409 genérico; login devolve access+refresh. P0 · **DONE (2026-12-12, ciclo 2)** — Argon2id; 409 `EMAIL_UNAVAILABLE`.
+- **US-202** Refresh rotativo com detecção de reuso. AC: reutilizar refresh antigo revoga a família (teste). P0 · **DONE (2026-12-12, ciclo 2)** — teste `reusingARotatedRefreshTokenRevokesTheWholeFamily`.
+- **US-203** Logout e logout-all. P0 · **DONE (2026-12-12, ciclo 2)**.
+- **US-204** Recuperação de senha. AC: resposta idêntica para e-mail inexistente; token uso único, expira. P1 · **BLOCKED** — precisa de decisão de provedor de e-mail (custo). Verificação de e-mail idem.
+- **US-205** Rate limiting em `/auth/*`. AC: N tentativas ⇒ 429. P0 · **DONE (2026-12-12, ciclo 2)** — por IP (30/min) e por conta (5 falhas/15 min), em memória.
 
 ## EPIC-03 Perfil e veículos (Fase 1)
 - **US-301** Perfil e preferências (app de navegação preferido). P1

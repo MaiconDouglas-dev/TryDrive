@@ -11,3 +11,10 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+di:
+  identity:
+    jwt:
+      private-key-pem: ${JWT_PRIVATE_KEY_PEM}   # obrigatório: RSA >= 2048 bits, PKCS#8 PEM
+      key-id: ${JWT_KEY_ID}
+      allow-ephemeral-key: false

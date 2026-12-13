@@ -21,6 +21,8 @@
 		<!-- Versões fora do BOM do Spring Boot: fixadas e verificadas no Maven Central em 2026-12-12 -->
 		<spring-modulith.version>2.2.0</spring-modulith.version>
 		<springdoc.version>3.3.0</springdoc.version>
+		<!-- Exigido pelo Argon2PasswordEncoder (Spring Security 7.2 não gerencia a versão) -->
+		<bouncycastle.version>1.87</bouncycastle.version>
 	</properties>
 
 	<dependencies>
@@ -31,6 +33,15 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.bouncycastle</groupId>
+			<artifactId>bcprov-jdk18on</artifactId>
+			<version>${bouncycastle.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -13,7 +13,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 1 — Core Backend**, ciclo 1 (scaffold) concluído · próximo: módulo `identity` |
+| **Fase atual** | **Fase 1 — Core Backend**, ciclos 1 (scaffold) e 2 (identity) concluídos · próximo: perfil e veículos |
 | **Última atualização deste README** | 2026-12-12 |
 
 > ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
@@ -117,7 +117,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | Fase | Objetivo | Status |
 |---|---|---|
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
-| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclo 1 ✅ |
+| **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | 🟡 Em andamento — ciclos 1 e 2 ✅ |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | ⏳ |
 | 3 — Mobile MVP | App Flutter offline-first | ⏳ |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
@@ -129,8 +129,8 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | # | Ciclo | Backlog | Status |
 |---|---|---|---|
 | 1 | Scaffold: Spring Boot, PostGIS, Flyway, segurança base, Testcontainers, CI | US-101 | ✅ |
-| 2 | Identity: cadastro, login, refresh rotativo, logout, reset de senha, rate limit | US-201…205 | ⏳ próximo |
-| 3 | Perfil e veículos (custo/km) | US-301, 302 | ⏳ |
+| 2 | Identity: cadastro, login, refresh rotativo, logout, rate limit | US-201…203, 205 | ✅ (US-204 reset de senha bloqueado: provedor de e-mail) |
+| 3 | Perfil e veículos (custo/km) | US-301, 302 | ⏳ próximo |
 | 4 | Endereços: parser BR, normalização, deduplicação, alertas | US-401…404 | ⏳ |
 | 5 | Rotas, paradas, encomendas, máquina de estados, versões | US-501…504 | ⏳ |
 | 6 | Planos e entitlements | US-901 | ⏳ |
@@ -436,7 +436,7 @@ desde o primeiro dia:
 - Postgres de dev exposto só em `127.0.0.1`.
 
 ### Obrigatório nos próximos ciclos
-- Senhas com hash forte (Argon2id preferido); JWT de ~15 min + refresh token opaco rotativo com detecção de reuso (ADR-0007).
+- ✅ Ciclo 2: senhas Argon2id; JWT de 15 min + refresh opaco rotativo com detecção de reuso (ADR-0007); rate limit em `/auth/*`.
 - Isolamento por usuário em toda query; recurso de outro usuário responde **404**; testes automáticos de acesso cruzado.
 - Rate limiting em autenticação e otimização.
 - Logs **sem** endereço completo, nome/telefone de destinatário, tokens ou senhas.
@@ -663,7 +663,8 @@ Detalhes: [`docs/research/REVERSE_ENGINEERING.md`](docs/research/REVERSE_ENGINEE
 | `failed to connect to the docker API` | Docker Desktop parado | Abra o Docker Desktop e confira com `docker info` |
 | Testes `*IT` falham com erro do Testcontainers | Docker indisponível | Mesmo caso acima |
 | Primeira execução de testes lenta (~1 min) | Construção da imagem PostGIS | Normal; as seguintes usam cache |
-| Log mostra `Using generated security password` | Spring cria usuário em memória enquanto não há `identity` | Inofensivo (Basic/form desligados); some no ciclo 2 |
+| Log: `Nenhuma chave JWT configurada: usando chave efêmera` | Dev sem `JWT_PRIVATE_KEY_PEM` | Normal em dev; tokens perdem validade ao reiniciar. Em `prod` a app não sobe sem a chave |
+| `429 RATE_LIMITED` em testes manuais | Limite de `/auth/*` (30/min por IP, 5 falhas/15 min por conta) | Espere o `Retry-After` ou reinicie a app (contadores em memória) |
 | `CREATE EXTENSION postgis` falha em servidor | Usuário sem privilégio | Criar extensões com papel administrativo; app usa papel comum |
 | `/v3/api-docs` dá 4xx | Perfil `prod` ativo | Esperado; use o perfil padrão em dev |
 | Postgres lento no Mac | Imagem amd64 emulada | Use a imagem do projeto (`infrastructure/docker/postgis`), nativa em arm64 |

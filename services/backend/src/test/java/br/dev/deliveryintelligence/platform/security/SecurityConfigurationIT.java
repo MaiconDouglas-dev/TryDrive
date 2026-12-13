@@ -35,10 +35,10 @@ class SecurityConfigurationIT {
 	}
 
 	@Test
-	void anyOtherEndpointRequiresAuthenticationWithoutBasicChallenge() throws Exception {
+	void anyOtherEndpointRequiresBearerAuthenticationNotBasic() throws Exception {
 		mvc.perform(get("/api/v1/routes"))
 			.andExpect(status().isUnauthorized())
-			.andExpect(header().doesNotExist("WWW-Authenticate"));
+			.andExpect(header().string("WWW-Authenticate", org.hamcrest.Matchers.startsWith("Bearer")));
 	}
 
 	@Test

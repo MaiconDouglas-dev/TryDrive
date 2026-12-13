@@ -14,13 +14,34 @@ O OpenAPI definitivo será gerado pelo springdoc a partir do código (Fase 1); e
 ## Auth
 | Método | Caminho | Corpo → Resposta |
 |---|---|---|
-| POST | `/auth/register` | `{email,password,displayName}` → 201 `{userId}` (e-mail de verificação) |
-| POST | `/auth/login` | `{email,password,deviceLabel}` → `{accessToken,expiresIn,refreshToken}` |
-| POST | `/auth/refresh` | `{refreshToken}` → novo par (rotação) |
-| POST | `/auth/logout` | `{refreshToken}` → 204 |
-| POST | `/auth/logout-all` | → 204 |
-| POST | `/auth/password/forgot` | `{email}` → 202 sempre |
-| POST | `/auth/password/reset` | `{token,newPassword}` → 204 |
+| POST | `/auth/register` ✅ | `{email,password}` → 201 `{userId}` |
+| POST | `/auth/login` ✅ | `{email,password,deviceLabel?}` → 200 `TokenResponse` |
+| POST | `/auth/refresh` ✅ | `{refreshToken}` → 200 `TokenResponse` (rotação) |
+| POST | `/auth/logout` ✅ | `{refreshToken}` → 204 (idempotente) |
+| POST | `/auth/logout-all` ✅ | Bearer → 204 (revoga todos os refresh do usuário) |
+| POST | `/auth/password/forgot` ⏳ | `{email}` → 202 sempre — depende de provedor de e-mail |
+| POST | `/auth/password/reset` ⏳ | `{token,newPassword}` → 204 |
+
+✅ implementado no ciclo 2 · ⏳ planejado. `displayName` e verificação de e-mail foram adiados (perfil no ciclo 3;
+verificação depende do provedor de e-mail).
+
+`TokenResponse`: `{tokenType:"Bearer", accessToken, expiresIn (s), refreshToken, refreshTokenExpiresAt}`.
+- **Access token:** JWT RS256, 15 min, header `kid`, claims `iss, sub (userId), iat, exp, jti`. Sem e-mail ou outro dado pessoal.
+- **Refresh token:** opaco (32 bytes aleatórios, base64url, 43 caracteres), 30 dias; o banco guarda só o SHA-256.
+  Cada uso gera um novo e invalida o anterior. Reapresentar um token já trocado revoga a família inteira (todas as
+  sessões daquele login), e o usuário precisa entrar de novo.
+- **Logout:** o access token já emitido continua válido até expirar (≤ 15 min). Aceito pela ADR-0007.
+
+| Erro | HTTP | `code` |
+|---|---|---|
+| E-mail malformado | 400 | `INVALID_EMAIL` |
+| Senha fraca (`reason`: `TOO_SHORT`, `TOO_LONG`, `TOO_COMMON`, `SAME_AS_EMAIL`) | 400 | `WEAK_PASSWORD` |
+| Corpo inválido (Bean Validation) | 400 | — |
+| E-mail já cadastrado | 409 | `EMAIL_UNAVAILABLE` |
+| E-mail/senha errados ou conta desativada (mesma resposta) | 401 | `INVALID_CREDENTIALS` |
+| Refresh inválido, expirado, revogado ou reutilizado | 401 | `INVALID_REFRESH_TOKEN` |
+| Sem Bearer / Bearer inválido | 401 + `WWW-Authenticate: Bearer` | — |
+| 5 falhas de login na conta em 15 min, ou 30 req/min por IP em `/auth/*` | 429 + `Retry-After` | `RATE_LIMITED` |
 
 ## Usuário e veículos
 | GET/PATCH | `/me` | perfil + preferências |
