@@ -31,7 +31,7 @@ class ImportCommitsService implements ImportCommits {
 		var batch = batches.findByIdAndUserId(batchId, userId).orElseThrow(() -> new NotFoundException("Import"));
 		return batch.commitTo(routeId, clock.instant()).stream().map(line -> {
 			ParsedAddress a = line.address();
-			return new CommittedLine(line.getLineNo(), AddressCheck.stopKey(a), a.street(), a.number(), a.complement(),
+			return new CommittedLine(line.getLineNo(), line.isStandalone() ? null : AddressCheck.stopKey(a), a.street(), a.number(), a.complement(),
 					a.district(), a.city(), a.state(), a.postalCode(), a.parcelId());
 		}).toList();
 	}

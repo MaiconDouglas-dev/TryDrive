@@ -58,11 +58,16 @@ public class DeliveryEvent {
 	@Column(name = "idempotency_key", length = 100)
 	private String idempotencyKey;
 
+	/** SHA-256 do conteúdo do pedido: a mesma chave com conteúdo diferente é conflito, não repetição. */
+	@Column(name = "request_fingerprint", length = 64)
+	private String requestFingerprint;
+
 	protected DeliveryEvent() {
 	}
 
 	public static DeliveryEvent record(UUID id, UUID parcelId, UUID userId, ParcelStatus from, ParcelStatus to,
-			FailureReason reason, Instant deviceTime, Instant serverTime, GeoPoint location, String idempotencyKey) {
+			FailureReason reason, Instant deviceTime, Instant serverTime, GeoPoint location, String idempotencyKey,
+			String requestFingerprint) {
 		DeliveryEvent e = new DeliveryEvent();
 		e.id = id;
 		e.parcelId = parcelId;
@@ -75,6 +80,7 @@ public class DeliveryEvent {
 		e.lat = location == null ? null : location.lat();
 		e.lng = location == null ? null : location.lng();
 		e.idempotencyKey = idempotencyKey;
+		e.requestFingerprint = requestFingerprint;
 		return e;
 	}
 
@@ -100,6 +106,10 @@ public class DeliveryEvent {
 
 	public Instant getDeviceTime() {
 		return deviceTime;
+	}
+
+	public String getRequestFingerprint() {
+		return requestFingerprint;
 	}
 
 	public Instant getServerTime() {

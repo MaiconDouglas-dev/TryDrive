@@ -88,6 +88,9 @@ public class ImportLine {
 	@Column(name = "stop_group")
 	private Integer stopGroup;
 
+	@Column(nullable = false)
+	private boolean standalone;
+
 	protected ImportLine() {
 	}
 
@@ -137,17 +140,33 @@ public class ImportLine {
 			.collect(Collectors.toCollection(() -> EnumSet.noneOf(AddressIssue.class)));
 	}
 
-	/** Erros só deixam de bloquear quando o usuário aceita ou ignora a linha. */
+	/**
+	 * Impeditivos (BLOCKING, NEEDS_LOCATION) bloqueiam sempre — inclusive numa linha aceita antes do problema
+	 * aparecer. Corrigíveis bloqueiam até o usuário aceitar. Avisos nunca bloqueiam.
+	 */
 	public Status status() {
 		if (resolution == LineResolution.IGNORED) {
 			return Status.IGNORED;
 		}
 		Set<AddressIssue> current = getIssues();
-		boolean errors = current.stream().anyMatch(i -> i.severity() == AddressIssue.Severity.ERROR);
-		if (errors && resolution != LineResolution.ACCEPTED) {
+		if (current.stream().anyMatch(i -> !i.severity().acceptable())) {
+			return Status.NEEDS_REVIEW;
+		}
+		boolean correctable = current.stream().anyMatch(i -> i.severity() == AddressIssue.Severity.CORRECTABLE);
+		if (correctable && resolution != LineResolution.ACCEPTED) {
 			return Status.NEEDS_REVIEW;
 		}
 		return current.isEmpty() ? Status.OK : Status.WARNING;
+	}
+
+	/** O texto original passou de 300 caracteres e foi guardado truncado (histórico preservado). */
+	public boolean isRawTruncated() {
+		return tooLong;
+	}
+
+	/** Linha longa só deixa de ser problema depois de corrigida à mão (o parser não a analisou). */
+	boolean blocksAsTooLong() {
+		return tooLong && resolution != LineResolution.FIXED;
 	}
 
 	public int getLineNo() {
@@ -158,8 +177,13 @@ public class ImportLine {
 		return rawText;
 	}
 
-	public boolean isTooLong() {
-		return tooLong;
+	/** O usuário pediu para esta linha não ser agrupada com outras na mesma parada. */
+	public boolean isStandalone() {
+		return standalone;
+	}
+
+	void standalone(boolean value) {
+		this.standalone = value;
 	}
 
 	public LineResolution getResolution() {

@@ -22,20 +22,26 @@ vai para `unparsed` com `LOW_CONFIDENCE`, em vez de ser adivinhado. Dado errado 
 CEP presente, a geocodificação ainda localiza o ponto.
 
 ## Problemas detectados
-| Código | Severidade | Regra |
+| Código | Categoria (CTO REVIEW 002) | Regra |
 |---|---|---|
-| `MISSING_STREET` / `MISSING_NUMBER` | erro | campo ausente |
+| `MISSING_STREET` | impeditivo (`BLOCKING`) | rua ausente |
+| `MISSING_NUMBER` | corrigível (`CORRECTABLE`) | número ausente (pode existir de fato) |
 | `NO_NUMBER` | aviso | `S/N` |
-| `INVALID_CEP` | erro | formato inválido ou CEP fora de todas as faixas |
-| `CEP_STATE_MISMATCH` | erro | CEP fora da faixa da UF informada |
-| `MISSING_LOCALITY` | erro | sem CEP e sem cidade |
+| `INVALID_CEP` | corrigível | formato inválido ou CEP fora de todas as faixas |
+| `CEP_STATE_MISMATCH` | corrigível | CEP fora da faixa da UF informada |
+| `MISSING_LOCALITY` | precisa de localização (`NEEDS_LOCATION`) | sem CEP válido e sem cidade |
 | `MISSING_CEP` | aviso | cidade sem CEP |
-| `DUPLICATE_PARCEL` | erro | mesmo id de encomenda em 2+ linhas (todas marcadas) |
+| `DUPLICATE_PARCEL` | impeditivo | mesmo id de encomenda em 2+ linhas (todas marcadas) |
 | `POSSIBLE_DUPLICATE` | aviso | mesmo endereço e complemento, sem id de encomenda |
 | `LOW_CONFIDENCE` | aviso | texto não classificado ou rua sem tipo conhecido |
-| `LINE_TOO_LONG` | erro | linha com mais de 300 caracteres |
+| `LINE_TOO_LONG` | impeditivo | linha com mais de 300 caracteres (sai ao ser corrigida) |
 
-**Agrupamento em paradas (RF-04.6):** chave = rua normalizada + número + (CEP ou cidade/UF), **sem complemento**:
+Aviso não bloqueia; corrigível bloqueia até corrigir ou aceitar; impeditivo e "precisa de localização" só saem
+corrigindo ou ignorando — aceitar é recusado (`ISSUE_NOT_ACCEPTABLE`).
+
+**Agrupamento em paradas (RF-04.6):** a chave textual é **indicação preliminar**, não confirmação geográfica
+(`basis = TEXTUAL_KEY`); o usuário pode separar uma linha (`standalone`) e a geocodificação (2.4) confirmará por
+distância. Chave = rua normalizada + número + (CEP ou cidade/UF), **sem complemento**:
 apartamentos do mesmo prédio viram uma parada com várias encomendas. Linhas sem número ou `S/N` nunca são
 agrupadas (podem ser lugares diferentes). Nada é descartado: repetição vira problema para revisão.
 

@@ -45,6 +45,16 @@ public class Stop {
 
 	public static final int MAX_SERVICE_TIME_S = 3600;
 
+	/**
+	 * Por que estas encomendas estão juntas. {@code TEXTUAL_KEY}: mesmo texto normalizado (indicação preliminar, sem
+	 * confirmação geográfica); {@code SINGLE}: parada de uma linha só. A geocodificação (2.4) acrescenta confirmação.
+	 */
+	public enum GroupingBasis {
+
+		TEXTUAL_KEY, SINGLE
+
+	}
+
 	@Id
 	private UUID id;
 
@@ -76,6 +86,10 @@ public class Stop {
 
 	@Column(name = "postal_code", length = 8, updatable = false)
 	private String postalCode;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "grouping_basis", nullable = false, length = 20, updatable = false)
+	private GroupingBasis groupingBasis;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 10)
@@ -128,6 +142,7 @@ public class Stop {
 		s.state = address.state();
 		s.postalCode = address.postalCode();
 		s.priority = StopPriority.NORMAL;
+		s.groupingBasis = stopKey == null ? GroupingBasis.SINGLE : GroupingBasis.TEXTUAL_KEY;
 		s.createdAt = now;
 		s.updatedAt = now;
 		return s;
@@ -195,6 +210,10 @@ public class Stop {
 
 	public StopAddress address() {
 		return new StopAddress(street, number, district, city, state, postalCode);
+	}
+
+	public GroupingBasis getGroupingBasis() {
+		return groupingBasis;
 	}
 
 	public StopPriority getPriority() {

@@ -63,8 +63,19 @@ public class Route {
 			String externalId) {
 	}
 
-	public record ImportResult(List<UUID> newStopIds, int stopsCreated, int parcelsCreated, int mergedIntoExisting,
-			int parcelsAlreadyInRoute) {
+	public record ImportResult(List<UUID> newStopIds, int stopsCreated, int parcelsCreated, int mergedIntoExisting) {
+	}
+
+	public static final String PARCEL_ALREADY_IN_ROUTE = "PARCEL_ALREADY_IN_ROUTE";
+
+	/** O que fazer com encomenda cujo id já está na rota (CTO REVIEW 002, item 3). Nunca duplica em silêncio. */
+	public enum DuplicateParcelPolicy {
+
+		/** Padrão: recusa o commit inteiro (409) informando as linhas. */
+		REJECT,
+		/** Pula essas linhas e informa quais foram puladas. */
+		SKIP
+
 	}
 
 	@Id
@@ -159,13 +170,8 @@ public class Route {
 		}
 		Map<String, Stop> byKey = new HashMap<>();
 		stops.stream().filter(s -> s.getStopKey() != null).forEach(s -> byKey.put(s.getStopKey(), s));
-		HashSet<String> existingExternalIds = new HashSet<>();
-		stops.forEach(s -> s.getParcels().stream().map(Parcel::getExternalId).filter(Objects::nonNull)
-			.forEach(e -> existingExternalIds.add(e.toUpperCase(java.util.Locale.ROOT))));
-
 		List<UUID> created = new ArrayList<>();
 		int merged = 0;
-		int alreadyInRoute = 0;
 		HashSet<UUID> preExisting = new HashSet<>(stops.stream().map(Stop::getId).toList());
 		for (ImportedParcel line : lines) {
 			Stop stop = line.stopKey() == null ? null : byKey.get(line.stopKey());
@@ -180,13 +186,21 @@ public class Route {
 			else if (preExisting.contains(stop.getId())) {
 				merged++;
 			}
-			if (line.externalId() != null && !existingExternalIds.add(line.externalId().toUpperCase(java.util.Locale.ROOT))) {
-				alreadyInRoute++;
-			}
 			stop.addParcel(ids.get(), line.externalId(), line.complement(), batchId, line.lineNo(), now);
 		}
 		updatedAt = now;
-		return new ImportResult(created, created.size(), lines.size(), merged, alreadyInRoute);
+		return new ImportResult(created, created.size(), lines.size(), merged);
+	}
+
+	/** Linhas cuja encomenda (id externo, sem diferenciar maiúsculas) já está em alguma parada da rota. */
+	public List<Integer> linesWithParcelAlreadyInRoute(List<ImportedParcel> lines) {
+		HashSet<String> existing = new HashSet<>();
+		stops.forEach(s -> s.getParcels().stream().map(Parcel::getExternalId).filter(Objects::nonNull)
+			.forEach(e -> existing.add(e.toUpperCase(java.util.Locale.ROOT))));
+		return lines.stream()
+			.filter(l -> l.externalId() != null && existing.contains(l.externalId().toUpperCase(java.util.Locale.ROOT)))
+			.map(ImportedParcel::lineNo)
+			.toList();
 	}
 
 	/** Quantas paradas novas estas linhas criariam (o resto junta em paradas existentes ou entre si). */

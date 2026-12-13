@@ -42,7 +42,7 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-505** Abrir navegação externa (Google Maps/Waze) por deep link. P0 (Fase 3)
 
 ## EPIC-06 Otimização (Fase 2)
-- **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0 · **PARCIAL (2026-12-13, ciclo 2.1)** — `/table` com servidor falso; falta motor real (2.2) e `/route`.
+- **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0 · **DONE (2026-12-13, ciclo 2.2)** — `/table` e `/route` validados no OSRM real (SP + Campinas); medições em docs/research/OSRM_MEASUREMENTS.md.
 - **US-602** Otimizador OR-Tools com limite de tempo. P0
 - **US-603** Validador independente + baseline NN. AC: propriedade testada em 1.000 instâncias sintéticas: todas as paradas, sem duplicatas, travas respeitadas. P0 · **DONE (2026-12-13, ciclo 2.1)** — propriedade em 1.000 instâncias sintéticas × 2 objetivos.
 - **US-604** Reotimizar restantes preservando concluídas. P0
@@ -65,3 +65,17 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 - **US-1002** Mascaramento de PII em logs + teste. P0 · **DONE (2026-12-13, ciclo 7)** — máscara no Logback + `LogPrivacyIT` no fluxo completo.
 - **US-1003** Exclusão de conta e anonimização por retenção. P1
 - **US-1004** Auditoria do APK release com REA (Fase 4). P1
+
+## EPIC-R2 Correções da CTO REVIEW 002 (2026-12-13)
+Regressões escritas antes das correções; todas falharam contra o código anterior (`target/cto-review-002-before.log`).
+| Item | Problema | Correção | Teste | Status |
+|---|---|---|---|---|
+| R2-1 | `ACCEPTED` liberava qualquer erro | categorias `WARNING`/`CORRECTABLE`/`BLOCKING`/`NEEDS_LOCATION`; aceitar impeditivo ⇒ 409; impeditivo novo rebloqueia linha aceita; CEP inválido sem cidade ⇒ `MISSING_LOCALITY` | `CtoReview002RegressionIT` item1 (3) | DONE |
+| R2-2 | `LINE_TOO_LONG` não saía após correção | só bloqueia enquanto não `FIXED`; histórico em `rawTruncated` | item2 | DONE |
+| R2-3 | encomenda já na rota era duplicada | `onDuplicateParcel=REJECT` (padrão, 409 com linhas) ou `SKIP` (informado) | item3, `RouteIT`, `RouteTest` | DONE |
+| R2-4 | agrupamento textual tratado como certeza | `basis = TEXTUAL_KEY` na prévia e `groupingBasis` na parada; `standalone` separa; confirmação geográfica no 2.4 | item4 | DONE |
+| R2-5 | limitador não atômico (64 de 64 passaram com limite 5) e memória sem teto | `tryAcquire` sincronizado; teto de chaves com remoção de vencidas e mais antigas | `AttemptLimiterRaceTest` (20×), `AttemptLimiterTest` | DONE |
+| R2-6 | lotes sem limite nem retenção | 20 lotes abertos por usuário; expurgo configurável **desligado** (proposta 7/30 dias) | `ImportRetentionIT` | DONE (política aguarda PO/jurídico) |
+| R2-7 | banco aceitava mistura de donos | FKs compostas com `user_id` (V7) entre lote, linha, rota, veículo, parada, encomenda e evento | item7 | DONE |
+| R2-8 | concorrência com mesma chave ⇒ 7 de 8 recebiam 409; payload divergente era aceito | impressão do pedido + reavaliação em transação nova | item8 (2) | DONE |
+

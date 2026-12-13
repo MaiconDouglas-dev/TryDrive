@@ -5,6 +5,24 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 2 / ciclo 2.2 — `RoutingPort` e adapter OSRM `/route` (geometria `polyline6`, trechos, `NoRoute` como
+  resultado de domínio); distância de encaixe na via em `/table` e `/route` (`poorlySnapped`); serviço `osrm` no
+  Docker Compose (perfil `routing`, MLD, `--max-table-size 250`, `--mmap`, health check com consulta real);
+  `infrastructure/routing/prepare-osrm.sh` com medição de tempo e pico de RAM; teste de contrato com o motor real
+  (`OsrmContractIT`, só com `OSRM_URL`).
+- CTO REVIEW 002: limite de lotes abertos (`IMPORT_LIMIT_REACHED`), expurgo de lotes configurável (desligado),
+  `standalone` por linha, `onDuplicateParcel` no commit, migração V7 com FKs compostas de dono.
+- `docs/architecture/OPTIMIZATION_PLAN.md` (plano do OR-Tools) e `docs/architecture/INTEGRATION_REQUIREMENTS.md`.
+### Changed
+- Problemas de importação com 4 categorias (`WARNING`, `CORRECTABLE`, `BLOCKING`, `NEEDS_LOCATION`) e `acceptable`;
+  aceitar problema impeditivo ⇒ 409 `ISSUE_NOT_ACCEPTABLE`.
+- Commit: `parcelsAlreadyInRoute` substituído por `skippedDuplicateLineNos`; encomenda já na rota ⇒ 409
+  `PARCEL_ALREADY_IN_ROUTE` por padrão.
+- Limitador de tentativas atômico (`tryAcquire`) e com teto de memória; login reserva a tentativa antes de conferir a
+  senha.
+- Idempotência das transições compara o conteúdo do pedido e resolve tentativas simultâneas.
+### Fixed
+- `LINE_TOO_LONG` não saía depois da correção manual; CEP inválido sem cidade não acusava falta de localidade.
 - Fase 2 / ciclo 2.1 — módulos `routing` e `optimization`: `DistanceMatrixPort` e `TravelMatrix` (assimétrica,
   inalcançável explícito, sem estimativa em linha reta), adapter OSRM `/table` com timeouts e códigos de erro,
   `OptimizationProblem` (travas, paradas visitadas, janelas, modos de término), `RouteValidator` independente

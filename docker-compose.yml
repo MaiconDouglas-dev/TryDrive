@@ -21,5 +21,27 @@ services:
       timeout: 3s
       retries: 20
 
+  # Motor de rotas (Fase 2). Opcional: docker compose --profile routing up -d osrm
+  # Requer o pré-processamento: infrastructure/routing/prepare-osrm.sh sudeste-latest.osm.pbf
+  # Dados © colaboradores do OpenStreetMap, licença ODbL (atribuição obrigatória).
+  osrm:
+    profiles: ["routing"]
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
+    # MLD + até 250 pontos por /table (200 paradas + partida/fim). --mmap reduz a RAM residente.
+    # OSRM_MMAP=false carrega o grafo inteiro na RAM (mais rápido, mais memória); true mapeia do disco.
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "250", "--mmap=${OSRM_MMAP:-true}",
+              "/data/${OSRM_DATASET:-sp-campinas}.osrm"]
+    volumes:
+      - ./infrastructure/routing/data:/data:ro
+    ports:
+      - "127.0.0.1:${OSRM_HOST_PORT:-5000}:5000"
+    # Saudável = responde /nearest com "Ok" (consulta real ao grafo, não só porta aberta). A imagem não tem curl.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000 && printf 'GET /nearest/v1/driving/-46.633309,-23.550520 HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"code\":\"Ok\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
 volumes:
   pgdata:

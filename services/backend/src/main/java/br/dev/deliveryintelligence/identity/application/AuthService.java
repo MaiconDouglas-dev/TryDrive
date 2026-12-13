@@ -92,7 +92,9 @@ public class AuthService {
 			throw new InvalidCredentialsException();
 		}
 		String limiterKey = TokenHashing.sha256Hex("login:" + email.value());
-		loginFailures.blockedFor(limiterKey).ifPresent(remaining -> {
+		// Reserva a tentativa ANTES de conferir a senha (atômico): tentativas simultâneas não furam o limite.
+		// Sucesso zera o contador; só falhas acumulam.
+		loginFailures.tryAcquire(limiterKey).ifPresent(remaining -> {
 			throw new TooManyAttemptsException(remaining);
 		});
 
@@ -100,7 +102,6 @@ public class AuthService {
 		String hash = user != null ? user.getPasswordHash() : dummyHash;
 		boolean passwordMatches = rawPassword != null && passwordEncoder.matches(rawPassword, hash);
 		if (user == null || !passwordMatches || !user.isActive()) {
-			loginFailures.record(limiterKey);
 			log.info("identity.login_failed");
 			throw new InvalidCredentialsException();
 		}

@@ -51,12 +51,13 @@ public final class RouteViews {
 		}
 	}
 
-	public record StopView(UUID id, int seq, Stop.Status status, StopAddress address, StopPriority priority,
+	public record StopView(UUID id, int seq, Stop.Status status, StopAddress address, Stop.GroupingBasis groupingBasis,
+			StopPriority priority,
 			boolean locked, LocalTime windowStart, LocalTime windowEnd, Integer serviceTimeS, String notes,
 			List<ParcelView> parcels, Long version) {
 
 		static StopView of(Stop s, int seq) {
-			return new StopView(s.getId(), seq, s.status(), s.address(), s.getPriority(), s.getLockedPosition() != null,
+			return new StopView(s.getId(), seq, s.status(), s.address(), s.getGroupingBasis(), s.getPriority(), s.getLockedPosition() != null,
 					s.getWindowStart(), s.getWindowEnd(), s.getServiceTimeS(), s.getNotes(),
 					s.getParcels().stream().map(ParcelView::of).toList(), s.getVersion());
 		}
@@ -88,8 +89,9 @@ public final class RouteViews {
 		}
 	}
 
+	/** {@code skippedDuplicateLineNos}: linhas puladas por {@code onDuplicateParcel=SKIP} (encomenda já na rota). */
 	public record CommitResult(int stopsCreated, int parcelsCreated, int mergedIntoExistingStops,
-			int parcelsAlreadyInRoute, RouteDetails route) {
+			List<Integer> skippedDuplicateLineNos, RouteDetails route) {
 	}
 
 }

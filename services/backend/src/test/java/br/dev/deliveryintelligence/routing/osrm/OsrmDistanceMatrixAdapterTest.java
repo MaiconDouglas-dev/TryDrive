@@ -59,6 +59,16 @@ class OsrmDistanceMatrixAdapterTest {
 	}
 
 	@Test
+	void reportsHowFarEachPointWasSnappedToTheRoad() throws Exception {
+		serve(200, """
+				{"code":"Ok","durations":[[0,1,2],[1,0,3],[2,3,0]],"distances":[[0,1,2],[1,0,3],[2,3,0]],
+				 "sources":[{"distance":3.2},{"distance":12.7},{"distance":2412.9}]}""", 0);
+		TravelMatrix m = adapter(5).matrix(THREE);
+		assertThat(m.snapDistanceMeters()).containsExactly(3, 13, 2413);
+		assertThat(m.poorlySnapped(500)).containsExactly(2);
+	}
+
+	@Test
 	void osrmErrorCodeIsReportedWithoutTheMessage() throws Exception {
 		serve(400, "{\"code\":\"TooBig\",\"message\":\"Too many table coordinates\"}", 0);
 		assertThatThrownBy(() -> adapter(5).matrix(THREE))

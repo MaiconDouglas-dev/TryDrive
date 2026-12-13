@@ -6,8 +6,11 @@ package br.dev.deliveryintelligence.routing;
  *
  * @param provider quem calculou (ex.: "osrm")
  * @param freeFlow durações sem trânsito real (OSRM): precisam ser rotuladas como estimativa na interface
+ * @param snapDistanceMeters quanto cada ponto foi deslocado até a via mais próxima (null se o provedor não informa).
+ * Valor alto indica coordenada válida mas fora de via (mar, mata, pino errado).
  */
-public record TravelMatrix(long[][] distanceMeters, long[][] durationSeconds, String provider, boolean freeFlow) {
+public record TravelMatrix(long[][] distanceMeters, long[][] durationSeconds, String provider, boolean freeFlow,
+		long[] snapDistanceMeters) {
 
 	public static final long UNREACHABLE = -1;
 
@@ -21,6 +24,13 @@ public record TravelMatrix(long[][] distanceMeters, long[][] durationSeconds, St
 				throw new IllegalArgumentException("Matriz não quadrada");
 			}
 		}
+		if (snapDistanceMeters != null && snapDistanceMeters.length != n) {
+			throw new IllegalArgumentException("Distâncias de encaixe com tamanho diferente da matriz");
+		}
+	}
+
+	public TravelMatrix(long[][] distanceMeters, long[][] durationSeconds, String provider, boolean freeFlow) {
+		this(distanceMeters, durationSeconds, provider, freeFlow, null);
 	}
 
 	public int size() {
@@ -37,6 +47,15 @@ public record TravelMatrix(long[][] distanceMeters, long[][] durationSeconds, St
 
 	public long duration(int from, int to) {
 		return durationSeconds[from][to];
+	}
+
+	/** Índices dos pontos encaixados longe demais da via informada. */
+	public java.util.List<Integer> poorlySnapped(long maxMeters) {
+		if (snapDistanceMeters == null) {
+			return java.util.List.of();
+		}
+		return java.util.stream.IntStream.range(0, snapDistanceMeters.length)
+			.filter(i -> snapDistanceMeters[i] > maxMeters).boxed().toList();
 	}
 
 }

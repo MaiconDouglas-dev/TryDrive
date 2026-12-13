@@ -10,8 +10,10 @@ _Não é parecer jurídico. Lista de questões que um(a) advogado(a) deve valida
 ## Requisitos de produto já incorporados (Privacy by Design)
 1. Minimização: nome/telefone de destinatário **opcionais**; endereço é o mínimo necessário.
 2. Retenção: anonimização automática de dados de destinatário após N dias (padrão sugerido 30, configurável).
-   **Desde o ciclo 4** `import_line` guarda endereços colados (texto e campos). Ainda não há expurgo: implementar
-   junto com a política de retenção, antes do beta.
+   **Desde o ciclo 4** `import_line` guarda endereços colados (texto e campos). **Mecanismo de expurgo pronto e
+   DESLIGADO** (CTO REVIEW 002, item 6): `di.imports.retention.enabled` (padrão `false`), `uncommitted` (proposta 7 dias),
+   `committed` (proposta 30 dias), `cron`. Ligar só depois da aprovação do PO e parecer jurídico. Limite de 20 lotes
+   abertos por usuário já ativo.
 3. Isolamento: dados nunca compartilhados entre usuários no MVP (memória de endereços privada).
 4. Exclusão de conta e dados pelo titular; exportação dos dados do entregador (portabilidade).
 5. Logs sem PII; criptografia em trânsito (TLS) e de campos sensíveis em repouso.

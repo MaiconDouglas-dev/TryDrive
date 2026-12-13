@@ -96,7 +96,7 @@ warnings[], createdAt, version}`.
 | POST ✅ | `/imports` | `{source:"PASTE", text}` → 201 `ImportBatch` |
 | GET ✅ | `/imports/{batchId}` | → `ImportBatch` |
 | PUT ✅ | `/imports/{batchId}/lines/{lineNo}` | `{resolution, fields?, version?}` → `ImportBatch` |
-| POST ✅ | `/routes/{id}/imports/{batchId}/commit` | → `{stopsCreated, parcelsCreated, mergedIntoExistingStops, parcelsAlreadyInRoute, route}` |
+| POST ✅ | `/routes/{id}/imports/{batchId}/commit?onDuplicateParcel=REJECT|SKIP` | → `{stopsCreated, parcelsCreated, mergedIntoExistingStops, skippedDuplicateLineNos, route}` |
 | POST ⏳ | `/imports` (multipart CSV) | mapeamento de colunas (US-402) |
 | PUT ✅ | `/routes/{id}/stops/{stopId}` | `{priority, locked, windowStart?, windowEnd?, serviceTimeS?, notes?, version?}` → `Route` |
 | PUT ✅ | `/routes/{id}/sequence` | `{stopIds:[...], version?}` → `Route` com nova versão `MANUAL` (sem mudança = sem versão) |
@@ -108,6 +108,10 @@ warnings[], createdAt, version}`.
   Nome padrão "Rota dd/MM/aaaa"; `end` obrigatório só com `FIXED_END`; veículo precisa ser do usuário e ativo.
 - Parada: `{id, seq, status: PENDING|ACTIVE|PARTIAL|COMPLETED, address, priority: NORMAL|HIGH|URGENT, locked,
   windowStart, windowEnd, serviceTimeS, notes, parcels:[{id, externalId, complement, status, failureReason, version}], version}`.
+- **Encomenda já na rota** (mesmo id externo, sem diferenciar caixa): padrão `REJECT` ⇒ 409 `PARCEL_ALREADY_IN_ROUTE`
+  com `lineNos`, nada gravado; `onDuplicateParcel=SKIP` pula essas linhas e devolve `skippedDuplicateLineNos`.
+  Nunca duplica nem descarta em silêncio (CTO REVIEW 002, item 3).
+- Parada traz `groupingBasis`: `TEXTUAL_KEY` ou `SINGLE`.
 - **Commit:** exige lote revisado (`IMPORT_NOT_READY`) e não usado (`IMPORT_ALREADY_COMMITTED`); depois o lote fica
   somente leitura. Mesma chave de parada junta encomendas, inclusive com paradas que já estavam na rota. Novas paradas
   entram no fim da sequência. Limite do plano `route.max_stops` ⇒ 403 `ENTITLEMENT_EXCEEDED` (Free = 20); teto técnico
@@ -122,8 +126,16 @@ Antes, o contrato aninhava a importação em `/routes/{id}`.
   caracteres é guardada truncada com `LINE_TOO_LONG`.
 - `ImportBatch`: `{id, source, createdAt, stats:{lines, ok, warnings, needsReview, ignored, stops}, readyToCommit,
   stopGroups:[{stopGroup, lineNos, parcels}], lines:[...], version}`.
-- Linha: `{lineNo, raw, fields:{street, number, complement, district, city, state, postalCode, parcelId}, unparsed,
-  issues:[{code, severity}], status: OK|WARNING|NEEDS_REVIEW|IGNORED, resolution, stopGroup}`.
+- Linha: `{lineNo, raw, rawTruncated, fields:{street, number, complement, district, city, state, postalCode, parcelId},
+  unparsed, issues:[{code, severity, acceptable}], status: OK|WARNING|NEEDS_REVIEW|IGNORED, resolution, standalone, stopGroup}`.
+- `severity` (CTO REVIEW 002): `WARNING` (não bloqueia), `CORRECTABLE` (bloqueia até `FIXED` ou `ACCEPTED`),
+  `BLOCKING` (só `FIXED` ou `IGNORED`), `NEEDS_LOCATION` (sem como localizar: `FIXED` com localidade ou `IGNORED`; pino
+  manual depois). `ACCEPTED` com problema não aceitável ⇒ 409 `ISSUE_NOT_ACCEPTABLE`. Um problema impeditivo que surge
+  depois (ex.: duplicidade criada por outra correção) volta a bloquear mesmo linha já aceita.
+- `standalone: true` no `PUT` tira a linha do agrupamento automático (parada própria). `stopGroups[].basis`:
+  `TEXTUAL_KEY` (mesmo texto normalizado — indicação preliminar, sem confirmação geográfica) ou `SINGLE`.
+- Linha longa corrigida (`FIXED`) deixa de ter `LINE_TOO_LONG`; o texto original segue truncado (`rawTruncated`).
+- Até 20 lotes não usados por usuário (`di.imports.max-open-batches-per-user`) ⇒ 409 `IMPORT_LIMIT_REACHED`.
 - `resolution`: `PENDING`, `ACCEPTED` (aceita os problemas), `FIXED` (exige `fields`; problemas recalculados),
   `IGNORED` (fora da rota, mas a linha continua guardada). `readyToCommit` = nenhuma linha `NEEDS_REVIEW`.
 - Códigos de problema e regras: [`docs/research/ADDRESS_PARSING.md`](../research/ADDRESS_PARSING.md).
@@ -156,7 +168,8 @@ Os números acima são **ilustrativos** (formato), não resultados.
 (`RECIPIENT_ABSENT|ADDRESS_NOT_FOUND|REFUSED|ACCESS_DENIED|BUSINESS_CLOSED|DAMAGED|OTHER`); motivo só com `FAILED` ou
 `CANCELLED`. `deviceTime` (horário da ação no celular) aceito até 5 min no futuro e 7 dias no passado; ausente = horário
 do servidor. Cada transição grava um `delivery_event` imutável. `Idempotency-Key` (8–100 caracteres): mesma chave +
-mesma encomenda + mesmo destino ⇒ 200 com o resultado original e `replayed: true`; chave reaproveitada em outra ação ⇒
+mesmo conteúdo (encomenda, destino, motivo, `deviceTime`, local — impressão SHA-256 gravada no evento) ⇒ 200 com o
+resultado original e `replayed: true`, **inclusive com tentativas simultâneas**; mesma chave com conteúdo diferente ⇒
 409 `IDEMPOTENCY_KEY_REUSED`. `/sync` (lote offline) fica para a Fase 3.
 
 ## Memória de endereços

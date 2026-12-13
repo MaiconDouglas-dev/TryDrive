@@ -53,7 +53,9 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ConflictException.class)
 	ProblemDetail conflict(ConflictException ex) {
-		return problem(HttpStatus.CONFLICT, ex.code(), "O recurso mudou ou não permite esta operação.");
+		ProblemDetail problem = problem(HttpStatus.CONFLICT, ex.code(), "O recurso mudou ou não permite esta operação.");
+		ex.details().forEach(problem::setProperty);
+		return problem;
 	}
 
 	/** Duas gravações simultâneas no mesmo recurso: a segunda perde. */

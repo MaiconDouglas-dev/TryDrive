@@ -111,13 +111,20 @@ public class RouteService {
 
 	/** Transforma um lote revisado em paradas e encomendas, numa única transação com a marcação do lote. */
 	@Transactional
-	public CommitResult commitImport(UUID userId, UUID routeId, UUID batchId) {
+	public CommitResult commitImport(UUID userId, UUID routeId, UUID batchId, Route.DuplicateParcelPolicy onDuplicate) {
 		Route route = owned(userId, routeId);
 		List<Route.ImportedParcel> lines = importCommits.commit(userId, batchId, routeId).stream()
 			.map(l -> new Route.ImportedParcel(l.lineNo(), l.stopKey(),
 					new StopAddress(l.street(), l.number(), l.district(), l.city(), l.state(), l.postalCode()),
 					l.complement(), l.parcelId()))
 			.toList();
+		List<Integer> duplicated = route.linesWithParcelAlreadyInRoute(lines);
+		if (!duplicated.isEmpty()) {
+			if (onDuplicate != Route.DuplicateParcelPolicy.SKIP) {
+				throw new ConflictException(Route.PARCEL_ALREADY_IN_ROUTE, java.util.Map.of("lineNos", duplicated));
+			}
+			lines = lines.stream().filter(l -> !duplicated.contains(l.lineNo())).toList();
+		}
 		// Limite do plano (ADR-0008) antes do teto técnico; exceção desfaz também a marcação do lote.
 		int planLimit = entitlements.limit(userId, Entitlement.ROUTE_MAX_STOPS);
 		if (route.getStops().size() + route.newStopsFor(lines) > planLimit) {
@@ -133,8 +140,8 @@ public class RouteService {
 			current = newVersion(route, current, RouteVersion.Kind.IMPORT, sequence, now);
 		}
 		routes.saveAndFlush(route);
-		return new CommitResult(result.stopsCreated(), result.parcelsCreated(), result.mergedIntoExisting(),
-				result.parcelsAlreadyInRoute(), RouteDetails.of(route, current));
+		return new CommitResult(result.stopsCreated(), result.parcelsCreated(), result.mergedIntoExisting(), duplicated,
+				RouteDetails.of(route, current));
 	}
 
 	/** Ordem manual (US-502): cria uma versão nova; a anterior fica no histórico. */

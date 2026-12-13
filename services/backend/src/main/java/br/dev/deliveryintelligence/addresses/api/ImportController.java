@@ -56,7 +56,8 @@ class ImportController {
 	BatchResponse resolve(CurrentUser user, @PathVariable UUID id, @PathVariable int lineNo,
 			@RequestBody ResolveRequest request) {
 		ParsedAddress fixed = request.fields() == null ? null : request.fields().toParsed();
-		return BatchResponse.from(service.resolveLine(user.id(), id, lineNo, request.resolution(), fixed, request.version()));
+		return BatchResponse.from(service.resolveLine(user.id(), id, lineNo, request.resolution(), fixed,
+				request.standalone(), request.version()));
 	}
 
 	record CreateRequest(String source, String text) {
@@ -67,7 +68,7 @@ class ImportController {
 		}
 	}
 
-	record ResolveRequest(LineResolution resolution, Fields fields, Long version) {
+	record ResolveRequest(LineResolution resolution, Fields fields, Boolean standalone, Long version) {
 	}
 
 	record Fields(String street, String number, String complement, String district, String city, String state,
@@ -88,20 +89,24 @@ class ImportController {
 		}
 	}
 
-	record Issue(AddressIssue code, AddressIssue.Severity severity) {
+	record Issue(AddressIssue code, AddressIssue.Severity severity, boolean acceptable) {
 	}
 
-	record LineResponse(int lineNo, String raw, Fields fields, String unparsed, List<Issue> issues,
-			ImportLine.Status status, LineResolution resolution, Integer stopGroup) {
+	record LineResponse(int lineNo, String raw, boolean rawTruncated, Fields fields, String unparsed, List<Issue> issues,
+			ImportLine.Status status, LineResolution resolution, boolean standalone, Integer stopGroup) {
 
 		static LineResponse from(ImportLine l) {
-			List<Issue> issues = l.getIssues().stream().map(i -> new Issue(i, i.severity())).toList();
-			return new LineResponse(l.getLineNo(), l.getRawText(), Fields.from(l.address()), l.address().unparsed(),
-					issues, l.status(), l.getResolution(), l.getStopGroup());
+			List<Issue> issues = l.getIssues().stream().map(i -> new Issue(i, i.severity(), i.severity().acceptable())).toList();
+			return new LineResponse(l.getLineNo(), l.getRawText(), l.isRawTruncated(), Fields.from(l.address()),
+					l.address().unparsed(), issues, l.status(), l.getResolution(), l.isStandalone(), l.getStopGroup());
 		}
 	}
 
-	record StopGroup(int stopGroup, List<Integer> lineNos, int parcels) {
+	/**
+	 * Parada prevista. {@code basis = TEXTUAL_KEY}: agrupamento só pelo texto normalizado (rua + número + CEP/cidade),
+	 * indicação preliminar — a confirmação geográfica vem com a geocodificação (ciclo 2.4).
+	 */
+	record StopGroup(int stopGroup, List<Integer> lineNos, int parcels, String basis) {
 	}
 
 	record Stats(int lines, int ok, int warnings, int needsReview, int ignored, int stops) {
@@ -118,7 +123,7 @@ class ImportController {
 				.collect(Collectors.groupingBy(LineResponse::stopGroup,
 						Collectors.mapping(LineResponse::lineNo, Collectors.toList())))
 				.entrySet().stream().sorted(Map.Entry.comparingByKey())
-				.map(e -> new StopGroup(e.getKey(), e.getValue(), e.getValue().size()))
+				.map(e -> new StopGroup(e.getKey(), e.getValue(), e.getValue().size(), e.getValue().size() > 1 ? "TEXTUAL_KEY" : "SINGLE"))
 				.toList();
 			// Linhas sem grupo (sem número/localidade) e não ignoradas viram paradas individuais.
 			long ungrouped = lines.stream().filter(l -> l.stopGroup() == null && l.status() != ImportLine.Status.IGNORED).count();

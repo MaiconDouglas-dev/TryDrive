@@ -72,8 +72,9 @@ class RouteController {
 	}
 
 	@PostMapping("/{id}/imports/{batchId}/commit")
-	CommitResult commitImport(CurrentUser user, @PathVariable UUID id, @PathVariable UUID batchId) {
-		return service.commitImport(user.id(), id, batchId);
+	CommitResult commitImport(CurrentUser user, @PathVariable UUID id, @PathVariable UUID batchId,
+			@RequestParam(defaultValue = "REJECT") Route.DuplicateParcelPolicy onDuplicateParcel) {
+		return service.commitImport(user.id(), id, batchId, onDuplicateParcel);
 	}
 
 	@PutMapping("/{id}/sequence")

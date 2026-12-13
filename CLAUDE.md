@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 em andamento.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclo 2.1 concluído (plano de ciclos em `docs/ROADMAP.md`). Fase 1: `docs/handoff/PHASE1_REVIEW.md`.
+**Fase 1 em andamento.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclos 2.1 e 2.2 concluídos (OSRM real com recorte SP + Campinas; correções da CTO REVIEW 002); 2.3 aguarda revisão. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -48,6 +48,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Logs sem endereço completo, nome/telefone de destinatário, tokens ou senhas.
 - Sem dados reais em dev/test. Sem tiles/geocoders públicos de demonstração em produção.
 - Sem tokens no repositório; usar variáveis de ambiente (`.env` é ignorado).
+- Achado de revisão ⇒ teste de regressão ANTES da correção, rodado contra o código antigo para provar o problema.
+- Downloads (dados de mapa, imagens, ferramentas) só com autorização do PO; dados geográficos ficam fora do git.
 - Consultar Context7 antes de usar API de biblioteca. Não inventar APIs, versões ou benchmarks.
 
 ## Git

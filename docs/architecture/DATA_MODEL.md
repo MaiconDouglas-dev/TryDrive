@@ -90,3 +90,20 @@ Convenções: PK `id uuid` (UUIDv7 gerado na aplicação, ordenável), `created_
 - Nome/telefone de destinatário: opcionais; apagados/anonimizados X dias após a rota concluir (padrão sugerido 30).
 - Endereços e memória: do usuário, mantidos até exclusão pelo usuário/conta.
 - Eventos de entrega: mantidos para histórico/finanças, sem PII de destinatário.
+
+## 6. Integridade de dono no banco (V7, CTO REVIEW 002 item 7)
+Além do filtro por `user_id` em toda consulta, FKs compostas garantem que filho e pai têm o mesmo dono:
+| Filho | FK composta | Efeito |
+|---|---|---|
+| `import_line` | `(batch_id, user_id)` → `import_batch(id, user_id)` | linha só no lote do mesmo dono |
+| `import_batch.committed_route_id` | `(committed_route_id, user_id)` → `route(id, user_id)` | lote só marcado por rota do mesmo dono |
+| `route.vehicle_id` | `(vehicle_id, user_id)` → `vehicle(id, user_id)` | rota só com veículo do mesmo dono |
+| `stop` | `(route_id, user_id)` → `route(id, user_id)` | parada só em rota do mesmo dono |
+| `parcel` | `(stop_id, route_id, user_id)` → `stop(id, route_id, user_id)` | encomenda na parada **e** na rota corretas, mesmo dono |
+| `parcel.import_batch_id` | `(import_batch_id, user_id)` → `import_batch(id, user_id)` | origem do mesmo dono; `SET NULL` só da coluna ao expurgar o lote |
+| `delivery_event` | `(parcel_id, user_id)` → `parcel(id, user_id)` | evento só da encomenda do mesmo dono |
+
+Colunas novas (V7): `stop.grouping_basis` (`TEXTUAL_KEY`/`SINGLE`), `import_line.standalone`,
+`delivery_event.request_fingerprint` (CHECK: presente se e só se houver chave de idempotência).
+`route_version_stop` → parada da mesma rota continua garantido pela aplicação (registrado como dívida).
+

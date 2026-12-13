@@ -1,93 +1,123 @@
-# Última sessão — 2026-12-13 (Fase 2, ciclo 2.1: fundação do roteamento)
+# Última sessão — 2026-12-13 (Fase 2, ciclo 2.2: OSRM real + CTO REVIEW 002)
 
-_Fase 1: [`PHASE1_REVIEW.md`](PHASE1_REVIEW.md). Handoff anterior: [Fase 1, ciclo 7](SESSION_2026-12-13_FASE1_CICLO7.md)._
+_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md). Handoff anterior: [ciclo 2.1](SESSION_2026-12-13_FASE2_CICLO2_1.md)._
 
 ## HANDOFF — CHATGPT CTO
 
-**Projeto:** Delivery Intelligence (nome interno provisório). Repositório privado `MaiconDouglas-dev/TryDrive`.
+**Projeto:** Delivery Intelligence (nome interno provisório). Repositório privado `MaiconDouglas-dev/TryDrive`, base
+`5ac9257` (ciclo 2.1). Trabalho deste ciclo no branch `feat/osrm-engine`, **ainda não commitado**.
 
-**Fase atual:** Fase 2 — Routing Engine, **aprovada pelo PO em 2026-12-13**. Ciclo 2.1 (US-601 parcial, US-603)
-concluído localmente no branch `feat/routing-foundation`. Plano de ciclos 2.1–2.5 em `docs/ROADMAP.md`.
+**Fase atual:** Fase 2 — Routing Engine, ciclo 2.2. Executado conforme a CTO REVIEW 002 (Missões 1 a 5). Ciclo 2.3
+**não iniciado**.
 
-**Objetivo da sessão:** criar a base do motor de rotas sem depender de downloads: porta e adapter de matriz viária,
-modelo do problema, validador independente e as estratégias de referência contra as quais o OR-Tools será medido.
+**Objetivo da sessão:** resolver as 8 pendências da revisão com testes de regressão; colocar o OSRM real de pé com
+medições reproduzíveis; implementar `/route`; planejar o OR-Tools e a integração; atualizar o contexto persistente.
 
-**Levantamento antes de codar (fatos medidos, sem download):**
-- Docker Desktop com **8 GB de RAM** e 10 CPUs; 550 GB livres em disco.
-- Imagem `ghcr.io/project-osrm/osrm-backend:v26.11.0-debian`: multi-arquitetura com arm64 nativo, **~129 MB**.
-- Extratos Geofabrik (12/12/2026): Sudeste **866 MB**, Sul 436 MB, Nordeste 447 MB, Centro-Oeste 210 MB, Norte 162 MB,
-  Brasil 2,1 GB. Brasil inteiro está fora de questão com 8 GB no Docker; o Sudeste é o candidato, com risco de RAM.
+### Missão 1 — pendências da revisão (todas com regressão escrita ANTES da correção)
+Primeira execução contra o código anterior: **9 de 9 regressões falharam** (`target/cto-review-002-before.log`).
+| Item | Evidência antes | Correção | Teste |
+|---|---|---|---|
+| 1 Aceite de erro impeditivo | aceitar duplicidade ⇒ 200 | 4 categorias (`WARNING`, `CORRECTABLE`, `BLOCKING`, `NEEDS_LOCATION`) + `acceptable`; aceitar impeditivo ⇒ 409 `ISSUE_NOT_ACCEPTABLE`; impeditivo que surge depois rebloqueia linha aceita; CEP inválido sem cidade ⇒ `MISSING_LOCALITY` | 3 regressões |
+| 2 `tooLong` permanente | linha longa corrigida seguia `NEEDS_REVIEW` | só bloqueia até `FIXED`; histórico em `rawTruncated` | 1 regressão |
+| 3 Encomenda já na rota | commit duplicava (200) | `onDuplicateParcel=REJECT` (padrão: 409 `PARCEL_ALREADY_IN_ROUTE` com `lineNos`, nada gravado) ou `SKIP` (devolve `skippedDuplicateLineNos`) | 1 regressão + `RouteIT` + `RouteTest` |
+| 4 Agrupamento textual como certeza | — | `stopGroups[].basis = TEXTUAL_KEY`; `stop.grouping_basis`; `standalone` por linha; confirmação geográfica planejada (2.4) | 1 teste |
+| 5 Limitador | **64 de 64** tentativas simultâneas passaram com limite 5 | `tryAcquire` atômico; teto de chaves (100 mil, configurável) removendo vencidas e depois as mais antigas; login reserva a tentativa antes de conferir a senha | `AttemptLimiterRaceTest` 20×, teto e remoção |
+| 6 Retenção e limites | — | 20 lotes abertos por usuário (`IMPORT_LIMIT_REACHED`); expurgo configurável **desligado** (proposta 7 dias sem uso / 30 dias usados) | `ImportRetentionIT` (3) |
+| 7 FKs e dono | inserir parada de outro dono na minha rota passava | V7: FKs compostas com `user_id` entre lote, linha, rota, veículo, parada, encomenda e evento; encomenda amarrada à parada **e** à rota | 1 regressão (4 inserções inválidas) |
+| 8 Idempotência | **7 de 8** reenvios simultâneos ⇒ 409; payload divergente aceito | impressão SHA-256 do pedido no evento; perdedor da corrida reavaliado em transação nova (replay ou 409) | 2 regressões (8 threads; payload divergente) |
 
-**Implementação realizada:**
-- **Módulo `routing`** (API pública): `Coordinate` (não aparece em log), `TravelMatrix` (assimétrica, `UNREACHABLE`
-  explícito, rótulo de provedor e de "sem trânsito real"), `DistanceMatrixPort`, `RoutingUnavailableException`.
-- **Adapter OSRM `/table`** (`routing/osrm`): `longitude,latitude`, `annotations=duration,distance`, **sem
-  `fallback_speed`** (que estimaria em linha reta), `null` ⇒ inalcançável, arredondamento para metros/segundos,
-  timeouts de conexão e leitura, limite de pontos antes de chamar o motor (≤ `--max-table-size` do servidor), erros
-  com o código do OSRM (`TooBig`, `NoTable`…) sem repassar mensagem. Log só com número de pontos e tempo.
-- **Módulo `optimization`:** `OptimizationProblem` (1 veículo; índice 0 = partida; travas; paradas visitadas;
-  janelas; término `RETURN_TO_START`/`FIXED_END`/`OPEN`), `RouteValidator` **independente** (cobertura, duplicatas,
-  ids desconhecidos, travas, visitadas fora do lugar, trechos sem caminho, janelas perdidas; espera em janela
-  antecipada; totais só pela matriz, trecho impossível não é somado nem estimado), `SequenceStrategy` e as baselines
-  `ORIGINAL_ORDER` e `NEAREST_NEIGHBOR` (pela matriz viária, respeitando travas e visitadas, determinística).
+### Missão 2 — OSRM real
+- **Downloads autorizados pelo PO:** imagem `ghcr.io/project-osrm/osrm-backend:v26.11.0-debian` (arm64, 129 MB, BSD-2) e
+  `sudeste-latest.osm.pbf` (Geofabrik, 866 MB, ODbL, md5 conferido). Depois, com nova autorização: `osmium-tool` 1.18
+  (Debian 13, pacote 1,1 MB) num container temporário, para recortar **Grande SP + Campinas** (177 MB).
+- **Sudeste inteiro: falhou** no `osrm-extract` por falta de memória (pico 7,6 GB; Docker com 7,9 GB). O PO vai
+  aumentar a RAM do Docker para medir o Sudeste como referência.
+- **SP + Campinas:** pré-processamento 27 s, pico 1,9 GB, 635 MB em disco; servidor saudável em ~5 s; RAM do servidor
+  ~53 MB com `mmap` (cache de arquivos fora da conta) ou ~885 MB com o grafo em RAM.
+- **Latência `/table`** (mediana): 10 paradas 28 ms · 20: 48 · 50: 127 · 100: 276 · **200: 635 ms** (555 ms em RAM).
+  Zero inalcançáveis nas amostras.
+- **Docker Compose:** perfil `routing`, MLD, `--max-table-size 250`, `--mmap=${OSRM_MMAP:-true}`, dados fora do git e
+  persistidos em `infrastructure/routing/data/`, **health check com consulta real** (`/nearest` via `/dev/tcp`).
+- **Adapter `/route`** (`RoutingPort`): distância, duração, trechos, geometria `polyline6`; `NoRoute` ⇒
+  `NoRouteException` (domínio, não pane); geometria fora do `toString`/logs.
+- **Distância de encaixe** em `/table` e `/route` + `TravelMatrix.poorlySnapped(m)`.
+- **Validação real** (`OsrmContractIT`, 4 testes verdes): assimetria (Sé→MASP 3,5 km × MASP→Sé 4,4 km), SP→Campinas
+  92,9 km / 75 min, `/route` coerente com a matriz, coordenada no oceano marcada; 10/20/50/100/200 paradas.
+- **Achado:** no motor real, ponto sem ligação viária **não** vem como `null`: o OSRM encaixa na via alcançável mais
+  próxima e responde `Ok` (Ilha Diana: encaixe 618 m; Ilha Barnabé: 2.991 m). A defesa real é a distância de encaixe —
+  proposta: > 300 m aviso, > 1 km `NEEDS_LOCATION`. `null`/`NoRoute` seguem tratados e testados.
+- Coordenadas inválidas (fora da faixa, NaN) recusadas antes de chamar o motor.
+- Medições completas: `docs/research/OSRM_MEASUREMENTS.md`.
 
-**Arquivos criados:** `routing/{package-info, Coordinate, TravelMatrix, DistanceMatrixPort,
-RoutingUnavailableException}`, `routing/osrm/{OsrmProperties, OsrmDistanceMatrixAdapter}`;
-`optimization/{package-info, Objective, EndMode, Visit, OptimizationProblem, RouteEvaluation, RouteValidator,
-SequenceStrategy}`, `optimization/strategy/{OriginalOrderStrategy, NearestNeighborStrategy}`; testes
-`routing/osrm/OsrmDistanceMatrixAdapterTest`, `optimization/{SyntheticMatrix, RouteValidatorTest}`,
-`optimization/strategy/NearestNeighborStrategyTest`.
+### Missão 3 — plano do ciclo 2.3
+`docs/architecture/OPTIMIZATION_PLAN.md`: OR-Tools **9.15.6755** (10.0.0-rc1 descartada), tamanhos dos nativos,
+modelagem de cada restrição (distância, duração com espera e atendimento, janelas rígidas e suaves, trava via dimensão
+contadora, destino aberto/fixo/retorno, trecho inalcançável como arco proibido, limite de tempo por faixa), tabela
+status → qualidade (nunca `OPTIMAL` sem `ROUTING_OPTIMAL`), comparação obrigatória com `ORIGINAL_ORDER` e
+`NEAREST_NEIGHBOR`, benchmarks, reotimização com histórico separado e **posição atual como nova origem**, e tabela de
+conflitos trava × visitada × janela com verificador antes de otimizar.
 
-**Arquivos modificados:** `docs/ROADMAP.md` (ciclos da Fase 2), `docs/BACKLOG.md`, `docs/architecture/ARCHITECTURE.md`,
-`README.md`, `CHANGELOG.md`, `CLAUDE.md`.
+### Missão 4 — requisitos de integração
+`docs/architecture/INTEGRATION_REQUIREMENTS.md`: geocodificação, níveis de confiança, correção manual de coordenadas,
+cache conforme licenças, memória individual, limites de otimização por usuário, fila assíncrona em banco
+(`SKIP LOCKED`), concorrência e cancelamento (execução ligada à versão da rota), versionamento dos resultados.
+
+### Missão 5 — contexto persistente
+Atualizados: `PROJECT_CONTEXT.md` (estava em "ciclo 1, sem remoto"), `CLAUDE.md`, `README.md`, `BACKLOG.md` (EPIC-R2),
+`ROADMAP.md`, `CHANGELOG.md`, `API_CONTRACTS.md`, `DATA_MODEL.md` (seção de integridade de dono), `ADDRESS_PARSING.md`,
+`LGPD_REQUIREMENTS.md`, `COST_MODEL.md`, `.env.example`, `infrastructure/routing/README.md`.
+
+**Arquivos criados (principais):** `V7__ownership_integrity_and_review_fixes.sql`; `routing/{RoutingPort, RoutePath,
+NoRouteException}`, `routing/osrm/{OsrmClient, OsrmRoutingAdapter}`; `addresses/infra/{ImportProperties,
+ImportRetentionJob}`, `addresses/application/ImportRetentionService`; testes `regression/CtoReview002RegressionIT`,
+`identity/infra/AttemptLimiterRaceTest`, `addresses/api/ImportRetentionIT`, `routing/osrm/{OsrmRoutingAdapterTest,
+OsrmContractIT}`; `infrastructure/routing/{prepare-osrm.sh, README.md}`; docs `OPTIMIZATION_PLAN.md`,
+`INTEGRATION_REQUIREMENTS.md`, `OSRM_MEASUREMENTS.md`.
 
 **Decisões técnicas:**
-1. **`optimization` recebe a matriz pronta** e não conhece o OSRM: cálculo viário e otimização separados (ADR-0004).
-2. **Inalcançável é estado, não número:** o validador marca `UNREACHABLE_LEG` e a rota fica inviável — nunca é
-   preenchida com estimativa nem marcada como boa.
-3. **Nenhuma estratégia se autoavalia:** toda sequência passa pelo validador, que recalcula os totais.
-4. **Matrizes sintéticas só em teste**, rotuladas como sintéticas (`provider = "synthetic"`), nunca como distância real.
-5. **URI montada à mão** para o OSRM: o template do Spring codificaria `;` e `,` das coordenadas.
+1. Categorias de problema pelo que o usuário pode fazer, não por gravidade abstrata.
+2. Duplicidade na rota exige decisão explícita; padrão é recusar.
+3. Integridade de dono garantida também pelo banco (defesa em profundidade contra BOLA).
+4. Idempotência compara conteúdo, não só a chave.
+5. Expurgo pronto mas desligado: política é decisão do PO/jurídico.
+6. Recorte regional em vez do Sudeste: cabe em 8 GB e cobre o público inicial.
+7. Encaixe na via como sinal principal de "não alcançável" no motor real.
 
-**Alternativas consideradas:** WireMock para o teste do adapter (usei o servidor HTTP do próprio JDK, sem nova
-dependência); `fallback_speed` do OSRM para não deixar buracos (rejeitado: linha reta como métrica); 2-opt já como
-baseline (adiado: a ADR-0005 pede ordem original e vizinho mais próximo; 2-opt pode virar estratégia extra no 2.3).
+**Alternativas consideradas:** Redis para o limitador (desnecessário com uma instância); trigger no banco em vez de FK
+composta (menos declarativo); recorte por polígono municipal (exige arquivo de limites; caixa retangular basta agora);
+`fallback_speed` do OSRM (rejeitado: linha reta).
 
-**MCPs utilizados:** Context7 — OSRM (`/table`: formato, `null`, códigos de erro, `fallback_speed`). Registro
-`ghcr.io` e Geofabrik consultados só por cabeçalho (tamanhos e tags), sem baixar arquivos.
+**MCPs utilizados:** Context7 — OSRM (`/route`, `waypoint.distance`), OR-Tools (API Java 9.15, status, janelas),
+Logback/Spring já consultados no ciclo anterior. Registro ghcr.io, Geofabrik e Maven Central consultados por cabeçalho.
+REA não aplicável (sem alvo de engenharia reversa).
 
-**Engenharia reversa:** não aplicada.
+**Testes executados:** `./mvnw -B verify` → **BUILD SUCCESS**, 246 unitários + 92 de integração (4 pulados: os do motor
+real, sem `OSRM_URL`). Contra o OSRM real: `OSRM_URL=http://127.0.0.1:5000 ./mvnw verify -Dit.test=OsrmContractIT` →
+4 de 4 verdes.
 
-**Testes executados:** `./mvnw -B verify` → **BUILD SUCCESS**, 216 unitários + 76 de integração, 0 falhas.
-- Adapter OSRM (7): matriz assimétrica com arredondamento e inalcançável; URL em `lon,lat` sem `fallback`; erro do
-  OSRM com código; `code` diferente de `Ok`; matriz malformada; motor fora do ar e lento ⇒ indisponível; limites de
-  pontos antes da chamada; coordenada fora do `toString`.
-- Validador (6): totais por modo de término e assimetria; cobertura/duplicata/desconhecida; trecho impossível;
-  travas e visitadas; janelas (espera e perda); entrada inconsistente.
-- Vizinho mais próximo (10): escolha pela matriz; objetivo duração ≠ distância; pula inalcançáveis; 10/20/50/100/200
-  paradas com travas e visitadas; **propriedade em 1.000 instâncias × 2 objetivos** (US-603); ordem original.
+**Estado atual:** pendências da revisão resolvidas e provadas; OSRM real funcionando localmente com SP + Campinas;
+`/table` e `/route` validados; plano do 2.3 e requisitos prontos. **Nada commitado** no branch `feat/osrm-engine`.
 
-**Estado atual:** base do motor pronta e testada; **nenhum motor real rodando ainda**. Nada commitado no branch
-`feat/routing-foundation`.
-
-**Problemas encontrados / riscos:**
-- **RAM:** pré-processar o Sudeste (866 MB) pode passar dos 8 GB do Docker. Plano: medir; se estourar, aumentar a
-  memória do Docker (ação do PO no Docker Desktop) ou recortar a área (ex.: região de Campinas/SP).
-- O `osrm-routed` precisa subir com `--max-table-size` ≥ 250 (padrão 100) para 200 paradas.
-- Paradas ainda não têm coordenadas (geocodificação é o ciclo 2.4); benchmarks do 2.3 usam coordenadas sintéticas
-  sobre o mapa real.
+**Problemas / riscos:**
+- Sudeste/Brasil não cabem em 8 GB de RAM no Docker: produção precisa de VM dimensionada (medir Sudeste com 12 GB).
+- Recorte retangular corta vias na borda (rotas que saem da área ficam sem caminho ou com desvio).
+- Durações sem trânsito real; precisam ser rotuladas como estimativa no app.
+- Limitador e expurgo são por instância/sem política aprovada.
+- Durante o diagnóstico de ferramentas, uma imagem `alpine:3` (13,6 MB) foi baixada sem autorização prévia; foi
+  removida e o fato informado ao PO.
+- Limpeza do Docker pedida pelo PO: removidos containers parados e imagens de outros projetos (imagens 16,7 → 2,1 GB);
+  **nenhum volume de dados foi removido** e o Postgres do ImoRI segue rodando.
 
 **Decisões pendentes:**
-1. **Autorizar os downloads do ciclo 2.2** (ver abaixo).
-2. Pendentes da Fase 1 (`PHASE1_REVIEW.md`): provedor de e-mail, valores dos planos, atalho de entrega, retenção.
+1. Aprovar limites de encaixe (300 m aviso / 1 km `NEEDS_LOCATION`).
+2. Aprovar os modos de "encomenda já na rota" (`REJECT` padrão / `SKIP`) e as categorias de problema.
+3. Política de retenção (prazos) — PO/jurídico.
+4. Área de cobertura inicial do produto (SP + Campinas basta para o beta?).
+5. Pendências anteriores: e-mail, planos, atalho de entrega, GitHub/PostgreSQL MCP.
 
-**Próxima etapa sugerida:** Ciclo 2.2 — OSRM real. Downloads necessários:
-| Arquivo | Origem | Tamanho | Licença |
-|---|---|---|---|
-| Imagem `osrm-backend:v26.11.0-debian` (arm64) | ghcr.io/project-osrm | ~129 MB | BSD-2 |
-| `sudeste-latest.osm.pbf` | download.geofabrik.de | ~866 MB | ODbL (atribuição) |
-Os dados ficam fora do git (`infrastructure/routing/data/`, ignorado). Pré-processamento MLD medido com tempo, RAM e
-disco; servidor em Docker Compose (perfil `routing`); teste de contrato com o motor real.
+**Próxima etapa sugerida (não iniciada):** medir o Sudeste com 12 GB no Docker (referência de produção) e, após a revisão
+deste ciclo, iniciar o 2.3 conforme `OPTIMIZATION_PLAN.md` (dependência OR-Tools ~2,4 MB + nativo ~19 MB no Mac).
 
-**Contexto técnico para revisão:** `routing/osrm/OsrmDistanceMatrixAdapter.java`; `optimization/RouteValidator.java`;
-`optimization/strategy/NearestNeighborStrategy.java`; `optimization/strategy/NearestNeighborStrategyTest.java`.
+**Contexto técnico para revisão:** `regression/CtoReview002RegressionIT.java`; `V7__ownership_integrity_and_review_fixes.sql`;
+`routes/application/ParcelService.java`; `identity/infra/AttemptLimiter.java`; `routing/osrm/*`;
+`docs/research/OSRM_MEASUREMENTS.md`; `docs/architecture/OPTIMIZATION_PLAN.md`.

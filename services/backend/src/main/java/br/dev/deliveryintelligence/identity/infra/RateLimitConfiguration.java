@@ -14,13 +14,13 @@ class RateLimitConfiguration {
 	@Qualifier("loginFailures")
 	AttemptLimiter loginFailureLimiter(IdentityProperties properties, Clock clock) {
 		var rl = properties.rateLimit();
-		return new AttemptLimiter(rl.loginFailuresPerAccount(), rl.loginFailureWindow(), clock);
+		return new AttemptLimiter(rl.loginFailuresPerAccount(), rl.loginFailureWindow(), rl.maxTrackedKeys(), clock);
 	}
 
 	@Bean
 	FilterRegistrationBean<AuthRateLimitFilter> authRateLimitFilter(IdentityProperties properties, Clock clock) {
 		var rl = properties.rateLimit();
-		var filter = new AuthRateLimitFilter(new AttemptLimiter(rl.requestsPerIp(), rl.ipWindow(), clock));
+		var filter = new AuthRateLimitFilter(new AttemptLimiter(rl.requestsPerIp(), rl.ipWindow(), rl.maxTrackedKeys(), clock));
 		var registration = new FilterRegistrationBean<>(filter);
 		registration.addUrlPatterns(AuthRateLimitFilter.AUTH_PATH + "/*");
 		return registration;

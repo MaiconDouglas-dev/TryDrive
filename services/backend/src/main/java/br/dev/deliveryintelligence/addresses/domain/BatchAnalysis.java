@@ -15,7 +15,12 @@ import java.util.Set;
 public final class BatchAnalysis {
 
 	/** Entrada: número da linha, campos e se o usuário mandou ignorar. */
-	public record Line(int lineNo, ParsedAddress address, boolean ignored, boolean tooLong) {
+	/** {@code standalone}: o usuário pediu parada própria (agrupamento textual é só indicação preliminar). */
+	public record Line(int lineNo, ParsedAddress address, boolean ignored, boolean tooLong, boolean standalone) {
+
+		public Line(int lineNo, ParsedAddress address, boolean ignored, boolean tooLong) {
+			this(lineNo, address, ignored, tooLong, false);
+		}
 	}
 
 	/** Parada prevista: linhas (encomendas) que vão para o mesmo ponto. */
@@ -47,7 +52,10 @@ public final class BatchAnalysis {
 				byParcel.computeIfAbsent(a.parcelId().toUpperCase(java.util.Locale.ROOT), k -> new ArrayList<>())
 					.add(line.lineNo());
 			}
-			String stopKey = AddressCheck.stopKey(a);
+			String stopKey = line.standalone() ? null : AddressCheck.stopKey(a);
+			if (line.standalone()) {
+				byStop.put("standalone#" + line.lineNo(), new ArrayList<>(List.of(line.lineNo())));
+			}
 			if (stopKey != null) {
 				byStop.computeIfAbsent(stopKey, k -> new ArrayList<>()).add(line.lineNo());
 				if (a.parcelId() == null) {

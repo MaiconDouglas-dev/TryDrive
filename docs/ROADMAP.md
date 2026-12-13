@@ -26,8 +26,8 @@ _2026-12-12 · Não avançar de fase sem aprovação do PO. Estimativas omitidas
 | Ciclo | Entrega | Backlog | Status |
 |---|---|---|---|
 | 2.1 | Portas `DistanceMatrixPort`, adapter OSRM `/table` (testado contra servidor falso), problema de otimização, **validador independente**, baselines ordem original e vizinho mais próximo | US-601 (parcial), US-603 | ✅ |
-| 2.2 | OSRM real em Docker com extrato regional; medir RAM/disco/tempo do pré-processamento e do servidor; teste de contrato com o motor real | US-601 | ⏳ precisa de autorização de downloads |
-| 2.3 | OR-Tools (time limit, GLS) + benchmarks 10/20/50/100/200 vs. baselines | US-602, US-605 | ⏳ |
+| 2.2 | Correções da CTO REVIEW 002 (R2-1…8); OSRM real em Docker com extrato regional, health check, medições de RAM/disco/tempo; adapter `/route`; contrato com o motor real (10–200 paradas) | US-601, EPIC-R2 | ✅ (SP + Campinas; Sudeste aguarda mais RAM no Docker) |
+| 2.3 | OR-Tools (time limit, GLS) + benchmarks 10/20/50/100/200 vs. baselines — plano em `docs/architecture/OPTIMIZATION_PLAN.md` | US-602, US-605 | ⏳ aguarda revisão do 2.2 |
 | 2.4 | Geocodificação: porta, benchmark de 2–3 provedores com endereços sintéticos, cache | US-606 | ⏳ |
 | 2.5 | API de otimização e reotimização das restantes, com explicação | US-604, US-607 | ⏳ |
 

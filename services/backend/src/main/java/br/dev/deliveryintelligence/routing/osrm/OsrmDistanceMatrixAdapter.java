@@ -1,18 +1,10 @@
 package br.dev.deliveryintelligence.routing.osrm;
 
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.util.List;
-import java.util.Locale;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 
 import br.dev.deliveryintelligence.routing.Coordinate;
 import br.dev.deliveryintelligence.routing.DistanceMatrixPort;
@@ -28,48 +20,39 @@ class OsrmDistanceMatrixAdapter implements DistanceMatrixPort {
 
 	private static final Logger log = LoggerFactory.getLogger(OsrmDistanceMatrixAdapter.class);
 
-	private final RestClient client;
+	private final OsrmClient osrm;
 
-	private final OsrmProperties properties;
-
-	OsrmDistanceMatrixAdapter(OsrmProperties properties) {
-		this.properties = properties;
-		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-				HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build());
-		factory.setReadTimeout(properties.readTimeout());
-		this.client = RestClient.builder().requestFactory(factory).build();
+	@org.springframework.beans.factory.annotation.Autowired
+	OsrmDistanceMatrixAdapter(OsrmClient osrm) {
+		this.osrm = osrm;
 	}
 
-	record TableResponse(String code, List<List<Double>> durations, List<List<Double>> distances) {
+	/** Conveniência para testes sem Spring. */
+	OsrmDistanceMatrixAdapter(OsrmProperties properties) {
+		this(new OsrmClient(properties));
+	}
+
+	record TableResponse(String code, List<List<Double>> durations, List<List<Double>> distances,
+			List<OsrmClient.Waypoint> sources) {
 	}
 
 	@Override
 	public TravelMatrix matrix(List<Coordinate> points) {
-		if (points == null || points.size() < 2 || points.size() > properties.maxPoints()) {
-			throw new IllegalArgumentException("Entre 2 e " + properties.maxPoints() + " pontos");
-		}
-		// OSRM usa longitude,latitude. Só dígitos, ponto, sinal, vírgula e ponto e vírgula: URI válida sem escape.
-		String coordinates = points.stream()
-			.map(p -> String.format(Locale.ROOT, "%.6f,%.6f", p.lng(), p.lat()))
-			.collect(Collectors.joining(";"));
-		URI uri = URI.create(properties.baseUrl().replaceAll("/+$", "") + "/table/v1/" + properties.profile() + "/"
-				+ coordinates + "?annotations=duration,distance");
+		osrm.checkPointCount(points);
 		long started = System.nanoTime();
 		TableResponse body;
 		try {
-			body = client.get().uri(uri).retrieve().body(TableResponse.class);
+			body = osrm.get("table", points, "annotations=duration,distance", TableResponse.class);
 		}
-		catch (RestClientResponseException ex) {
-			throw new RoutingUnavailableException(errorCode(ex), ex);
-		}
-		catch (RestClientException ex) {
-			throw new RoutingUnavailableException("UNREACHABLE_ENGINE", ex);
+		catch (br.dev.deliveryintelligence.routing.NoRouteException ex) {
+			throw new RoutingUnavailableException("NoRoute", ex);
 		}
 		if (body == null || !"Ok".equals(body.code()) || body.durations() == null || body.distances() == null) {
 			throw new RoutingUnavailableException(body == null || body.code() == null ? "EMPTY_RESPONSE" : body.code(), null);
 		}
 		int n = points.size();
-		TravelMatrix matrix = new TravelMatrix(toMatrix(body.distances(), n), toMatrix(body.durations(), n), "osrm", true);
+		TravelMatrix matrix = new TravelMatrix(toMatrix(body.distances(), n), toMatrix(body.durations(), n), "osrm", true,
+				OsrmClient.snapDistances(body.sources(), n));
 		log.info("routing.osrm_table points={} elements={} ms={}", n, (long) n * n, (System.nanoTime() - started) / 1_000_000);
 		return matrix;
 	}
@@ -90,13 +73,6 @@ class OsrmDistanceMatrixAdapter implements DistanceMatrixPort {
 			}
 		}
 		return m;
-	}
-
-	/** Código do OSRM no corpo do erro (ex.: TooBig, InvalidQuery, NoTable), sem repassar a mensagem. */
-	private static String errorCode(RestClientResponseException ex) {
-		String body = ex.getResponseBodyAsString();
-		var m = java.util.regex.Pattern.compile("\"code\"\\s*:\\s*\"([A-Za-z]+)\"").matcher(body);
-		return m.find() ? m.group(1) : "HTTP_" + ex.getStatusCode().value();
 	}
 
 }

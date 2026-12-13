@@ -95,8 +95,14 @@ public class ImportBatch {
 		return batch;
 	}
 
-	/** Revisão de uma linha. {@code fixed} só vale (e é obrigatório) com {@link LineResolution#FIXED}. */
-	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, Instant now) {
+	public static final String ISSUE_NOT_ACCEPTABLE = "ISSUE_NOT_ACCEPTABLE";
+
+	/**
+	 * Revisão de uma linha. {@code fixed} só vale (e é obrigatório) com {@link LineResolution#FIXED}. Aceitar é recusado
+	 * se a linha tem problema impeditivo. {@code standalone} (opcional) tira a linha do agrupamento automático.
+	 */
+	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, Boolean standalone,
+			Instant now) {
 		requireOpen();
 		ImportLine line = lines.stream().filter(l -> l.getLineNo() == lineNo).findFirst()
 			.orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Import line"));
@@ -107,6 +113,13 @@ public class ImportBatch {
 		}
 		else {
 			InvalidInputException.check(fixed == null, "fields", "Só aceito com FIXED.");
+		}
+		if (resolution == LineResolution.ACCEPTED
+				&& line.getIssues().stream().anyMatch(i -> !i.severity().acceptable())) {
+			throw new ConflictException(ISSUE_NOT_ACCEPTABLE);
+		}
+		if (standalone != null) {
+			line.standalone(standalone);
 		}
 		line.resolve(resolution);
 		updatedAt = now;
@@ -137,7 +150,7 @@ public class ImportBatch {
 
 	private void analyze() {
 		var input = lines.stream().map(l -> new BatchAnalysis.Line(l.getLineNo(), l.address(),
-				l.getResolution() == LineResolution.IGNORED, l.isTooLong())).toList();
+				l.getResolution() == LineResolution.IGNORED, l.blocksAsTooLong(), l.isStandalone())).toList();
 		BatchAnalysis.Result result = BatchAnalysis.analyze(input);
 		for (ImportLine line : lines) {
 			line.analyzed(result.issues().get(line.getLineNo()), result.groupOfLine().get(line.getLineNo()));

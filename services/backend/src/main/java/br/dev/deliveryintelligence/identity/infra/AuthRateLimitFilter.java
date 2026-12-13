@@ -32,7 +32,7 @@ class AuthRateLimitFilter extends OncePerRequestFilter {
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		String key = TokenHashing.sha256Hex("ip:" + request.getRemoteAddr());
-		Optional<Duration> blocked = limiter.blockedFor(key);
+		Optional<Duration> blocked = limiter.tryAcquire(key); // consulta e registra atomicamente
 		if (blocked.isPresent()) {
 			response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
 			response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(RetryAfter.seconds(blocked.get())));
@@ -41,7 +41,6 @@ class AuthRateLimitFilter extends OncePerRequestFilter {
 					+ "\"code\":\"RATE_LIMITED\"}");
 			return;
 		}
-		limiter.record(key);
 		chain.doFilter(request, response);
 	}
 

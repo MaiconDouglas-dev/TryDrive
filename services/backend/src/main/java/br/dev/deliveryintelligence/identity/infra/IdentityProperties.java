@@ -30,7 +30,9 @@ public record IdentityProperties(
 			@DefaultValue("30") int requestsPerIp,
 			@DefaultValue("1m") Duration ipWindow,
 			@DefaultValue("5") int loginFailuresPerAccount,
-			@DefaultValue("15m") Duration loginFailureWindow) {
+			@DefaultValue("15m") Duration loginFailureWindow,
+			/** Teto de chaves em memória por limitador (proteção contra esgotamento de memória). */
+			@DefaultValue("100000") int maxTrackedKeys) {
 	}
 
 }

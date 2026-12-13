@@ -133,15 +133,21 @@ class RouteIT {
 	void secondImportMergesIntoExistingStopsAndAppendsNewOnes() throws Exception {
 		String route = newRoute(token);
 		commit(token, route, newBatch(token, LIST)).andExpect(status().isOk());
-		commit(token, route, newBatch(token, """
+		String second = newBatch(token, """
 				#BR666666666BR Rua das Palmeiras, 100 - Apto 201 - Centro, Campinas - SP, 13010-000
 				#BR777777777BR Rua Nova, 5, Centro, Campinas - SP, 13010-400
 				#BR111111111BR Rua Nova, 7, Centro, Campinas - SP, 13010-400
-				"""))
-			.andExpect(jsonPath("$.stopsCreated").value(2))
+				""");
+		// A linha 3 traz uma encomenda que já está na rota: sem decisão explícita, nada é gravado.
+		commit(token, route, second).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("PARCEL_ALREADY_IN_ROUTE"))
+			.andExpect(jsonPath("$.lineNos[0]").value(3));
+		mvc.perform(post("/api/v1/routes/" + route + "/imports/" + second + "/commit?onDuplicateParcel=SKIP")
+			.header("Authorization", bearer(token)))
+			.andExpect(jsonPath("$.stopsCreated").value(1))
 			.andExpect(jsonPath("$.mergedIntoExistingStops").value(1))
-			.andExpect(jsonPath("$.parcelsAlreadyInRoute").value(1))
-			.andExpect(jsonPath("$.route.stops", hasSize(5)))
+			.andExpect(jsonPath("$.skippedDuplicateLineNos[0]").value(3))
+			.andExpect(jsonPath("$.route.stops", hasSize(4)))
 			.andExpect(jsonPath("$.route.stops[0].parcels", hasSize(4)))
 			.andExpect(jsonPath("$.route.currentVersion.number").value(2));
 	}

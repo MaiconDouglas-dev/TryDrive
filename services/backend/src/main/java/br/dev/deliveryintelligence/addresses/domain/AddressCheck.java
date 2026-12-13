@@ -32,8 +32,13 @@ public final class AddressCheck {
 				issues.add(AddressIssue.CEP_STATE_MISMATCH);
 			}
 		}
-		if (a.postalCode() == null && !a.invalidPostalCode()) {
-			issues.add(a.city() == null ? AddressIssue.MISSING_LOCALITY : AddressIssue.MISSING_CEP);
+		if (a.postalCode() == null) {
+			if (a.city() == null) {
+				issues.add(AddressIssue.MISSING_LOCALITY); // inclusive com CEP inválido: nada sobra para localizar
+			}
+			else if (!a.invalidPostalCode()) {
+				issues.add(AddressIssue.MISSING_CEP);
+			}
 		}
 		if (a.unparsed() != null || (a.street() != null && !a.streetTypeRecognized())) {
 			issues.add(AddressIssue.LOW_CONFIDENCE);

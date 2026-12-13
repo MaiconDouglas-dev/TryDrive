@@ -56,7 +56,9 @@ Usuários Free (≤20 paradas) consomem ~441 elementos/otimização; o risco de 
 
 ## 5. Infra self-hosted (a dimensionar por benchmark — sem números inventados)
 Precisamos medir, na Fase 2:
-1. RAM e disco do pré-processamento OSRM (MLD) para Sudeste e para Brasil completo.
+1. RAM e disco do pré-processamento OSRM (MLD) para Sudeste e para Brasil completo. **Medido (13/12):** SP+Campinas
+   (177 MB) pico 1,9 GB / 635 MB em disco; Sudeste (866 MB) passou de 7,6 GB e foi morto com 7,9 GB disponíveis —
+   produção com Sudeste ou Brasil exige VM com mais RAM (ver `docs/research/OSRM_MEASUREMENTS.md`).
 2. RAM em execução do `osrm-routed` para Brasil.
 3. Latência de `/table` 201×201 e throughput por núcleo.
 4. Tempo de OR-Tools por tamanho (10/20/50/100/200) em 1 vCPU.

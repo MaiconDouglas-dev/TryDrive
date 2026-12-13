@@ -32,14 +32,22 @@ class RouteTest {
 	}
 
 	@Test
-	void laterImportMergesIntoExistingStopAndReportsRepeatedParcels() {
+	void laterImportMergesIntoExistingStop() {
 		Route route = route();
 		add(route, List.of(line(1, "K1", "P1", null)));
-		var second = add(route, List.of(line(1, "K1", "P2", null), line(2, "K2", "P1", null)));
+		var second = add(route, List.of(line(1, "K1", "P2", null), line(2, "K2", "P3", null)));
 		assertThat(second.stopsCreated()).isEqualTo(1);
 		assertThat(second.mergedIntoExisting()).isEqualTo(1);
-		assertThat(second.parcelsAlreadyInRoute()).isEqualTo(1);
 		assertThat(route.getStops()).hasSize(2);
+	}
+
+	/** Item 3 (CTO REVIEW 002): o domínio aponta as linhas cuja encomenda já está na rota, sem diferenciar caixa. */
+	@Test
+	void detectsParcelsAlreadyInRoute() {
+		Route route = route();
+		add(route, List.of(line(1, "K1", "BR1", null)));
+		assertThat(route.linesWithParcelAlreadyInRoute(List.of(line(1, "K9", "br1", null), line(2, "K9", "BR2", null),
+				line(3, "K9", null, null)))).containsExactly(1);
 	}
 
 	@Test
