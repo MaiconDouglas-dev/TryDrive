@@ -1,0 +1,13 @@
+# Perfil de produção: ativar com SPRING_PROFILES_ACTIVE=prod. Credenciais SEMPRE por variáveis de ambiente.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+# Documentação da API não é exposta publicamente em produção.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

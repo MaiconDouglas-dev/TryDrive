@@ -1,0 +1,58 @@
+# CLAUDE.md — Delivery Intelligence (nome interno provisório)
+
+Copiloto logístico para entregadores autônomos brasileiros: **mais entregas, menos quilômetros, mais dinheiro no bolso.**
+O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou identidade visual definitiva sem aprovação.
+
+## Papéis
+- **Maicon** — Founder/PO: decisão final.
+- **ChatGPT** — CTO/arquiteto: planejamento e revisão.
+- **Claude** — Senior Software Engineer: implementação, testes, docs, segurança.
+Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
+
+## Estado atual
+**Fase 1 em andamento.** ADRs 0001–0008 aceitas. Ciclo 1 (scaffold do backend) concluído; próximo: identity.
+Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
+
+## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
+- Monólito modular: Java 21 LTS + Spring Boot (linha 4.x, versão fixada no scaffold) + PostgreSQL/PostGIS + Flyway + Maven Wrapper.
+- Mobile: Flutter (Android primeiro, código multiplataforma), Riverpod, Drift (SQLite) offline-first.
+- Roteamento: OSRM self-hosted (matriz/rotas) atrás de portas; OR-Tools (Java) para ordenação de paradas.
+- Geocodificação, mapas, rotas, matrizes, otimização e navegação são **portas separadas** (`docs/adr/0004`).
+- Sem Kubernetes, sem microsserviços, sem Redis até haver necessidade medida.
+
+## Comandos
+```
+cd services/backend && ./mvnw verify     # build + unit (surefire) + integração *IT com Testcontainers (failsafe)
+docker compose up -d --wait postgres     # banco de dev em 127.0.0.1:5433 (dados fictícios)
+cd services/backend && ./mvnw spring-boot:run        # app em :8080 usando o compose
+cd services/backend && ./mvnw spring-boot:test-run   # app com PostGIS via Testcontainers
+```
+Stack fixada: Spring Boot 4.2.0, Spring Modulith 2.2.0, springdoc 3.3.0, PostgreSQL 18 + PostGIS 3.7
+(imagem própria `infrastructure/docker/postgis`, nativa arm64/amd64). Pacote base `br.dev.deliveryintelligence`;
+cada subpacote direto é um módulo verificado por `ModularityTests`.
+
+## Regras obrigatórias
+- Package by feature; módulos sem dependência circular; domínio não importa fornecedor externo.
+- Não criar módulos, classes ou telas vazias "para preencher arquitetura".
+- Nunca usar distância em linha reta como métrica principal de rota (só heurística, rotulada).
+- Nunca apresentar rota inválida/aproximada como ótima; sempre expor `solutionQuality`.
+- Endereço ≠ parada ≠ encomenda. Duplicidade nunca descarta encomenda silenciosamente.
+- Valores de planos/limites são configuração (entitlements), nunca hardcoded.
+- LLM interpreta e explica; cálculos, rotas e mudanças de estado são serviços determinísticos.
+- Isolamento por usuário em toda query (anti-IDOR/BOLA). Testes de acesso cruzado obrigatórios.
+- Logs sem endereço completo, nome/telefone de destinatário, tokens ou senhas.
+- Sem dados reais em dev/test. Sem tiles/geocoders públicos de demonstração em produção.
+- Sem tokens no repositório; usar variáveis de ambiente (`.env` é ignorado).
+- Consultar Context7 antes de usar API de biblioteca. Não inventar APIs, versões ou benchmarks.
+
+## Git
+Conventional Commits; branches `feat/…`, `fix/…`, `docs/…`. Nunca push/force-push sem autorização.
+
+## Processo por ciclo
+Ler contexto → tarefa aprovada → investigar → critérios de aceitação → plano → implementar →
+testes/build → revisar → atualizar docs, `docs/BACKLOG.md`, `docs/handoff/LAST_SESSION.md` → relatório HANDOFF (formato em `docs/handoff/HANDOFF_TEMPLATE.md`).
+
+## Referências
+Produto: `docs/product/` · Arquitetura/dados/custos: `docs/architecture/` · API: `docs/api/` ·
+Segurança/LGPD: `docs/security/` · Pesquisa e engenharia reversa: `docs/research/` ·
+MCPs: `docs/tooling/MCP_SETUP.md` · Roadmap/Backlog: `docs/ROADMAP.md`, `docs/BACKLOG.md`.

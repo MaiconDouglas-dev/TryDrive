@@ -1,0 +1,23 @@
+# Roadmap
+
+_2026-12-12 · Não avançar de fase sem aprovação do PO. Estimativas omitidas até a Fase 1 calibrar velocidade._
+
+| Fase | Objetivo | Entregáveis | Depende de | Critério de saída |
+|---|---|---|---|---|
+| **0 Discovery** ✅ | Fundação | Docs, ADRs propostas, custos, MCPs | — | Aprovação do PO/CTO |
+| **1 Core Backend** | API básica segura | Scaffold Spring Boot + Compose (PostGIS) + Flyway + CI; identity, users, vehicles, addresses (parser BR + dedupe), deliveries (estados), routes (versões manuais), subscriptions (entitlements); testes BOLA; PostgreSQL MCP read-only | ADRs 0001/0002/0007/0008 aceitas; Docker ativo | Fluxo "importar colagem → paradas → ordem manual" via API, testes verdes no CI |
+| **2 Routing Engine** | Otimização confiável | OSRM regional em Compose; portas + adapter OSRM; geocoding (benchmark de 2–3 provedores com dados sintéticos); OR-Tools + validador + baseline; reotimização; benchmarks 10/20/50/100/200 | Fase 1; ADRs 0003/0004/0005 | Relatório de benchmark reproduzível; nenhuma rota inválida marcada ótima |
+| **3 Mobile MVP** | App utilizável | Flutter scaffold, auth, home, importação, revisão, mapa, execução, memória de endereços, offline + sync, deep link navegação | Fases 1–2; ADR-0006 | Rota completa executada offline em emulador e aparelho real |
+| **4 Beta** | Campo | 5–20 entregadores, métricas, correções, OCR (ML Kit), financeiro básico, auditoria do APK com REA, revisão LGPD | Fase 3; parecer jurídico | Métricas de sucesso coletadas; crash-free > meta |
+| **5 Monetização** | Receita | Pagamentos (lojas/Stripe/Mercado Pago a avaliar), planos ativos, publicação, observabilidade, suporte, landing page | Fase 4 | Primeiros assinantes pagantes |
+| **6 Inteligência** | Diferenciais | Address Intelligence, Predictive (regras + estatística), Smart Parking, Package Intelligence, Financial Intelligence, Copiloto IA | Dados reais | Ganho mensurável vs. baseline |
+| **7 Expansão** | B2B | Multi-veículo, equipes, painel web, integrações oficiais, API comercial | Tração | — |
+
+## Detalhamento Fase 1 (proposta de ordem)
+1. Scaffold backend + Maven Wrapper + Compose Postgres/PostGIS + Flyway V1 + CI GitHub Actions.
+2. Identity (registro, login, refresh rotativo, logout, reset) + rate limit + testes de segurança.
+3. Users/profile + vehicles (custo/km).
+4. Addresses: parser de colagem/CSV BR, normalização, dedupe, issues.
+5. Routes/stops/parcels + máquina de estados + versões manuais.
+6. Entitlements + verificação de `route.max_stops`.
+7. Testes cross-tenant automatizados para todos os endpoints.

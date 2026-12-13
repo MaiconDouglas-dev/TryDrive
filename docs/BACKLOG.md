@@ -1,0 +1,67 @@
+# Backlog priorizado
+
+_2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Status: TODO/DOING/DONE/BLOCKED._
+
+## EPIC-00 Fundação (Fase 0)
+| ID | Item | Prioridade | Status |
+|---|---|---|---|
+| F0-01 | Auditoria do ambiente | P0 | DONE |
+| F0-02 | Investigar repositório de engenharia reversa (REA) | P0 | DONE (confirmar com PO se é o recurso correto) |
+| F0-03 | MCPs prioritários | P0 | DONE parcial — GitHub BLOCKED por token |
+| F0-04 | Docs fundamentais, ADRs, custos, threat model | P0 | DONE |
+| F0-05 | Pesquisa RotaZapZap, VamAI, Routal | P1 | TODO |
+| F0-06 | Roteiro de entrevistas com entregadores | P1 | TODO |
+
+## EPIC-01 Plataforma backend (Fase 1)
+- **US-101** Como dev, quero um scaffold Spring Boot com Postgres/PostGIS, Flyway e CI para desenvolver com segurança.
+  - AC: `./mvnw verify` verde localmente e no GitHub Actions; Testcontainers com imagem PostGIS; Actuator `/health`.
+  - P0 · depende de ADR-0001/0002 · **DONE localmente (2026-12-12)** — CI escrito mas ainda não executado (sem remoto)
+
+## EPIC-02 Identidade (Fase 1)
+- **US-201** Cadastro e login. AC: senha com hash forte; e-mail duplicado ⇒ 409 genérico; login devolve access+refresh. P0
+- **US-202** Refresh rotativo com detecção de reuso. AC: reutilizar refresh antigo revoga a família (teste). P0
+- **US-203** Logout e logout-all. P0
+- **US-204** Recuperação de senha. AC: resposta idêntica para e-mail inexistente; token uso único, expira. P1
+- **US-205** Rate limiting em `/auth/*`. AC: N tentativas ⇒ 429. P0
+
+## EPIC-03 Perfil e veículos (Fase 1)
+- **US-301** Perfil e preferências (app de navegação preferido). P1
+- **US-302** CRUD de veículos com custo/km calculado (consumo × preço) e sobrescrevível. AC: valores em centavos; validação de faixas. P1
+
+## EPIC-04 Importação de endereços (Fase 1)
+- **US-401** Colar lista de endereços. AC: cada linha vira `import_line` com campos parseados e `issues`. P0
+- **US-402** Importar CSV com mapeamento de colunas. AC: limite de tamanho; fórmulas CSV neutralizadas. P1
+- **US-403** Detectar duplicados/incompletos/CEP incompatível. AC: dataset sintético de 100 linhas com casos rotulados; precisão medida e registrada. P0
+- **US-404** Agrupar encomendas no mesmo endereço em uma parada. AC: 3 encomendas ⇒ 1 parada, 3 parcels; nada descartado. P0
+
+## EPIC-05 Rotas e execução (Fase 1 API / Fase 3 app)
+- **US-501** Criar rota com início/fim/retorno. P0
+- **US-502** Ordem manual gera versão. P0
+- **US-503** Máquina de estados por encomenda. AC: todas as transições inválidas ⇒ 409 (teste parametrizado). P0
+- **US-504** Prioridade, trava de posição, janela de horário por parada. P1
+- **US-505** Abrir navegação externa (Google Maps/Waze) por deep link. P0 (Fase 3)
+
+## EPIC-06 Otimização (Fase 2)
+- **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0
+- **US-602** Otimizador OR-Tools com limite de tempo. P0
+- **US-603** Validador independente + baseline NN. AC: propriedade testada em 1.000 instâncias sintéticas: todas as paradas, sem duplicatas, travas respeitadas. P0
+- **US-604** Reotimizar restantes preservando concluídas. P0
+- **US-605** Benchmarks 10/20/50/100/200 (tempo, memória, distância, duração, violações, vs. baseline). P0
+- **US-606** Geocoding: benchmark de provedores com endereços sintéticos/públicos BR. P0
+- **US-607** Explicação estruturada de mudanças na reotimização. P1
+
+## EPIC-07 Memória de endereços (Fase 1 API / Fase 3 app)
+- **US-701** Corrigir pino e entrada; observações; recorrência. AC: aparece na próxima rota com mesmo `normalized_key`; isolado por usuário. P1
+
+## EPIC-08 Offline e sync (Fase 3)
+- **US-801** Persistência local da rota atual. P0
+- **US-802** Fila idempotente + `/sync`. AC: reenvio da mesma operação ⇒ `DUPLICATE`, sem efeito; conflito ⇒ regra documentada (servidor vence para estados finais). P0
+
+## EPIC-09 Planos (Fase 1)
+- **US-901** Entitlements configuráveis e checagem de `route.max_stops`. AC: nenhum preço/limite hardcoded. P1
+
+## EPIC-10 Segurança e LGPD (contínuo)
+- **US-1001** Testes automáticos BOLA em todos os endpoints. P0
+- **US-1002** Mascaramento de PII em logs + teste. P0
+- **US-1003** Exclusão de conta e anonimização por retenção. P1
+- **US-1004** Auditoria do APK release com REA (Fase 4). P1

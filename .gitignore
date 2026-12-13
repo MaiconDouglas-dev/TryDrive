@@ -1,0 +1,34 @@
+# Segredos e ambiente
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+.claude/settings.local.json
+
+# SO / IDEs
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# Java / Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.g.dart.tmp
+
+# Dados de roteamento (gigabytes — nunca versionar)
+infrastructure/routing/data/
+*.osm.pbf
+*.osrm*
+
+# Benchmarks gerados
+tests/benchmarks/results/*.raw

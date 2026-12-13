@@ -1,0 +1,15 @@
+# Architecture Decision Records
+
+Formato: Contexto · Alternativas · Decisão · Justificativa · Consequências · Status.
+Status possíveis: **Proposta** (aguarda PO/CTO) · Aceita · Substituída · Rejeitada.
+
+| ADR | Título | Status |
+|---|---|---|
+| 0001 | Monólito modular | Aceita |
+| 0002 | Stack backend: Java 21 + Spring Boot 4.x + Maven Wrapper | Aceita |
+| 0003 | Roteamento self-hosted (OSRM) para matriz e rotas | Aceita |
+| 0004 | Portas separadas para geocoding, mapa, rota, matriz, otimização, navegação | Aceita |
+| 0005 | OR-Tools para otimização + validador independente | Aceita |
+| 0006 | Mobile Flutter + Riverpod + Drift offline-first | Aceita |
+| 0007 | Autenticação: JWT curto + refresh opaco rotativo | Aceita |
+| 0008 | Planos via entitlements configuráveis | Aceita |

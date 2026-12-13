@@ -1,0 +1,25 @@
+# Ambiente de DESENVOLVIMENTO local. Somente dados fictícios.
+# Uso: cp .env.example .env && docker compose up -d postgres
+name: delivery-intelligence
+
+services:
+  postgres:
+    build: ./infrastructure/docker/postgis
+    image: delivery-intelligence/postgis:18-3
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-delivery_intelligence}
+      POSTGRES_USER: ${POSTGRES_USER:-di_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+    ports:
+      # 5433 por padrão para não colidir com outros Postgres locais; exposto só no loopback
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

@@ -1,0 +1,92 @@
+# Modelo de Dados Preliminar
+
+_Versão 0.1 · 2026-12-12 · PostgreSQL 17/18 + PostGIS (versão fixada no scaffold) · Status: proposta_
+
+## 1. Conceitos-chave
+- **Address (endereço)**: local normalizado do usuário (pode se repetir entre rotas). Contém geometria e confiança.
+- **Stop (parada)**: visita em uma rota a um endereço. Uma parada contém **N encomendas**.
+- **Parcel (encomenda)**: item físico com identificador da plataforma. Estado de entrega vive aqui.
+- **Route / RouteVersion**: rota do dia e suas versões (manual, otimizada, reotimizada) — histórico imutável.
+- **AddressMemory**: conhecimento privado do usuário sobre um endereço (pino corrigido, entrada, notas).
+
+## 2. Diagrama ER
+
+```mermaid
+erDiagram
+  APP_USER ||--o{ REFRESH_TOKEN : has
+  APP_USER ||--|| USER_PROFILE : has
+  APP_USER ||--o{ VEHICLE : owns
+  APP_USER ||--o{ ADDRESS : owns
+  APP_USER ||--o{ ROUTE : plans
+  APP_USER ||--o| SUBSCRIPTION : has
+  PLAN ||--o{ SUBSCRIPTION : defines
+  PLAN ||--o{ PLAN_ENTITLEMENT : grants
+  ADDRESS ||--o| ADDRESS_MEMORY : enriched_by
+  ADDRESS ||--o{ GEOCODE_RESULT : resolved_by
+  ROUTE ||--o{ IMPORT_BATCH : fed_by
+  IMPORT_BATCH ||--o{ IMPORT_LINE : contains
+  ROUTE ||--o{ STOP : has
+  STOP }o--|| ADDRESS : at
+  STOP ||--o{ PARCEL : contains
+  PARCEL ||--o{ DELIVERY_EVENT : history
+  ROUTE ||--o{ ROUTE_VERSION : versions
+  ROUTE_VERSION ||--o{ ROUTE_VERSION_STOP : sequence
+  ROUTE }o--o| VEHICLE : uses
+  ROUTE ||--o{ OPTIMIZATION_RUN : optimized_by
+  APP_USER ||--o{ SYNC_OPERATION : sends
+```
+
+## 3. Entidades (colunas principais)
+Convenções: PK `id uuid` (UUIDv7 gerado na aplicação, ordenável), `created_at/updated_at timestamptz`,
+`version bigint` (lock otimista), toda tabela de dados do usuário tem `user_id` NOT NULL.
+
+| Tabela | Colunas principais | Observações |
+|---|---|---|
+| `app_user` | email (citext, unique), password_hash, email_verified_at, status, deleted_at | Soft delete + rotina de anonimização |
+| `refresh_token` | user_id, family_id, token_hash, expires_at, revoked_at, replaced_by, device_label | Só hash é armazenado |
+| `password_reset_token` | user_id, token_hash, expires_at, used_at | Uso único |
+| `user_profile` | user_id PK/FK, display_name, base_city, platforms text[], nav_app, locale, theme, default_service_time_s | |
+| `vehicle` | user_id, type, name, fuel_type, consumption_per_unit numeric, fuel_price_cents, cost_per_km_cents, cost_per_km_override, capacity_volume_l, capacity_weight_kg, active | Dinheiro em centavos (bigint) |
+| `address` | user_id, raw_text, street, number, complement, district, city, state char(2), postal_code char(8), normalized_key, location geography(Point,4326), geocode_confidence numeric(3,2), geocode_source, status | `normalized_key` para dedupe; unique (user_id, normalized_key) |
+| `geocode_result` | address_id, provider, query_hash, location, confidence, raw_label, fetched_at, expires_at | Respeitar termos de cache de cada provedor |
+| `address_memory` | user_id, address_id, corrected_location geography, entrance_location geography, notes, recurring bool, visits int, avg_service_time_s | Privado; base da futura Address Intelligence |
+| `route` | user_id, vehicle_id, service_date, name, status (DRAFT, PLANNED, IN_PROGRESS, DONE, ARCHIVED), start_location, start_address_id, end_mode (RETURN_TO_START, FIXED_END, OPEN), end_location, current_version_id | |
+| `import_batch` | route_id, user_id, source (MANUAL, PASTE, CSV, …), status, stats jsonb | Extensível para XLSX/OCR |
+| `import_line` | batch_id, line_no, raw_text, parsed jsonb, issues text[], resolution (PENDING, ACCEPTED, FIXED, IGNORED), address_id | Nunca apagar silenciosamente |
+| `stop` | route_id, user_id, address_id, priority smallint, locked_position int null, window_start time, window_end time, service_time_s, notes | |
+| `parcel` | stop_id, user_id, external_id, platform, recipient_name_enc, recipient_phone_enc, status, failure_reason, load_slot | Dados de destinatário **opcionais e criptografados** (minimização) |
+| `delivery_event` | parcel_id, user_id, from_status, to_status, reason, device_time, server_time, location geography null, idempotency_key | Append-only |
+| `route_version` | route_id, number, kind (MANUAL, OPTIMIZED, REOPTIMIZED), objective, quality (OPTIMAL, FEASIBLE_APPROXIMATE, INFEASIBLE, MANUAL), total_distance_m, total_duration_s, estimated_cost_cents, violations jsonb, explanation jsonb, created_by_run_id | Imutável |
+| `route_version_stop` | version_id, stop_id, seq, eta, leg_distance_m, leg_duration_s | unique(version_id, seq), unique(version_id, stop_id) |
+| `optimization_run` | route_id, user_id, strategy, objective, stop_count, matrix_provider, matrix_ms, solve_ms, time_limit_ms, status, baseline jsonb, error_code | Para benchmark e auditoria |
+| `plan` | code (FREE, PRO, PREMIUM, DAY_PASS), name, active | Preço não é regra de código |
+| `plan_entitlement` | plan_id, key, value_int, value_bool | ex.: `route.max_stops=20` |
+| `subscription` | user_id, plan_id, status, starts_at, ends_at, source (MANUAL, STORE, PSP) | Pagamento só na Fase 5 |
+| `sync_operation` | user_id, idempotency_key, op_type, payload_hash, result jsonb, received_at | unique(user_id, idempotency_key) |
+
+## 4. Restrições e regras no banco
+- `CHECK (state ~ '^[A-Z]{2}$')`, `CHECK (postal_code ~ '^[0-9]{8}$')`.
+- `CHECK (window_start IS NULL OR window_end IS NULL OR window_start < window_end)`.
+- FKs compostas ou checagem na aplicação garantindo que `stop.user_id = route.user_id` (anti-BOLA em profundidade).
+- Transições de status validadas no domínio; banco guarda histórico append-only.
+- Avaliar **Row Level Security** do Postgres como defesa adicional (ADR futura; custo de complexidade com pool de conexões).
+
+## 5. Índices iniciais
+- `address (user_id, normalized_key)` unique; `GIST (location)`.
+- `route (user_id, service_date DESC)`.
+- `stop (route_id)`; `parcel (stop_id)`; `parcel (user_id, external_id)`.
+- `delivery_event (parcel_id, server_time)`.
+- `route_version (route_id, number)` unique.
+- `refresh_token (token_hash)` unique; `(user_id, family_id)`.
+- `sync_operation (user_id, idempotency_key)` unique.
+
+## 6. Dados geográficos
+- `geography(Point,4326)` para pontos (distância em metros correta); `geometry` + SRID 4326 se
+  precisarmos de operações topológicas pesadas (polilinhas de rota podem ficar em `bytea`/polyline codificada).
+- Coordenadas arredondadas a 6 casas (~0,1 m) em chaves de cache.
+- Clustering para Smart Parking (futuro): `ST_ClusterDBSCAN` sobre geography projetada — apenas pré-agrupamento.
+
+## 7. Retenção (proposta para validação jurídica)
+- Nome/telefone de destinatário: opcionais; apagados/anonimizados X dias após a rota concluir (padrão sugerido 30).
+- Endereços e memória: do usuário, mantidos até exclusão pelo usuário/conta.
+- Eventos de entrega: mantidos para histórico/finanças, sem PII de destinatário.
