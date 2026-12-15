@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 concluída.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclos 2.1–2.3 concluídos e corrigidos pela CTO REVIEW 004 (objetivo DURATION, reotimização, memória nativa); 2.4 (geocodificação) implementado: base própria CNEFE de São Paulo + Campinas, `CnefeGeocoder` medido; licença comercial do CNEFE a confirmar. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+**Fase 1 concluída.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine): ciclos 2.1–2.5.6 implementados** (motor completo: geocodificação CNEFE na importação, memória privada, agrupamento seguro, fila/API assíncrona de otimização, reotimização, versões imutáveis, ponta a ponta real); **aguarda revisão do CTO e aprovação do PO para encerrar** — resumo em `docs/handoff/PHASE2_REVIEW.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Fase 3 (app) NÃO iniciada. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -38,6 +38,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Nunca apresentar rota inválida/aproximada como ótima; sempre expor `solutionQuality`. Toda sequência passa pelo
   `RouteValidator`; restrição obrigatória (HARD) ≠ preferência (SOFT). "Distância" do OSRM = distância da rota mais rápida.
 - Endereço ≠ parada ≠ encomenda. Duplicidade nunca descarta encomenda silenciosamente.
+- Otimização: nunca aplicar automaticamente; resultado obsoleto (revisão do banco), cancelado, falho ou INFEASIBLE nunca vira versão; sem transação aberta durante OSRM/OR-Tools; relaxar restrição obrigatória só com aprovação por restrição + revisão da rota.
+- Testes do fluxo legado rodam com `di.imports.location.required=false` (`src/test/resources/config/application.yml`); testes geográficos ligam com `@SpringBootTest(properties=…)` e usam `FakeRoutingConfiguration` (dublê do OSRM).
 - Geocodificação: ponto de rua/face/localidade nunca é tratado como imóvel (`Precision.isBuilding()`); candidatos ambíguos ou de baixa confiança vão ao usuário (`AMBIGUOUS`/`NEEDS_REVIEW`), nunca escolhidos em silêncio. Dados públicos ficam no schema `geo`, sem FK para dados de usuários; endereço consultado nunca vai para log.
 - Valores de planos/limites são configuração (entitlements), nunca hardcoded.
 - LLM interpreta e explica; cálculos, rotas e mudanças de estado são serviços determinísticos.

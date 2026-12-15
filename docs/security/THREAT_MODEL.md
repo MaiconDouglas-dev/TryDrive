@@ -45,3 +45,17 @@ compartilhar rotas; permissões de localização apenas "durante o uso" por padr
 ## 5. Gestão de incidentes (esboço)
 Detecção (alertas Actuator/logs) → contenção (revogar tokens, rotacionar chaves) → avaliação de
 impacto LGPD → comunicação à ANPD e titulares quando aplicável (prazo a confirmar juridicamente) → postmortem.
+
+## 6. Ciclo 2.5 — novas superfícies e controles (CTO REVIEW 005)
+| Ameaça | Controle | Evidência |
+|---|---|---|
+| BOLA nos endpoints novos (localização, memória, otimizações) | escopo pelo token; dono verificado ANTES de qualquer validação (linha alheia = 404, nunca 422); buscas com `user_id` | `ApiSecuritySweepIT` (inventário + tentativas), `ImportGeocodingIT`, `OptimizationIT` |
+| Vazamento de memória de localização entre usuários | memória por `(user_id, address_key)`; nunca consultada para outro usuário; DELETE definitivo | `ImportGeocodingIT.rememberedLocationIsPrivateReusedAndDeletable` |
+| Abuso de CPU (otimização ≈ 1 núcleo × limite de tempo) | 1 ativa por usuário e por rota, limite diário por plano (429), teto da fila (503), teto de execuções por instância e global | `OptimizationIT` (limites, concorrência) |
+| Aplicar resultado obsoleto/inválido | revisão da rota por triggers; `STALE`; `RESULT_INFEASIBLE`; cancelado/falho não aplicável; aplicação atômica com a linha da rota travada | `OptimizationIT` |
+| Corrida entre instâncias | `FOR UPDATE SKIP LOCKED`, advisory locks (por usuário no enfileiramento; global na reivindicação) | `concurrentRequests…`, `concurrentWorkers…` |
+| Endereço/coordenada em log ou erro | `toString` mascarado nos tipos com endereço/ponto; erro de banco vira `UNAVAILABLE` só com a classe; worker loga só ids | `CnefeGeocoderIT.databaseFailureIsUnavailableAndNeverLogsTheAddress` |
+| Pino manual malicioso/errado | cobertura (base carregada a ≤ 2 km) e encaixe na via (≤ 150 m) | `ImportGeocodingIT.manualPinIsValidated…` |
+
+Pendências: limites por IP para `/optimizations` dependem do rate limit global; métricas (`di.optimization.*`,
+`di.geocoding.*`) não expostas publicamente (`management.endpoints` só `health,info`).

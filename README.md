@@ -13,12 +13,13 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1, 2.2 e 2.3 ✅ (OSRM real + OR-Tools, corrigido na CTO REVIEW 004) · 2.4 (geocodificação CNEFE) ✅ aguarda revisão · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1–2.5.6 ✅ (OSRM real, OR-Tools, geocodificação CNEFE na importação, fila/API assíncrona, reotimização, versões; ponta a ponta 10–200 endereços) · **encerramento aguarda revisão** (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
 | **Última atualização deste README** | 2026-12-12 |
 
-> ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
-> por padrão, CI verde). **Ainda não existe nenhuma funcionalidade de negócio** — nem cadastro, nem rotas,
-> nem otimização, nem app mobile. Tudo além disso neste documento é planejamento aprovado.
+> ⚠️ **Estado real (2026-12-15):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
+> importação com geocodificação (CNEFE, só São Paulo + Campinas), revisão, paradas, otimização assíncrona (OSRM +
+> OR-Tools), reotimização, versões e execução das entregas. **Não existe app mobile** (Fase 3), nem produção: a licença
+> comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
 
 ---
 

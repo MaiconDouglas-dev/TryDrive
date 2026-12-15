@@ -1,7 +1,7 @@
 # Requisitos para integrar endereços, roteamento e otimização
 
-_2026-12-13 · CTO REVIEW 002, Missão 4 · Status: **requisitos, não implementados**. Ciclos 2.4 (geocodificação) e 2.5
-(API de otimização). Nada aqui envia dados a terceiros sem aprovação explícita._
+_2026-12-13 · CTO REVIEW 002, Missão 4 · **Status em 2026-12-15: implementado no ciclo 2.5** (exceto onde indicado) —
+ver a tabela "Situação" no fim. Contratos em `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`._
 
 ## 1. Geocodificação (ciclo 2.4)
 - Porta `GeocodingPort` (ADR-0004) com adapters intercambiáveis; o domínio não conhece o fornecedor.
@@ -80,3 +80,19 @@ entregador — nada se junta ou separa em silêncio (detalhes em `docs/research/
   violações, explicação e referência à execução e às baselines.
 - Nunca sobrescreve a ordem manual: o usuário escolhe aplicar; a anterior fica no histórico.
 - Métricas de cada versão comparáveis entre si (mesma matriz) para medir ganho real em campo.
+
+## Situação (ciclo 2.5, 2026-12-15)
+| Requisito | Situação | Onde |
+|---|---|---|
+| 1. Geocodificação | ✅ base própria CNEFE (São Paulo + Campinas); provedores externos ⏳ (autorização) | `geocoding`, `CnefeGeocoder` |
+| 2. Níveis de confiança | ✅ precisão + confiança + motivos + status (`MATCHED`, `NEEDS_REVIEW`, `AMBIGUOUS`…) | `GeocodingResult` |
+| 3. Correção manual | ✅ pino validado (cobertura + encaixe 50/150 m configuráveis) e escolha de candidato | `PUT …/location` |
+| 4. Cache permitido | ✅ base própria (sem restrição); externos ⏳ | — |
+| 5. Memória individual | ✅ privada, reaproveitada, apagável | `address_memory` |
+| 6. Limites por usuário | ✅ ativas e diárias por plano, teto da fila e de execução | entitlements + `OptimizationProperties` |
+| 7. Assíncrono | ✅ fila PostgreSQL, worker, 202 + consulta | `OptimizationWorker` |
+| 8. Concorrência/cancelamento | ✅ 1 ativa por rota/usuário, SKIP LOCKED, advisory locks, cancelamento entre fases | `OptimizationIT` |
+| 9. Versionamento | ✅ versão imutável com métricas/detalhes; aplicação explícita e atômica | `route_version`, `apply` |
+
+Limitações: o OR-Tools não é interrompido no meio de uma resolução (o cancelamento vale ao fim da fase; o resultado é
+descartado); janelas das paradas são todas obrigatórias (preferência ainda não modelada na parada).

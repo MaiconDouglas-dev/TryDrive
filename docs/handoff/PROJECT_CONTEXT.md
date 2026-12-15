@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-15 · Fase atual: **2 — Routing Engine**. Ciclo 2.3 corrigido pela CTO REVIEW 004; ciclo 2.4 (geocodificação CNEFE, São Paulo + Campinas) implementado e medido, aguardando revisão._
+_Atualizado: 2026-12-15 · Fase atual: **2 — Routing Engine, ciclos 2.1–2.5.6 implementados; encerramento aguarda revisão do CTO e aprovação do PO** (`docs/handoff/PHASE2_REVIEW.md`). Fase 3 não iniciada._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -26,8 +26,15 @@ PO pede → CI → branch apagada.
   obrigatória sem decisão, `delete()` dos objetos nativos (RSS crescia 174 → 763 MB), janelas obrigatórias achando
   rota viável conhecida, limite de concorrência, workflow `osrm-real` endurecido, viabilidade do CNEFE (§6 de
   GEOCODING_RESEARCH.md). Download do CNEFE aguarda autorização do PO; licença comercial a confirmar.
+- **Ciclo 2.5 (CTO REVIEW 005, 2026-12-15, commits locais sem push):** 2.5.1 geocodificador (grupos espaciais,
+  UF/bairro/complemento, sufixo/KM/lote, MATCHED estrito, proveniência, limiares configuráveis); 2.5.2–2.5.3
+  geocodificação na importação (worker), candidatos, pino manual validado, memória privada, agrupamento confirmado pela
+  geografia ou pelo usuário; 2.5.4–2.5.5 fila PostgreSQL + API assíncrona (`/routes/{id}/optimizations`), limites,
+  idempotência, cancelamento, recuperação, reotimização, versões imutáveis, explicação estruturada; 2.5.6 ponta a ponta
+  real 10–200 endereços (`docs/research/END_TO_END_BENCHMARK.md`), OpenAPI (`docs/api/openapi.json`), plano mobile
+  (`docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md`).
 - 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
-  `optimization`, `geocoding`), 8 migrações Flyway (V8 = schema `geo`), fronteiras verificadas pelo Spring Modulith.
+  `optimization`, `geocoding`), 11 migrações Flyway (V9–V11 no ciclo 2.5), fronteiras verificadas pelo Spring Modulith.
 - Geocodificação (2.4): CNEFE de São Paulo + Campinas carregado localmente (fora do Git; `infrastructure/geocoding/`),
   `CnefeGeocoder` com candidatos, precisão e confiança; medido em `docs/research/GEOCODING_RESEARCH.md` §8. Ainda sem
   API e sem ligação com a importação/paradas. Licença comercial do CNEFE a confirmar.

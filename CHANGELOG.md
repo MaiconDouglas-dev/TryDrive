@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 2.5 — CTO REVIEW 005, 2026-12-15)
+- 2.5.1: grupos espaciais por número (V9), consulta com UF/bairro/complemento, sufixo/KM/lote, `MATCHED` estrito,
+  ordem determinística, `NOT_LOADED`/`UNAVAILABLE`, proveniência, limiares configuráveis.
+- 2.5.2–2.5.3: geocodificação na importação (worker, V10), candidatos, `PUT …/location` (candidato ou pino validado),
+  memória privada (`/api/v1/address-memory`), agrupamento confirmado pela geografia ou pelo usuário, revisão da rota por
+  triggers.
+- 2.5.4–2.5.5: fila PostgreSQL e API assíncrona `/routes/{id}/optimizations` (V11), limites por plano, idempotência,
+  cancelamento, recuperação, reotimização, versões imutáveis, explicação estruturada.
+- 2.5.6: benchmark ponta a ponta real (10–200), amostra independente nova de geocodificação, `openapi.json`,
+  `scripts/dev-fixtures.sh`, `MOBILE_IMPLEMENTATION_PLAN.md`, `PHASE2_REVIEW.md`.
 ### Added (ciclo 2.4 — geocodificação, 2026-12-15)
 - Módulo `geocoding`: `GeocodingPort` e `CnefeGeocoder` sobre o CNEFE 2022 (IBGE) — candidatos com precisão
   (`ROOFTOP`…`LOCALITY`), confiança e motivos; status `MATCHED`, `NEEDS_REVIEW`, `AMBIGUOUS`, `NOT_FOUND`,

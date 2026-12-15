@@ -342,3 +342,18 @@ Leitura:
 ### 8.6 Provedores externos
 **Não avaliados.** Exigem conta/chave e possivelmente custo: aguardam autorização do PO. O benchmark está pronto para
 recebê-los com os mesmos 2.516 locais públicos (nenhum endereço de destinatário).
+
+## 9. Ciclo 2.5 (CTO REVIEW 005) — correções e avaliação independente nova
+- **Grupos espaciais (V9):** os pontos de cada número são agrupados por DBSCAN (40 m, SIRGAS 2000 / UTM 23S) antes do
+  centroide. Recarga: 103 s, 441 MB de RAM; **756 MB** em disco após `VACUUM FULL`; 2,77 milhões de pontos;
+  **94.841 números (3,7%) têm mais de um grupo** — antes viravam um centroide no meio do caminho; agora são candidatos
+  distintos (`AMBIGUOUS` quando longe).
+- **Consulta:** UF, bairro e complemento; sufixo (150A), KM, quadra/lote e SN tratados; `MATCHED` só com imóvel +
+  número exato + nenhum sinal de risco (`CEP_MISMATCH` com CEP conhecido, `IBGE_ESTIMATED_COORDINATE`,
+  `DISPERSED_POINTS`, `NUMBER_NOT_FOUND`, `NUMBER_SUFFIX_IGNORED`, homônimos…); CEP antes do LIMIT; ordem determinística;
+  `NOT_LOADED` × `UNAVAILABLE` × `NOT_FOUND` × `OUT_OF_COVERAGE`; proveniência; limiares em `di.geocoding.*`.
+- **Amostra independente NOVA (nunca usada em calibração):** 12.648 estabelecimentos comerciais do OSM. 99,0%
+  encontrados; imóvel: discordância mediana **17 m**, p95 ~95 m; **1,9%** dos `MATCHED` a > 150 m; mas **42% em
+  revisão** (54% `MATCHED`). Tabela completa em `docs/research/END_TO_END_BENCHMARK.md`. Extração:
+  `infrastructure/geocoding/osm_reference.py … commerce`.
+- **Provedores externos:** comparação preparada (mesmas amostras públicas), não executada — exige autorização.

@@ -29,9 +29,11 @@ shasum -a 256 *.zip   # compare com a tabela acima
 docker compose up -d postgres        # e aplique as migrações (suba o backend uma vez: V8 cria o schema geo)
 infrastructure/geocoding/load-cnefe.sh infrastructure/geocoding/data/3509502_CAMPINAS.zip infrastructure/geocoding/data/3550308_SAO_PAULO.zip
 ```
-Recarregar um município substitui os dados dele. Medido no Mac M5 (Docker 8 GB): **70 s** no total, pico de **415 MB**
-de RAM no Postgres, **710 MB** em disco com índices (60.535 logradouros, 2.582.367 números).
+Recarregar um município substitui os dados dele. Medido no Mac M5 (Docker 8 GB), com os grupos espaciais da V9:
+**103 s** no total, pico de **441 MB** de RAM no Postgres, **756 MB** em disco após `VACUUM FULL` (60.535 logradouros,
+2,77 milhões de pontos). (Sem grupos, ciclo 2.4: 70 s, 415 MB, 710 MB.)
 
 ## Referência independente (OpenStreetMap)
 Para o benchmark, locais públicos com endereço foram extraídos do mapa local do OSRM (`sp-campinas.osm.pbf`, © colaboradores
-do OpenStreetMap, ODbL) com `osmium` num contêiner temporário; resultado em `data/osm/public-places.tsv` (fora do Git).
+do OpenStreetMap, ODbL) com `osmium` num contêiner temporário: `public-places.tsv` (calibração, 2.4) e
+`commerce-places.tsv` (avaliação independente nova, 2.5.6), ambos em `data/osm/` (fora do Git).

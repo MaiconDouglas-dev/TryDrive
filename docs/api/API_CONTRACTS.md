@@ -120,6 +120,23 @@ warnings[], createdAt, version}`.
   `LOCKED_POSITION_VIOLATED`; que mova parada já visitada (nenhuma encomenda aberta) ⇒ 409 `SETTLED_STOP_MOVED`;
   que não seja permutação exata ⇒ 400 `stopIds`.
 
+**Geocodificação na importação (ciclo 2.5 ✅).**
+- Cada linha tem `geo: {status, location, reasons, candidates, provider, dataset, attempts, error}`;
+  `status`: `PENDING`, `PROCESSING`, `LOCATED`, `NEEDS_REVIEW`, `AMBIGUOUS`, `NOT_FOUND`, `OUT_OF_COVERAGE`, `MANUAL`,
+  `IGNORED`. Um worker geocodifica em segundo plano (o cliente consulta `GET /imports/{id}`).
+- `location`: `{lat, lng, precision, confidence, source: GEOCODER|CANDIDATE|MANUAL|MEMORY, entrance, snapM}`.
+- `PUT /imports/{id}/lines/{lineNo}/location` ✅: `{candidateRank}` **ou** `{lat, lng, entrance?}` + `remember?`,
+  `version?` → `{location:{lineNo, geoStatus, source, precision, snapM, remembered, batchVersion}, warnings}`.
+  422 `OUTSIDE_COVERAGE` (pino longe da base carregada), 422 `LOCATION_NOT_ROUTABLE` (+ `snapMeters`, `limitMeters`;
+  encaixe na via > 150 m), 503 `ROUTING_UNAVAILABLE`; aviso `SNAP_FLAG` acima de 50 m. Limites configuráveis.
+- Corrigir o endereço (`FIXED`) apaga candidatos e ponto e volta a `PENDING`.
+- `stopGroups[]`: `{stopGroup, lineNos, parcels, basis: SINGLE|GEO_CONFIRMED|USER_CONFIRMED|NEEDS_CONFIRMATION|TEXTUAL_KEY,
+  maxDistanceMeters}`. `PUT /imports/{id}/lines/{n}` aceita `confirmGroup: true` (confirmar) ou `standalone: true`
+  (separar). Proximidade sozinha nunca junta linhas.
+- `blockers`: `IMPORT_NOT_READY`, `LOCATION_PENDING`, `GROUP_NOT_CONFIRMED`; commit com bloqueio ⇒ 409
+  `IMPORT_NOT_READY` + `blockers`. `geoStats`: linhas por estado. Paradas recebem `location` e `groupingBasis`.
+- `di.imports.location.required` (padrão `true`): sem ponto, sem commit.
+
 **Importação (ciclo 4).** O lote existe sem rota: é revisado primeiro e ligado à rota no commit (ciclo 5).
 Antes, o contrato aninhava a importação em `/routes/{id}`.
 - Limites: texto ≤ 50.000 caracteres, ≤ 500 linhas não vazias (linhas em branco são ignoradas), linha > 300
@@ -141,23 +158,63 @@ Antes, o contrato aninhava a importação em `/routes/{id}`.
 - Códigos de problema e regras: [`docs/research/ADDRESS_PARSING.md`](../research/ADDRESS_PARSING.md).
 - Lote de outro usuário ⇒ 404 `NOT_FOUND`; `version` desatualizada ⇒ 409 `VERSION_CONFLICT`.
 
-## Otimização
-`POST /routes/{id}/optimizations`
-```json
-{ "objective": "MIN_DURATION", "timeLimitMs": 8000, "scope": "ALL|REMAINING",
-  "weights": {"distance":0.3,"duration":0.5,"cost":0.2} }
-```
-→ 202 `{runId,status:"QUEUED"}` · `GET /routes/{id}/optimizations/{runId}` →
-```json
-{ "status":"DONE", "versionId":"…", "quality":"FEASIBLE_APPROXIMATE",
-  "totals":{"distanceM":84210,"durationS":21300,"estimatedCostCents":4630},
-  "baseline":{"strategy":"NEAREST_NEIGHBOR","distanceM":97300,"durationS":24900},
-  "violations":[{"stopId":"…","type":"TIME_WINDOW","detail":"chega 14:20, janela até 14:00"}],
-  "unreachableStopIds":[], "matrixProvider":"osrm", "solveMs":7950,
-  "explanation":[{"code":"REMAINING_ONLY","params":{"kept":10}}] }
-```
-Os números acima são **ilustrativos** (formato), não resultados.
-`GET /routes/{id}/versions` · `POST /routes/{id}/versions/{versionId}/activate`.
+## Otimização (ciclo 2.5 ✅ — assíncrona)
+Especificação gerada do código: [`openapi.json`](openapi.json). Fluxo: importação → geocodificação → revisão →
+agrupamento → commit → **otimização** → aplicação.
+
+| Método | Caminho | Contrato |
+|---|---|---|
+| POST ✅ | `/routes/{routeId}/optimizations` | `{kind?: OPTIMIZE\|REOPTIMIZE, objective?: DURATION\|DISTANCE, departureTime?: "HH:mm", currentPosition?: {lat,lng}, approvals?: [{stopId, constraint, routeRevision}]}` + `Idempotency-Key` opcional → **202** `Run` + `Location` + `Retry-After` |
+| GET ✅ | `/routes/{routeId}/optimizations/{id}` | → `Run` (consultar até estado final) |
+| DELETE ✅ | `/routes/{routeId}/optimizations/{id}` | cancela se `QUEUED`/`RUNNING` → `Run`; senão 409 `OPTIMIZATION_NOT_CANCELLABLE` |
+| POST ✅ | `/routes/{routeId}/optimizations/{id}/apply` | cria versão `OPTIMIZED`/`REOPTIMIZED` imutável → `Route` |
+
+**Estados (`Run.status`):** `QUEUED` → `RUNNING` → `SUCCEEDED` | `FAILED` | `CANCELLED` | `STALE`. Nunca aplicar
+automaticamente: o usuário chama `apply`.
+- `Run`: `{id, routeId, kind, objective, status, routeRevision, attempts, queuedAt, startedAt, finishedAt, errorCode,
+  errorDetails, proposal, appliedVersionId, appliedAt}`.
+- `proposal`: `{quality: OPTIMAL|FEASIBLE_APPROXIMATE|INFEASIBLE, objective, strategy, sequence (ordem completa:
+  concluídas + futuras), futureSequence, completedInOrder, metrics:{distanceM, durationS, travelS, serviceS, waitS,
+  lateS, feasible, hardViolations, softViolations}, current (mesmas métricas da ordem atual), baselines:[{strategy,
+  metrics, score, solveMillis, solverStatus}], violations:[{type, kind: HARD|SOFT, stopId}], conflicts:[{stopId, type,
+  requiresDecision}], explanation, geometry:{polyline6, distanceM, durationS}, timings:{queueMs, snapshotMs, matrixMs,
+  optimizeMs, geometryMs, totalMs}, matrix:{points, provider, freeFlow, poorlySnappedPoints}}`.
+- `explanation` (sem IA; tudo do validador): `{physicalSavings:{distanceM, distancePct, durationS, durationPct}` (contra a
+  ordem atual, só quando as duas são viáveis), `scoreImprovementPct` (inclui penalidades de preferência — **não** é
+  economia física), `stopsMoved, moves:[{stopId, from, to}], lockedPreserved, settledPreserved, hardWindowsMet,
+  hardWindows, preferredLate, locationsNeedingReview:[stopId], notes:[...], disclaimers:
+  ["DURATIONS_ARE_ESTIMATES_WITHOUT_LIVE_TRAFFIC", "DISTANCES_ARE_OF_FASTEST_ROUTES"]}`.
+- `notes`: `APPROXIMATE_SOLUTION_NOT_PROVEN_OPTIMAL`, `PROVEN_OPTIMAL`, `INFEASIBLE_CANNOT_APPLY`,
+  `BASELINE_KEPT_SOLVER_NOT_BETTER`, `USER_APPROVED_RELAXATIONS_APPLIED`, `SOME_LOCATIONS_ARE_APPROXIMATE`,
+  `GEOMETRY_UNAVAILABLE`.
+
+**Erros ao pedir (síncronos):**
+| HTTP | `code` | Quando |
+|---|---|---|
+| 409 | `NO_STOPS` | rota sem paradas |
+| 409 | `STOPS_WITHOUT_LOCATION` (+ `stopIds`, `count`) | parada pendente sem ponto |
+| 409 | `ROUTE_START_REQUIRED` | sem partida (ou retorno sem partida) |
+| 409 | `ROUTE_IN_PROGRESS` | `OPTIMIZE` com parada já concluída: use `REOPTIMIZE` |
+| 409 | `CURRENT_POSITION_REQUIRED` | `REOPTIMIZE` sem `currentPosition` |
+| 409 | `CONSTRAINT_DECISION_REQUIRED` (+ `conflicts:[{stopId, constraint}]`, `routeRevision`) | janela obrigatória vencida ou trava impossível sem aprovação |
+| 409 | `RELAXATION_OUTDATED` (+ `routeRevision`) | aprovação dada sobre outra revisão da rota |
+| 409 | `OPTIMIZATION_ALREADY_ACTIVE` | já há uma ativa nesta rota |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | mesma chave com pedido diferente |
+| 429 | `OPTIMIZATION_ACTIVE_LIMIT` / `OPTIMIZATION_DAILY_LIMIT` (+ `limit`) | entitlements `optimization.max_active` / `optimization.daily_runs` |
+| 503 | `OPTIMIZATION_QUEUE_FULL` | fila global no teto |
+
+**Aprovação de flexibilização:** vinculada à parada **e** à restrição (`WINDOW_ALREADY_CLOSED`,
+`LOCK_ON_SETTLED_POSITION`, `LOCK_OUT_OF_RANGE`) **e** à revisão da rota (`routeRevision`, do 409 ou de `GET /routes/{id}`).
+Janelas das paradas são **obrigatórias** neste ciclo.
+
+**Erros assíncronos (`errorCode` com `status = FAILED`/`STALE`):** `ROUTING_UNAVAILABLE` (esgotou tentativas),
+`WORKER_LOST`, `EXPIRED` (parado na fila além do prazo), `ROUTE_NOT_FOUND`, `INTERNAL_ERROR`, códigos de pré-condição
+acima; `STALE`: `ROUTE_CHANGED_BEFORE_START` / `ROUTE_CHANGED_DURING_OPTIMIZATION`. Durante nova tentativa o pedido
+volta a `QUEUED` com `errorCode` informativo (`ROUTING_UNAVAILABLE`, `WORKER_LOST_RETRYING`).
+
+**Aplicar:** 409 `OPTIMIZATION_STALE` (+ `routeRevision`; a execução vira `STALE`), `OPTIMIZATION_NOT_APPLICABLE`
+(+ `status`), `OPTIMIZATION_ALREADY_APPLIED`, `RESULT_INFEASIBLE`. Proteção contra obsoleto: `route.revision` (mantida
+por triggers do banco em paradas, encomendas, eventos e versões).
 
 ## Execução
 | POST ✅ | `/parcels/{id}/transitions` | `{to, reason?, deviceTime?, location?:{lat,lng}}` + `Idempotency-Key` opcional → `{parcel, event, replayed}` |
@@ -172,6 +229,11 @@ mesmo conteúdo (encomenda, destino, motivo, `deviceTime`, local — impressão 
 resultado original e `replayed: true`, **inclusive com tentativas simultâneas**; mesma chave com conteúdo diferente ⇒
 409 `IDEMPOTENCY_KEY_REUSED`. `/sync` (lote offline) fica para a Fase 3.
 
-## Memória de endereços
-| GET | `/addresses/{id}/memory` | |
-| PUT | `/addresses/{id}/memory` | `{correctedLocation, entranceLocation, notes, recurring}` |
+## Memória de endereços (ciclo 2.5 ✅ — privada por usuário)
+| Método | Caminho | Contrato |
+|---|---|---|
+| GET ✅ | `/address-memory` | `[{id, addressKey, lat, lng, entrance, source: CANDIDATE\|MANUAL, snapM, uses, createdAt, updatedAt}]` |
+| DELETE ✅ | `/address-memory/{id}` | 204; apaga de vez (LGPD). Memória de outro usuário ⇒ 404 |
+
+Gravada com `remember: true` em `PUT /imports/{id}/lines/{n}/location`. Reaproveitada automaticamente em importações
+futuras do MESMO usuário para o mesmo logradouro + número + CEP/cidade. Nunca compartilhada.

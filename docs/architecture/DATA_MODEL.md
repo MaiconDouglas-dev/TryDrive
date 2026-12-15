@@ -107,3 +107,30 @@ Colunas novas (V7): `stop.grouping_basis` (`TEXTUAL_KEY`/`SINGLE`), `import_line
 `delivery_event.request_fingerprint` (CHECK: presente se e só se houver chave de idempotência).
 `route_version_stop` → parada da mesma rota continua garantido pela aplicação (registrado como dívida).
 
+
+## 7. Ciclo 2.5 — resolução geográfica, memória, fila de otimização (V9–V11)
+
+```mermaid
+erDiagram
+  IMPORT_LINE ||--o{ IMPORT_LINE_CANDIDATE : "candidatos (mesmo dono)"
+  APP_USER ||--o{ ADDRESS_MEMORY : "memória privada"
+  ROUTE ||--o{ OPTIMIZATION_RUN : "fila"
+  OPTIMIZATION_RUN |o--o| ROUTE_VERSION : "aplicada como"
+  ROUTE_VERSION |o--o| ROUTE_VERSION : "versão anterior"
+```
+
+| Tabela / coluna | Papel |
+|---|---|
+| `geo.cnefe_building.cluster`, `spread_m` (V9) | grupos espaciais por número (DBSCAN 40 m) e dispersão |
+| `import_line.geo_*` (V10) | estado geográfico, ponto escolhido, precisão, confiança, origem, motivos, proveniência, entrada, encaixe, chave da entrada (`geo_input_key`), tentativas, erro, reivindicação |
+| `import_line.group_confirmed` | confirmação explícita de grupo pelo usuário |
+| `import_line_candidate` | candidatos apresentados; FK composta `(line_id, user_id)` → `import_line` |
+| `address_memory` | ponto/entrada confirmados pelo usuário; único ativo por `(user_id, address_key)`; apagar é definitivo |
+| `stop.lat/lng/geo_precision/geo_source/entrance`; `grouping_basis` += `GEO_CONFIRMED`, `USER_CONFIRMED` | parada com ponto e motivo do agrupamento |
+| `route.revision` + triggers em `stop`, `parcel`, `delivery_event`, `route_version` | revisão mantida pelo banco (proteção contra resultado obsoleto) |
+| `route_version.previous_version_id, optimization_run_id, objective, strategy, distance_m, duration_s, travel_s, service_s, wait_s, late_s, details (jsonb)` | versão imutável com o resultado completo |
+| `optimization_run` (V11) | fila: estado, revisão da rota no pedido, pedido (jsonb), impressão, chave de idempotência, tentativas, worker, batimento, prazos, erro, resultado (jsonb), versão aplicada |
+
+Restrições: uma otimização ativa por rota (índice único parcial em `QUEUED/RUNNING`); `(user_id, idempotency_key)`
+único; FK composta `(route_id, user_id)` → `route`; ponto obrigatório quando `geo_status` ∈ {LOCATED, MANUAL}.
+Dados públicos (`geo`) sem FK para dados de usuário.

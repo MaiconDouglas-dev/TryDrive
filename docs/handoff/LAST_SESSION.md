@@ -1,230 +1,136 @@
-# Última sessão — 2026-12-15 (Fase 2: correções da CTO REVIEW 004 + ciclo 2.4, geocodificação CNEFE)
+# Última sessão — 2026-12-15 (Fase 2, ciclo 2.5: CTO REVIEW 005 — integração completa do motor logístico)
 
-_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md). Handoff anterior: [ciclo 2.3](SESSION_2026-12-15_FASE2_CICLO2_3.md)._
+_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) · Revisão da fase: [`PHASE2_REVIEW.md`](PHASE2_REVIEW.md) ·
+Handoff anterior: [CTO REVIEW 004 + ciclo 2.4](SESSION_2026-12-15_CTO_REVIEW_004_CICLO_2_4.md)._
 
 ## HANDOFF — CHATGPT CTO
 
-**Projeto:** Delivery Intelligence (nome interno provisório). Repositório privado `MaiconDouglas-dev/TryDrive`, base
-`cb41cac` (ciclo 2.3). Trabalho no branch `fix/cto-review-004`, **ainda não commitado**.
+**Projeto:** Delivery Intelligence (nome interno provisório) · repositório privado `MaiconDouglas-dev/TryDrive`.
 
-**Fase atual:** Fase 2 — Routing Engine. Correções do ciclo 2.3 (Missões 1–4) e preparação do ciclo 2.4 (Missões 5–6).
-Depois da autorização do PO ("Autorizo SP + Campinas"), o **ciclo 2.4** foi executado: CNEFE de São Paulo + Campinas
-baixado, carregado e medido; `CnefeGeocoder` implementado e avaliado (seção "Ciclo 2.4" abaixo). Ciclo 2.5 não iniciado.
+**Fase atual:** Fase 2 — Routing Engine, ciclo 2.5 (subciclos 2.5.1 a 2.5.6). **Fase 3 não iniciada.**
 
-**Objetivo da sessão:** corrigir o modelo do OR-Tools e a reotimização, investigar memória nativa e robustez, endurecer
-o workflow do OSRM, avaliar a viabilidade do CNEFE antes de qualquer download, especificar a inteligência geográfica.
-
-### Missão 1 — modelo matemático (regressão escrita ANTES da correção)
-- **Achado confirmado:** DURATION usava custo de arco (deslocamento + atendimento) **e** custo de span (deslocamento +
-  atendimento + espera): contava deslocamento e atendimento duas vezes e espera uma.
-- **Evidência antes:** `OrToolsObjectiveRegressionTest` falhou 2 de 5 (`target/cto-review-004-before-objective.txt`):
-  na instância feita à mão, o OR-Tools escolheu A→B (deslocamento 200 s + espera 150 s = 350 s) em vez de B→A
-  (deslocamento 300 s, sem espera = 300 s); contra força bruta, 5584 × 5457.
-- **Correção:** custo da folga (espera) = 1 em vez de span. Objetivo do OR-Tools = exatamente a pontuação do
-  `RouteOptimizer`: DURATION = deslocamento + atendimento + espera + atraso em preferências × penalidade; DISTANCE =
-  distância + atraso × penalidade. 5/5 passam, incluindo força bruta nos 3 modos de fim com janelas, espera e
-  preferências.
-- **Benchmarks afetados repetidos:** todas as 40 linhas DURATION (sintético + OSRM, 10–200 paradas, 3 repetições),
-  com ganhos **separados** em Δ distância, Δ duração e Δ pontuação.
-
-### Missão 2 — reotimização (defeitos provados contra o código antigo)
-- **Antes:** com retorno, o problema futuro terminava na posição atual (a matriz com o depósito era recusada:
-  "esperado 2"); janela obrigatória vencida virava preferência sozinha (`target/cto-review-004-before-reoptimization.txt`).
-- **Agora (`FutureRoute`):** `EndPoint.ORIGINAL_START` vira destino fixo no problema futuro; matriz pedida na ordem
-  [posição atual, futuras, fim]; histórico real na ordem em que as entregas aconteceram (validado contra as
-  concluídas); travas reindexadas pelas posições já ocupadas pelo histórico real.
-- **Nada obrigatório é relaxado sozinho:** janela obrigatória vencida, trava em posição já ocupada ou fora da rota
-  futura ⇒ `ConstraintConflict.requiresDecision = true`; `problem()` lança `IllegalStateException` até o usuário
-  aprovar explicitamente (`approvedRelaxations`). Preferência vencida só informa.
-- **Testes (11):** retorno ao depósito original, destino fixo, aberto, nenhuma parada restante (só o trecho até o
-  depósito), uma restante, concluídas fora da ordem, histórico inconsistente, janela obrigatória vencida (bloqueia e,
-  com decisão, libera), preferência vencida, travas impossíveis, conflitos que dependem da matriz.
-
-### Missão 3 — recursos nativos e robustez
-- **Ciclo de vida (conferido no bytecode do jar 9.15.6755):** `RoutingModel` e `RoutingIndexManager` são donos da
-  memória C++ e só a liberam em `delete()` ou no `finalize()`. A `Assignment` pertence ao modelo.
-- **Evidência:** 300 resoluções consecutivas sem `delete()`: RSS 174 → 763 MB, 750 MB depois de GC + finalização. Com
-  `delete()` em `finally`: 155–175 MB estável. Não chamo de vazamento estrito (os objetos eram finalizáveis), mas
-  dependia de um GC que quase não roda.
-- **Simultâneas (100 paradas, 2 s):** 1/2/4/8 em paralelo, todas resolvidas, tempo de parede ≈ 2 s, CPU ≈ 2 s × n,
-  RSS de pico 166–201 MB.
-- **Timeout:** respeitado (teste com 80 paradas e 500 ms).
-- **Bug novo achado:** janela que começa depois do horizonte (48 h) lançava `Solver$FailException` na montagem (viraria
-  erro 500). Agora vira `ROUTING_INFEASIBLE`; o solver segue utilizável (teste de 20 falhas alternadas).
-- **Limite de concorrência preparado:** `OptimizationConcurrencyLimiter` (1 por usuário, teto = núcleos − 1, sem fila),
-  com teste de contenção (16 threads, nunca passou do teto, nenhuma vaga perdida).
-- **Instâncias com solução viável conhecida (`JANELAS_VIAVEIS`):** rota-certificado montada antes das janelas
-  (vizinho mais próximo + inversões); 30% das paradas com janela obrigatória em volta da chegada no certificado.
-- **Achado importante:** com limite rígido, o solver **não achava** a rota viável que existia (PATH_CHEAPEST_ARC já
-  falhava com 20 paradas; nenhuma estratégia rígida achou com 100 ou 200). Penalidade de 100.000/s **só na busca**
-  achou em todos os tamanhos. O validador continua rejeitando qualquer atraso em janela obrigatória. Adotado como padrão.
-
-### Missão 4 — workflow `osrm-real`
-- Entradas só chegam ao shell por variáveis de ambiente (nenhuma interpolação `${{ inputs }}` em `run:`).
-- Validação: extrato só `[a-z0-9-/]`, sem `..`, terminando em `-latest.osm.pbf`; recorte com 4 números, limites
-  geográficos e mínimo < máximo. Testada localmente: aceita a entrada padrão; recusa `../`, `; rm -rf /`, `$(id)` e
-  recorte invertido.
-- Download só HTTPS (`--proto '=https'`) + checagem MD5; `set -euo pipefail`; health check no centro do recorte que
-  **falha** o job (com logs do OSRM) se não responder em 120 s.
-- **Não executado** (consome minutos do Actions).
-
-### Missão 5 — CNEFE (viabilidade, antes do download)
-Detalhes em `docs/research/GEOCODING_RESEARCH.md` §6.
-- **Fonte oficial:** FTP público do IBGE. Produto útil = **CNEFE completo** (`Arquivos_CNEFE`, 2024-05-20), com texto do
-  endereço + coordenada + nível de geocodificação; não o "Coordenadas dos endereços" (sem texto).
-- **Versão:** Censo 2022, publicação de 2024; não há mais nova.
-- **Tamanhos (compactados):** São Paulo (capital) 177 MB; Campinas 14 MB; estado de SP 1,0 GB. Descompactado: não
-  informado (estimativa 5–8×, a medir).
-- **Níveis (`NV_GEO_COORD`):** 1 original, 2 modificada (apartamentos), 3 estimada — imóvel; 4 face de quadra, 5
-  localidade, 6 setor — **não** são imóvel e nunca serão tratados como precisos. A nota **não informa erro em metros**.
-- **Privacidade:** sem dados de moradores (sigilo estatístico); há nome de estabelecimentos.
-- **Licença:** **não encontrada** na nota nem no FTP ("arquivos públicos"). A nota cita rotas e logística como usos
-  potenciais, mas isso não é licença. Busca indicou CC BY-ND 3.0 em páginas do governo (não verificado para o CNEFE);
-  "sem derivações" exigiria análise jurídica para um índice derivado. **Bloqueio para produção, não para dev.**
-- **Plano:** schema `geo` separado dos dados pessoais; `geo.cnefe_address` e `geo.cnefe_street`; índices btree
-  (exato), `pg_trgm` GIN (aproximado, em ruas distintas), GiST (espacial); `unaccent` na consulta. Estimativas a medir:
-  6–7 milhões de linhas e 2–4 GB com índices para SP + Campinas; carga com o OSRM parado (Docker de 8 GB).
-- **Arquitetura:** `GeocodingPort` (módulo `geocoding`) devolvendo lista de candidatos com precisão e confiança;
-  `CnefeGeocoder` local; provedor externo atrás da mesma porta só se autorizado.
-- **Benchmark planejado:** dev × avaliação separados; ruído sintético só para normalização; referência independente com
-  locais públicos verificáveis; ≥ 2 provedores externos recebendo só endereços públicos.
-
-### Missão 6 — inteligência geográfica (especificação, nada implementado)
-`docs/research/GEOCODING_RESEARCH.md` §7: pino manual (`MANUAL`, com auditoria), memória individual por usuário,
-detecção de imprecisão (nível + encaixe + confiança + ambiguidade), fora da cobertura (`OUT_OF_COVERAGE`), e
-agrupamento: **proximidade sozinha não junta encomendas** — exige logradouro, número, complemento/entrada compatíveis e
-precisão de imóvel; o resto vira sugestão. 50/150 m seguem como hipótese a calibrar.
-
-### Ciclo 2.4 — geocodificação CNEFE (após autorização)
-**Download:** `3550308_SAO_PAULO.zip` (177 MB) e `3509502_CAMPINAS.zip` (14 MB) do FTP oficial do IBGE, HTTPS, integridade
-conferida (`unzip -t`), SHA-256 registrado em `infrastructure/geocoding/README.md`; fora do Git.
-
-**Carga medida** (`infrastructure/geocoding/load-cnefe.sh`, migração V8 = schema `geo` separado, sem FK para dados de
-usuários): 6.263.477 registros em **70 s**, pico de **415 MB** de RAM no Postgres, **710 MB** em disco com índices →
-60.535 logradouros e 2.582.367 números (99% no nível 1 do IBGE). A estimativa anterior (2–4 GB) estava alta.
-
-**`CnefeGeocoder`** (módulo `geocoding`, `GeocodingPort`): trigramas sobre o nome do logradouro, número exato ou vizinho
-(marcado `STREET_SEGMENT`), precisão vinda do nível do IBGE, confiança com motivos (`CEP_MISMATCH`, `FAR_FROM_CEP_AREA`,
-`STREET_TYPE_MISMATCH`, `HOMONYM_STREETS`, `NUMBER_NOT_FOUND`…). Status `MATCHED`, `NEEDS_REVIEW` (novo), `AMBIGUOUS`,
-`NOT_FOUND`, `OUT_OF_COVERAGE`. `AddressText` do módulo `addresses` exposto como interface nomeada `text` (mesma chave
-dos dois lados). 16 testes de integração com ruas fictícias.
-
-**Resultados (metades de avaliação; detalhes em `GEOCODING_RESEARCH.md` §8):**
-| Benchmark | Resultado |
+**Estado do Git:** branch `feat/cycle-2-5`, base `891e5f9` (último commit remoto). **Commits locais, sem push** —
+aguardam aprovação do PO:
+| Commit | Subciclo |
 |---|---|
-| CNEFE + ruído, endereço limpo ou abreviado | 99,8% logradouro e número certos; 99,6% `MATCHED`; 0% falso positivo |
-| Sem CEP / sem tipo e título | 98,7% / 98,3% certos; 88% / 85% `MATCHED`, resto revisão; ≤ 0,3% falso positivo |
-| Erro de digitação | 93,3% certos; 51% `MATCHED`, 37% revisão; 0,2% falso positivo |
-| 2.516 locais públicos do OSM (independente) | 97,8% encontrados; 73% `MATCHED`, 22% revisão; imóvel: discordância mediana 37 m, p95 ~205 m; **5,3% dos `MATCHED` a > 150 m** |
-| Encaixe na via, 3.000 pontos de imóvel verificados | mediana 3,8 m, p99 45 m; falso alarme 0,7% (> 50 m) e 0,1% (> 150 m) |
-| Latência | ~7 ms mediana, ~13 ms p95 por endereço (Postgres local) |
+| `5d4892f` | 2.5.1 — aprimoramento do geocodificador |
+| `e75ba1f` | 2.5.2–2.5.3 — geocodificação na importação, memória e agrupamentos |
+| `9f542cb` | 2.5.4–2.5.5 — API assíncrona, reotimização e versões (commit único: código acoplado) |
+| (este) | 2.5.6 — ponta a ponta, OpenAPI, plano mobile, documentação |
 
-**Achados durante a medição (corrigidos):**
-- Busca de logradouro varria o município inteiro (46 ms em Campinas): índice de trigramas forçado, 4,5 ms.
-- A 1ª medição de latência (120 ms) era o benchmark abrindo uma conexão por consulta; corrigido no benchmark.
-- Logradouro só parecido saía `MATCHED` com confiança 0,3 e ponto a 25 km ⇒ status `NEEDS_REVIEW` abaixo de 0,70.
-- Homônimos e tipo diferente ("Travessa 8" × "VIELA 8", 19 km) ⇒ sinais que sempre pedem revisão.
-- O primeiro teste de "CEP de outra área" usava o centro do CEP e punia avenidas longas ⇒ passou a usar o endereço mais
-  próximo do CEP.
+Cada commit de código foi testado **isoladamente** (o restante guardado em `git stash`) com `./mvnw verify` completo.
 
-**Calibração e honestidade:** limiar 0,70 escolhido pela varredura nas metades de desenvolvimento. As três regras de
-sinal de risco vieram da análise dos casos distantes da referência OSM **inteira**, então a metade de avaliação do OSM
-está parcialmente contaminada para elas. A amostra CNEFE de avaliação não influenciou nada.
+**Objetivo da sessão:** cumprir a CTO REVIEW 005 em subciclos, testando e commitando cada um, e preparar o encerramento
+da Fase 2.
 
-**Não feito:** provedores externos (exigem conta/chave e possível custo — autorização), API de geocodificação, ligação
-com a importação/paradas, medição da DETECÇÃO de pontos errados pelos limites de encaixe, área rural (não há na base).
-`osmium-tool` foi reinstalado num contêiner temporário (repositório oficial do Debian, mesmo pacote já autorizado para o
-recorte do mapa) para extrair os locais públicos do OSM local.
+### Implementação realizada
+**2.5.1 Geocodificador (Missão 1)**
+- V9 + carga: pontos de cada número agrupados por proximidade (DBSCAN 40 m em SIRGAS 2000/UTM 23S) **antes** do
+  centroide; 94.841 números (3,7%) tinham pontos em lugares distintos e agora viram candidatos distintos.
+- Consulta com UF (fora ⇒ `OUT_OF_COVERAGE`), bairro (desempata homônimos, mas pede confirmação) e complemento
+  (KM). Números: `150A` (base 150 + motivo), `KM 12`, quadra/lote, `SN`.
+- `MATCHED` só com precisão de imóvel, número exato, confiança ≥ limiar e nenhum sinal de risco (CEP divergente
+  conhecido, coordenada estimada, pontos dispersos, número não encontrado, sufixo, homônimos…). CEP desconhecido na base
+  = provável digitação: não bloqueia.
+- CEP antes do LIMIT; ordem determinística; `NOT_LOADED` × `UNAVAILABLE` × `NOT_FOUND` × `OUT_OF_COVERAGE`;
+  proveniência (`IBGE_CNEFE_2022`, municípios + hash dos arquivos, data); limiares/pesos em `di.geocoding.*` (0,70
+  experimental); erro de banco sem a mensagem original (pode conter endereço).
 
-### Resultados do benchmark repetido (DURATION, 40 linhas; `docs/research/OPTIMIZATION_BENCHMARK.md`)
-- **OR-Tools escolhido e viável em 40/40.** Nenhuma `OPTIMAL`.
-- **Correção de conclusão do 2.3:** janelas conflitantes com 100/200 paradas **não eram impossíveis** — agora sem
-  violação obrigatória em todas. O relatório anterior culpou o gerador; era o modelo.
-- **JANELAS_VIAVEIS:** viável em 10/10, sempre ≤ certificado.
-- **Sem janelas, ganho físico sobre o vizinho mais próximo:** duração 1,1–17,7%, distância 0,7–27,6%.
-- **Com preferências, pode haver aumento físico:** JANELAS_CONFLITANTES OSRM 20 paradas: +23,9% distância e +16,4%
-  duração contra o vizinho, com −83,9% de pontuação (troca km por pontualidade). Agora isso aparece separado.
-- Rodada levou ~23 min (a de 2026-12-13, ~5 h; causa não determinada).
+**2.5.2 Importação (Missão 2)** — V10; estado por linha (`PENDING`, `PROCESSING`, `LOCATED`, `NEEDS_REVIEW`,
+`AMBIGUOUS`, `NOT_FOUND`, `OUT_OF_COVERAGE`, `MANUAL`, `IGNORED`); worker em lotes com `FOR UPDATE SKIP LOCKED`,
+recuperação de linha presa, espera antes de nova tentativa; candidatos persistidos com FK de dono; corrigir o endereço
+apaga candidatos e ponto (chave `geo_input_key`); resposta com `geo`, `geoStats`, `blockers`.
 
-### Arquivos criados
-`OptimizationConcurrencyLimiter`; testes `OrToolsObjectiveRegressionTest`, `KnownFeasibleWindowsTest`,
-`OptimizationConcurrencyLimiterTest`; sob demanda `OrToolsStressProbe`, `FirstSolutionExperiment`.
-Ciclo 2.4: módulo `geocoding` (`GeocodingPort`, `GeocodingQuery`, `GeocodingResult`, `GeocodeCandidate`, `Precision`,
-`infra/CnefeGeocoder`), `V8__geo_cnefe.sql`, `infrastructure/geocoding/{README.md,load-cnefe.sh,osm_reference.py}`,
-testes `CnefeGeocoderIT` (16), sob demanda `GeocodingBenchmark` e `OsmReferenceBenchmark`.
+**2.5.3 Memória e agrupamentos (Missões 3–4)** — `PUT /imports/{id}/lines/{n}/location`: candidato ou pino (+ entrada),
+validado por cobertura (≤ 2 km da base carregada) e encaixe na via (OSRM `/nearest`: 50 m aviso, 150 m recusa —
+configuráveis); dono verificado ANTES (alheio = 404). Memória privada reaproveitada no mesmo usuário, `GET/DELETE
+/address-memory`. Grupos: texto sugere; `GEO_CONFIRMED` só com imóvel + confiança + mesma entrada + ≤ 30 m; senão
+`NEEDS_CONFIRMATION` (confirmar ou separar). Junção com parada existente só com geografia compatível. Commit exige
+localização (`di.imports.location.required`, padrão `true`).
 
-### Arquivos modificados
-`OrToolsSolver`, `FutureRoute`, `ConstraintConflict`, `ConflictDetector`, `OrToolsSolverTest`, `FutureRouteTest`,
-`OptimizationBenchmark`, `.github/workflows/osrm-real.yml`, `OPTIMIZATION_PLAN.md` (§5, §6, §9, §11 nova),
-`INTEGRATION_REQUIREMENTS.md`, `GEOCODING_RESEARCH.md` (§6–7 novas), `OPTIMIZATION_BENCHMARK.md`, `CHANGELOG.md`,
-`BACKLOG.md`, `ROADMAP.md`, `README.md`, `CLAUDE.md` (corrigido: dizia "Fase 1 em andamento"), `PROJECT_CONTEXT.md`.
-Ciclo 2.4: `AddressText` (interface nomeada `text`), `ARCHITECTURE.md`, `GEOCODING_RESEARCH.md` §8, `.gitignore`.
+**2.5.4 API assíncrona (Missões 5–6, 9)** — V11; `POST/GET/DELETE /routes/{id}/optimizations` e `…/apply`; 202 +
+`Location`; estados QUEUED/RUNNING/SUCCEEDED/FAILED/CANCELLED/STALE. Worker: reivindicação atômica sob advisory lock
+(teto global no banco), limitador por instância, batimento, recuperação de worker caído, tentativas, expiração; nenhuma
+transação aberta durante OSRM/OR-Tools; cancelamento conferido entre fases. Limites: 1 ativa por rota (índice único) e
+por usuário, diárias por plano (`optimization.daily_runs`), teto da fila (503), trava por usuário entre instâncias,
+`Idempotency-Key` com impressão do pedido. Explicação estruturada sem IA (economia física × pontuação, movimentos,
+restrições, locais a revisar, rótulos "sem trânsito").
 
-### Decisões técnicas
-- Espera custa via folga, não span (objetivo = validador).
-- Janela obrigatória como penalidade **só na busca**, julgamento sempre rígido.
-- Liberação nativa explícita; `FailException` ⇒ sem solução.
-- Reotimização: relaxar restrição obrigatória só com decisão explícita do usuário.
-- Concorrência sem fila (recusa imediata).
+**2.5.5 Reotimização e versões (Missões 7–8)** — `REOPTIMIZE` com posição atual, histórico real (ordem dos eventos),
+destino original; aprovação de flexibilização por **parada + restrição + revisão da rota**; `route.revision` mantida por
+triggers (paradas, encomendas, eventos, versões) — a versão JPA não protegia os filhos; aplicação atômica (linha da rota
+travada) cria versão imutável com métricas, explicação, baselines, geometria e id da execução; obsoleto/cancelado/
+falho/inviável nunca aplicado.
 
-### Alternativas consideradas
-- Trocar só a estratégia inicial (LOCAL/PARALLEL_CHEAPEST_INSERTION): melhora até 50 paradas, falha em 100–200.
-- Arco zero + span: objetivo correto, mas sem custo de arco a busca GLS perde guia; descartado.
-- Liberar memória confiando no GC: medido, não funciona na prática.
-
-### MCPs e ferramentas
-- **Context7:** OR-Tools (dimensões, folga). A documentação não cobre a posse de memória no Java, então conferi o
-  bytecode do jar com `javap`.
-- **Busca web + listagem do FTP do IBGE + nota metodológica (PDF):** CNEFE.
-- GitHub MCP: não configurado. REA: não aplicável.
+**2.5.6 Encerramento (Missões 10–12)** — benchmark ponta a ponta real; amostra independente nova de geocodificação;
+`openapi.json` gerado do código; `scripts/dev-fixtures.sh` (executado com sucesso); plano mobile; documentação.
 
 ### Testes executados
-- Regressões antes/depois: objetivo (2/5 falhavam → 5/5), reotimização (2/2 falhavam → novos 11/11).
-- `./mvnw -B verify`: **BUILD SUCCESS — 283 unitários + 92 de integração, 0 falhas**; 4 pulados (OSRM real). Eram
-  265 + 92: +18 testes (objetivo 5, reotimização +7, solver +3, limitador 2, janelas viáveis 1).
-- **Depois do ciclo 2.4:** `./mvnw -B verify` **BUILD SUCCESS — 283 unitários + 108 de integração (+16 do geocodificador),
-  0 falhas**, 4 pulados (OSRM real), em 1 min 09 s. (A execução anterior levou ~13 min; causa não investigada —
-  provavelmente concorrência com outros processos na máquina.)
-- `OsrmContractIT` contra o OSRM local: **4/4 passaram**.
-- Sob demanda: `OrToolsStressProbe` (antes/depois), `FirstSolutionExperiment`, benchmark DURATION com OSRM.
-
-### Estado atual
-Funciona e está testado: otimizador corrigido, reotimização correta, limitador de concorrência, workflow endurecido,
-geocodificação local sobre o CNEFE de São Paulo + Campinas (sem API).
-Ainda não: API de otimização e de geocodificação, geocodificação na importação, app.
-
-### Riscos
-| # | Risco |
+| Comando | Resultado |
 |---|---|
-| R1 | **Licença comercial do CNEFE não confirmada** (possível CC BY-ND) |
-| R2 | Precisão posicional do CNEFE não publicada pelo IBGE; a referência OSM mostra 5% dos `MATCHED` a > 150 m, sem como saber qual fonte erra sem campo |
-| R2b | Metade de avaliação do OSM parcialmente contaminada para as regras de sinal de risco |
-| R2c | Cobertura só São Paulo + Campinas; demais cidades = `OUT_OF_COVERAGE` |
-| R3 | Penalidade de busca (100.000/s) e de preferência (10/s) escolhidas por experimento, não calibradas em campo |
-| R4 | GLS com limite de tempo continua não determinístico |
-| R5 | Uma resolução = 1 núcleo pelo limite inteiro: servidor pequeno atende poucas otimizações simultâneas |
-| R6 | `protobuf-java` 4.36.2 × 4.33.1 do OR-Tools (inalterado) |
-| R7 | Workflow `osrm-real` nunca rodou no GitHub; actions fixadas por tag, não por SHA |
-| R8 | Causa da lentidão de 5 h do benchmark de 2026-12-13 não determinada |
+| `./mvnw -B verify` (final, build limpo) | **BUILD SUCCESS — 283 unitários + 144 de integração, 0 falhas**; 4 pulados (OSRM real) |
+| `OSRM_URL=… ./mvnw verify -Dit.test=OsrmContractIT` | **4/4** contra o OSRM real |
+| Isolados por commit | 2.5.1: 283 + 117 ✅ · 2.5.2–2.5.3: 283 + 129 ✅ · 2.5.4–2.5.5: 283 + 143 ✅ |
+| `EndToEndBenchmark -De2e=true` | fluxo completo 10/20/50/100/200 ✅ |
+| `OsmReferenceBenchmark` (amostra comercial nova) | 12.648 locais ✅ |
+| `scripts/dev-fixtures.sh 10` | ✅ (worker agendado localizou 10/10) |
+
+Testes novos: `CnefeGeocoderIT` (25), `ImportGeocodingIT` (12), `OptimizationIT` (14), `OpenApiExportIT` (1), varredura
+de segurança com 7 endpoints novos (34 no inventário). Cenários de robustez cobertos: ambíguos, incorretos, encomendas
+repetidas, agrupamento indevido, travas, janelas obrigatórias, entregas concluídas, correção manual, fora da cobertura,
+falha do OSRM, cancelamento durante a execução, rota alterada durante o processamento, worker reiniciado, pedidos e
+workers simultâneos, acesso de outros usuários.
+
+### Resultados (detalhes em `docs/research/END_TO_END_BENCHMARK.md`)
+| Endereços | Revisão manual | Ignoradas | Paradas | Encomendas preservadas | Geocodificar | Matriz OSRM | OR-Tools | Ponta a ponta |
+|---|---|---|---|---|---|---|---|---|
+| 10 | 0 | 1 | 10 | 11/11 | 0,35 s | 0,06 s | 5,3 s* | 8,3 s |
+| 50 | 4 | 1 | 50 | 51/51 | 0,9 s | 0,1 s | 5,0 s | 11,6 s |
+| 100 | 7 | 2 | 99 | 100/100 | 1,5 s | 0,2 s | 10,0 s | 22,6 s |
+| 200 | 11 | 3 | 198 | 199/199 | 3,1 s | 0,6 s | 20,0 s | 45,2 s |
+
+\* inclui a carga da biblioteca nativa. Todas `FEASIBLE_APPROXIMATE`; reotimização após 30% concluído aplicada em todos
+os tamanhos. Economia contra a ordem da lista (sorteada, referência fraca) não é economia de campo.
+Amostra independente nova (comercial): 99% encontrados, discordância mediana 17 m, 1,9% dos `MATCHED` a > 150 m,
+**42% em revisão**.
+
+### Decisões técnicas
+- Orquestração da geocodificação no módulo `geocoding` (estado em `addresses` via API pública `ImportGeocoding`) para
+  evitar ciclo de módulos; `AddressText` exposto como interface nomeada.
+- Revisão da rota por **triggers** (não versão JPA).
+- Fila em PostgreSQL, sem broker; advisory locks para limites entre instâncias.
+- Bairro sozinho desempata homônimos mas pede confirmação; CEP desconhecido não bloqueia.
+- Janelas das paradas tratadas como obrigatórias neste ciclo.
+- Testes legados com `di.imports.location.required=false` (`src/test/resources/config/application.yml`); fluxo geográfico
+  testado com `true`. Motor viário **dublê** no CI (`FakeRoutingConfiguration`); OSRM real só no benchmark.
+
+### Problemas encontrados e corrigidos nesta sessão
+- Docker Desktop parado/caindo no início (reiniciado; sem perda).
+- Migração antiga no `target/` após dividir V10/V11 (build limpo resolveu).
+- `@EntityGraph` FETCH tornava candidatos lazy fora da transação (500): grafo `LOAD` + subselect.
+- Texto de SQL perdeu espaço (`RETURNINGid`) por causa do text block.
+- Pino manual validava cobertura antes do dono (422 para linha alheia): dono primeiro (404).
+
+### Riscos e limitações
+Licença comercial do CNEFE (bloqueia produção) · cobertura só São Paulo + Campinas · 42% de revisão em endereços
+comerciais · OR-Tools não interrompível no meio · sem trânsito real · moto como carro · janelas sem distinção de
+preferência na parada · detecção dos limites de encaixe não medida · ponta a ponta numa área (Pinheiros) e com revisão
+humana simulada.
 
 ### Decisões pendentes (PO / CTO)
-1. **Licença comercial do CNEFE:** quem confirma (IBGE ou jurídico) antes de produção.
-2. Autorizar contas de teste em ≥ 2 provedores externos para o benchmark comparativo (só locais públicos).
-3. Ampliar a base (estado de SP, 1,0 GB) ou manter só a área do OSRM.
-4. Aprovar a penalidade na busca para janelas obrigatórias e o limiar 0,70 de geocodificação.
-5. Executar o workflow `osrm-real` (minutos do Actions).
-6. Pendências anteriores: provedor de e-mail, valores dos planos, atalho de entrega, retenção, RAM do Docker.
+1. **Aprovar o push** dos 4 commits (`feat/cycle-2-5`) para o GitHub e o merge na `main`.
+2. **Aprovar o encerramento da Fase 2** (revisão em `PHASE2_REVIEW.md`).
+3. Licença comercial do CNEFE; provedores externos de geocodificação (contas); tiles de mapa; e-mail; planos;
+   retenção (LGPD).
 
 ### Próxima etapa sugerida (sem avançar)
-Geocodificar na importação (cada linha recebe candidatos; `NEEDS_REVIEW`/`AMBIGUOUS` aparecem na revisão), confirmar
-agrupamentos por geografia (§7), medir a detecção dos limites de encaixe com pontos deslocados; depois o ciclo 2.5 (API
-de otimização assíncrona). Nada disso começa sem revisão.
+Fase 3 — ciclo 3.1 (scaffold Flutter, auth, cliente gerado do `openapi.json`), conforme
+`docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md`, depois das aprovações acima.
 
 ### Contexto técnico para revisão
-- `optimization/strategy/OrToolsSolver.java` (folga, penalidade na busca, `delete()`, `FailException`).
-- `optimization/FutureRoute.java`, `ConstraintConflict.java`.
-- `docs/architecture/OPTIMIZATION_PLAN.md` §11; `docs/research/OPTIMIZATION_BENCHMARK.md` (topo);
-  `docs/research/GEOCODING_RESEARCH.md` §6–8.
-- `geocoding/infra/CnefeGeocoder.java`, `db/migration/V8__geo_cnefe.sql`, `infrastructure/geocoding/`.
-- Nenhum dado pessoal de destinatário, endereço de cliente ou token usado. Downloads: só os dois arquivos do CNEFE
-  autorizados (+ `osmium-tool` em contêiner temporário). Nenhuma despesa ou deploy.
+- Geocodificação: `geocoding/infra/CnefeGeocoder.java`, `geocoding/application/{ImportGeocodingWorker,LocationService}.java`,
+  `addresses/ImportGeocoding.java`, `addresses/domain/{ImportLine,ImportBatch}.java`.
+- Otimização: `routes/planning/*` (store, snapshot, worker, service, apply, proposta).
+- Migrações: `V9__geo_building_clusters.sql`, `V10__geo_resolution.sql`, `V11__optimization_queue_and_route_versions.sql`.
+- Contratos: `docs/api/API_CONTRACTS.md`, `docs/api/openapi.json`.
+- Nenhum dado pessoal de destinatário, nenhuma despesa, nenhum deploy, nenhum push.
