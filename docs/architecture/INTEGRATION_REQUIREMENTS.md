@@ -64,6 +64,9 @@ entregador — nada se junta ou separa em silêncio (detalhes em `docs/research/
 - Matriz e resultado ficam na execução para auditoria e benchmark (sem coordenadas em log).
 
 ## 8. Concorrência e cancelamento
+- **Limites (preparados, CTO REVIEW 004):** `OptimizationConcurrencyLimiter` — no máximo uma otimização por usuário
+  e um teto por instância (padrão núcleos − 1); sem vaga ⇒ recusa imediata (429), nunca fila que prende threads.
+  Medição: uma resolução ≈ 1 núcleo durante todo o limite de tempo.
 - Uma execução ativa por rota (índice único parcial). Nova solicitação com a mesma rota ⇒ 409 ou cancela a anterior
   (decisão de produto).
 - A execução guarda a `version` da rota em que se baseou; se a rota mudar durante o cálculo (nova importação, reordem,

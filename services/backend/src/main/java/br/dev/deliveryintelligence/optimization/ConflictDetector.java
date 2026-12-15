@@ -19,8 +19,9 @@ public final class ConflictDetector {
 		for (Visit v : problem.visits()) {
 			int node = index.get(v.id()) + 1;
 			boolean reachableFromAnywhere = false;
+			int end = problem.endMode() == EndMode.FIXED_END ? problem.endNode() : -1;
 			for (int from = 0; from < m.size(); from++) {
-				if (from != node && m.reachable(from, node)) {
+				if (from != node && from != end && m.reachable(from, node)) { // ninguém sai do destino fixo
 					reachableFromAnywhere = true;
 					break;
 				}

@@ -24,8 +24,8 @@ Entrada = `OptimizationProblem` + `TravelMatrix` já existentes (ciclo 2.1). O O
 | Destino aberto | nó fictício de fim: arcos de qualquer visita → fim com custo 0; do fim para qualquer nó, proibidos |
 | Trecho inalcançável | arco proibido (`nextVar(i).removeValue(j)`), nunca custo inventado; sem caminho possível ⇒ `INFEASIBLE` |
 | Menor distância | custo do arco = distância da matriz |
-| Menor duração total | dimensão `Time`: trânsito = deslocamento + atendimento do nó de origem; **folga = espera** permitida; custo = duração total da rota (span do veículo), o que inclui espera e atendimento |
-| Janelas de horário | `cumulVar(nó).setRange(início, fim)` na dimensão `Time` (rígida). Modo "janelas prioritárias": janela suave com penalidade (`setCumulVarSoftUpperBound`) para devolver a melhor rota com violações explícitas quando a rígida não tem solução |
+| Menor duração total | dimensão `Time`: trânsito = deslocamento + atendimento do nó de origem; **folga = espera** permitida; custo = arco (deslocamento + atendimento) + **custo da folga** (espera) = exatamente a duração total do validador. *Corrigido na CTO REVIEW 004: a versão 2.3 usava arco + span e contava deslocamento e atendimento duas vezes* |
+| Janelas de horário | início sempre rígido (`setMin`, chegar cedo = esperar). Fim da janela **obrigatória**: penalidade de 100.000 por segundo de atraso **só na busca** (`setCumulVarSoftUpperBound`); o `RouteValidator` continua tratando qualquer atraso como violação HARD, e a rota sai `INFEASIBLE`. Fim da **preferência**: penalidade configurável (padrão 10/s). Motivo: com limite rígido o solver não achava rota viável que sabidamente existia (§11) |
 | Posição travada | dimensão contadora `Position` (+1 por visita) e `cumulVar(nó).setValue(posição)` |
 | Menor custo | distância × custo/km do veículo (centavos com 2 casas, ciclo 3) |
 | Equilíbrio | soma ponderada distância/duração/custo, pesos configuráveis (a validar com dados reais) |
@@ -58,9 +58,13 @@ determinístico**: o relatório traz a variação entre repetições em vez de p
   em que aconteceram (eventos); não entram na matriz nem nos totais futuros.
 - **Nova origem = posição atual do entregador** (GPS com horário, enviado pelo app). Sem GPS: a última parada concluída,
   rotulada como aproximação. O trecho já percorrido não é recalculado como deslocamento futuro.
-- **Relógio:** janelas convertidas para "segundos a partir de agora"; janela já encerrada vira violação conhecida antes de
-  otimizar, não surpresa depois.
-- **Travas reindexadas:** posição travada `p` passa a valer `p − (visitadas antes dela)` no problema futuro.
+- **Fim:** com retorno, a rota futura termina na **partida original** (vira destino fixo no problema futuro); destino
+  fixo continua; aberto continua sem fim. Matriz pedida na ordem [posição atual, futuras, fim].
+- **Histórico real:** concluídas na ordem em que foram feitas de verdade, que pode diferir da planejada.
+- **Relógio:** janelas convertidas para "segundos a partir de agora". Janela **obrigatória** já encerrada **bloqueia** a
+  reotimização até o usuário decidir (aprovar seguir como atraso); preferência encerrada só informa.
+- **Travas reindexadas:** as posições 1..k da rota foram ocupadas pelo histórico real (k concluídas); trava `p` vira
+  `p − k`. Trava em posição já ocupada ou fora da rota futura **bloqueia** até decisão explícita.
 - Nova `RouteVersion(kind = REOPTIMIZED)` com explicação estruturada das mudanças (US-607).
 
 ## 7. Conflitos de restrição (investigação)
@@ -90,6 +94,9 @@ API pública de otimização, processamento assíncrono, cancelamento e reotimiz
   `ortools-linux-aarch64`). `protobuf-java` sobe para 4.36.2 pelo BOM do Spring Boot (OR-Tools compilado com 4.33.1 —
   runtime mais novo na mesma versão principal é suportado; testes passam).
 - GLS normalmente usa o limite de tempo inteiro; no benchmark, algumas rodadas de 100–200 paradas terminaram antes (mediana 4,8–9,5 s com limite de 20 s). O limite é teto, não duração garantida.
+- **Corrigido na CTO REVIEW 004:** objetivo DURATION (arco + folga, sem span), destino da reotimização com retorno,
+  nenhum relaxamento automático de restrição obrigatória, `delete()` explícito dos objetos nativos, `FailException`
+  na montagem vira "sem solução", penalidade na busca para janelas obrigatórias. Ver §11.
 - O otimizador ainda **não está exposto na API** nem grava versões de rota: é uma biblioteca de domínio testada. A ligação com `routes` (endpoint assíncrono, versão da rota, cancelamento) entra depois da geocodificação.
 
 ## 10. Semântica das distâncias do OSRM (CTO REVIEW 003, item 11)
@@ -103,3 +110,21 @@ sim **as distâncias das rotas mais rápidas** (o perfil `car` otimiza por dura�
   pré-processamento). Fica como opção a avaliar se o custo/km pesar mais que o tempo para o entregador.
 - Durações são "free-flow" (sem trânsito real) e devem ser rotuladas como estimativa.
 
+
+## 11. CTO REVIEW 004 — correções e evidências
+| Achado | Evidência antes | Correção | Teste |
+|---|---|---|---|
+| DURATION contava deslocamento + atendimento duas vezes (arco + span) | regressão: OR-Tools escolhia A→B (350 s) em vez de B→A (300 s); força bruta divergia (5584 × 5457) | custo da folga = 1 em vez de span | `OrToolsObjectiveRegressionTest` (5) |
+| Reotimização com retorno terminava na posição atual | matriz com o depósito era recusada ("esperado 2") | `EndPoint.ORIGINAL_START` ⇒ destino fixo | `FutureRouteTest` (11) |
+| Janela obrigatória vencida era relaxada sozinha | `windowHard` virava `false` | conflito `requiresDecision`; `problem()` recusa até aprovação explícita | `FutureRouteTest` |
+| Memória nativa só voltava com o finalizer do GC | RSS 174 → 763 MB em 300 resoluções; 750 MB após GC | `routing.delete()` + `manager.delete()` em `finally` | `OrToolsStressProbe`: 155–175 MB estável |
+| Janela além do horizonte derrubava a resolução | `Solver$FailException` na montagem | vira `ROUTING_INFEASIBLE` | `OrToolsSolverTest` |
+| Janelas obrigatórias: solver não achava rota viável existente | 20 paradas: PATH_CHEAPEST_ARC rígido "não achou"; 100–200: nenhuma estratégia rígida achou | penalidade na busca (100.000/s), validação continua HARD | `KnownFeasibleWindowsTest`, `FirstSolutionExperiment` |
+
+**Objetos nativos (SWIG/JNI, OR-Tools 9.15.6755, conferido no bytecode do jar):** `RoutingModel` e `RoutingIndexManager`
+são donos da memória C++ (`swigCMemOwn = true`) e só a liberam em `delete()` ou no `finalize()` (que chama `delete()`).
+A `Assignment` devolvida por `solveWithParameters` **não** é dona (pertence ao modelo) e não pode ser usada depois do
+`delete()` do modelo. Finalização está obsoleta no Java (JEP 421), por isso a liberação é explícita.
+
+**Concorrência:** cada resolução ocupa ~1 núcleo pelo limite inteiro (8 simultâneas = 16 s de CPU em 2 s, todas
+resolvidas, RSS de pico 201 MB). `OptimizationConcurrencyLimiter`: teto global (núcleos − 1) e uma por usuário, sem fila.

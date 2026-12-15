@@ -97,14 +97,62 @@ class OrToolsSolverTest {
 	}
 
 	@Test
-	void impossibleHardWindowsProduceNoSolution() {
+	void impossibleHardWindowsAreNeverReportedAsFeasible() {
 		long[][] m = { { 0, 1000, 1000 }, { 1000, 0, 1000 }, { 1000, 1000, 0 } };
 		// as duas exigem atendimento antes de 1100 s, mas estão a 1000 s uma da outra
 		List<Visit> vs = List.of(new Visit("A", 0, 0, 1100, null, false, true), new Visit("B", 0, 0, 1100, null, false, true));
 		var p = new OptimizationProblem(SyntheticMatrix.of(m), vs, EndMode.OPEN, ids(vs));
-		var outcome = solver.solve(p, Objective.DURATION, LIMITS, FAST);
+		// Com penalidade na busca o solver devolve a "menos pior"; o validador a reprova (violação obrigatória).
+		var searched = solver.solve(p, Objective.DURATION, LIMITS, FAST);
+		assertThat(searched.provenOptimal()).isFalse();
+		assertThat(RouteValidator.evaluate(p, searched.sequence()).hardViolations()).isNotEmpty();
+		assertThat(RouteValidator.evaluate(p, searched.sequence()).feasible()).isFalse();
+		// Com limite rígido no modelo, não há solução.
+		var rigid = new OrToolsSolver(com.google.ortools.constraintsolver.FirstSolutionStrategy.Value.PATH_CHEAPEST_ARC,
+				com.google.ortools.constraintsolver.FirstSolutionStrategy.Value.PATH_CHEAPEST_ARC, 0);
+		assertThat(rigid.solve(p, Objective.DURATION, LIMITS, FAST).sequence()).isNull();
+	}
+
+	@Test
+	void windowBeyondTheHorizonIsReportedAsNoSolutionNotAsAnError() {
+		long[][] m = { { 0, 100 }, { 100, 0 } };
+		int beyond = (int) LIMITS.horizonS() + 3600;
+		List<Visit> vs = List.of(new Visit("A", 0, beyond, beyond + 600, null, false, true));
+		var p = new OptimizationProblem(SyntheticMatrix.of(m), vs, EndMode.OPEN, ids(vs));
+		var outcome = solver.solve(p, Objective.DURATION, LIMITS, FAST); // antes: Solver.FailException
 		assertThat(outcome.sequence()).isNull();
-		assertThat(outcome.provenOptimal()).isFalse();
+		assertThat(outcome.status()).isEqualTo(com.google.ortools.constraintsolver.RoutingSearchStatus.Value.ROUTING_INFEASIBLE);
+		// e o solver segue utilizável logo depois
+		var ok = new OptimizationProblem(SyntheticMatrix.of(m), visits(1), EndMode.OPEN, ids(visits(1)));
+		assertThat(solver.solve(ok, Objective.DURATION, LIMITS, FAST).sequence()).containsExactly("S0");
+	}
+
+	@Test
+	void recoversAfterRepeatedFailuresAndInfeasibleInstances() {
+		long[][] m = { { 0, 1000, 1000 }, { 1000, 0, 1000 }, { 1000, 1000, 0 } };
+		List<Visit> impossible = List.of(new Visit("A", 0, 0, 1100, null, false, true),
+				new Visit("B", 0, 0, 1100, null, false, true));
+		var bad = new OptimizationProblem(SyntheticMatrix.of(m), impossible, EndMode.OPEN, ids(impossible));
+		var good = new OptimizationProblem(SyntheticMatrix.random(6, 3), visits(5), EndMode.RETURN_TO_START, ids(visits(5)));
+		var rigid = new OrToolsSolver(com.google.ortools.constraintsolver.FirstSolutionStrategy.Value.PATH_CHEAPEST_ARC,
+				com.google.ortools.constraintsolver.FirstSolutionStrategy.Value.PATH_CHEAPEST_ARC, 0);
+		for (int i = 0; i < 20; i++) {
+			assertThat(rigid.solve(bad, Objective.DURATION, LIMITS, Duration.ofMillis(50)).sequence()).isNull();
+			var ok = rigid.solve(good, Objective.DURATION, LIMITS, Duration.ofMillis(50));
+			assertThat(RouteValidator.evaluate(good, ok.sequence()).violations()).isEmpty();
+			assertThat(RouteValidator.evaluate(bad, solver.solve(bad, Objective.DURATION, LIMITS, Duration.ofMillis(50))
+				.sequence()).feasible()).isFalse();
+		}
+	}
+
+	@Test
+	void respectsTheTimeLimit() {
+		var p = new OptimizationProblem(SyntheticMatrix.random(81, 5), visits(80), EndMode.RETURN_TO_START, ids(visits(80)));
+		long t0 = System.nanoTime();
+		var outcome = solver.solve(p, Objective.DURATION, LIMITS, Duration.ofMillis(500));
+		long wallMs = (System.nanoTime() - t0) / 1_000_000;
+		assertThat(outcome.sequence()).hasSize(80);
+		assertThat(wallMs).isLessThan(500 + 1500); // limite + montagem do modelo + folga de CI
 	}
 
 	/** Melhor valor do objetivo entre todas as permutações viáveis (validador decide a viabilidade). */
