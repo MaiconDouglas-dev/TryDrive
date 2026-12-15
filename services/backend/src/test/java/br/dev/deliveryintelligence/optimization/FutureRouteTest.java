@@ -122,8 +122,12 @@ class FutureRouteTest {
 		assertThat(c.windowEndS()).isEqualTo(5400);
 		assertThat(c.windowHard()).isTrue();
 
+		// aprovar OUTRA restrição da mesma parada não libera esta
+		FutureRoute wrongApproval = FutureRoute.plan(visits, List.of("A"), List.of("A", "B", "C"), EndMode.OPEN, 1800,
+				Set.of(new FutureRoute.Approval("B", Type.LOCK_OUT_OF_RANGE)));
+		assertThat(wrongApproval.pendingDecisions()).hasSize(1);
 		FutureRoute decided = FutureRoute.plan(visits, List.of("A"), List.of("A", "B", "C"), EndMode.OPEN, 1800,
-				Set.of("B"));
+				Set.of(new FutureRoute.Approval("B", Type.WINDOW_ALREADY_CLOSED)));
 		assertThat(decided.pendingDecisions()).isEmpty();
 		assertThat(decided.remaining().get(0).windowHard()).isFalse(); // relaxada só após decisão
 		assertThat(decided.conflicts()).containsExactly(new ConstraintConflict(Type.WINDOW_ALREADY_CLOSED, "B", false));
@@ -150,7 +154,7 @@ class FutureRouteTest {
 		assertThat(f.pendingDecisions()).extracting(ConstraintConflict::visitId).containsExactly("D");
 
 		FutureRoute decided = FutureRoute.plan(visits, List.of("A", "B"), List.of("A", "B", "C", "D", "E"), EndMode.OPEN,
-				0, Set.of("D"));
+				0, Set.of(new FutureRoute.Approval("D", Type.LOCK_ON_SETTLED_POSITION)));
 		assertThat(decided.pendingDecisions()).isEmpty();
 		assertThat(decided.remaining()).filteredOn(v -> v.id().equals("D")).first().extracting(Visit::lockedPosition)
 			.isNull();

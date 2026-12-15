@@ -73,7 +73,95 @@ public class RouteVersion {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	// ---------- resultado da otimização (ciclo 2.5) ----------
+
+	@Column(name = "previous_version_id")
+	private UUID previousVersionId;
+
+	@Column(name = "optimization_run_id")
+	private UUID optimizationRunId;
+
+	@Column(length = 10)
+	private String objective;
+
+	@Column(length = 30)
+	private String strategy;
+
+	@Column(name = "distance_m")
+	private Long distanceM;
+
+	@Column(name = "duration_s")
+	private Long durationS;
+
+	@Column(name = "travel_s")
+	private Long travelS;
+
+	@Column(name = "service_s")
+	private Long serviceS;
+
+	@Column(name = "wait_s")
+	private Long waitS;
+
+	@Column(name = "late_s")
+	private Long lateS;
+
+	/** Explicação, violações, conflitos aprovados, baselines e geometria (JSON). */
+	@org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+	@Column(columnDefinition = "jsonb")
+	private String details;
+
 	protected RouteVersion() {
+	}
+
+	/** Métricas da versão otimizada (todas da MESMA matriz da otimização; durações sem trânsito real). */
+	public record Metrics(String objective, String strategy, long distanceM, long durationS, long travelS,
+			long serviceS, long waitS, long lateS) {
+	}
+
+	public static RouteVersion optimized(UUID id, UUID routeId, int number, Kind kind, Quality quality,
+			List<UUID> stopIds, UUID previousVersionId, UUID runId, Metrics metrics, String detailsJson, Instant now) {
+		RouteVersion v = of(id, routeId, number, kind, stopIds, now);
+		v.quality = quality;
+		v.previousVersionId = previousVersionId;
+		v.optimizationRunId = runId;
+		v.objective = metrics.objective();
+		v.strategy = metrics.strategy();
+		v.distanceM = metrics.distanceM();
+		v.durationS = metrics.durationS();
+		v.travelS = metrics.travelS();
+		v.serviceS = metrics.serviceS();
+		v.waitS = metrics.waitS();
+		v.lateS = metrics.lateS();
+		v.details = detailsJson;
+		return v;
+	}
+
+	public UUID getPreviousVersionId() {
+		return previousVersionId;
+	}
+
+	public UUID getOptimizationRunId() {
+		return optimizationRunId;
+	}
+
+	public String getObjective() {
+		return objective;
+	}
+
+	public String getStrategy() {
+		return strategy;
+	}
+
+	public Long getDistanceM() {
+		return distanceM;
+	}
+
+	public Long getDurationS() {
+		return durationS;
+	}
+
+	public String getDetails() {
+		return details;
 	}
 
 	public static RouteVersion of(UUID id, UUID routeId, int number, Kind kind, List<UUID> stopIds, Instant now) {

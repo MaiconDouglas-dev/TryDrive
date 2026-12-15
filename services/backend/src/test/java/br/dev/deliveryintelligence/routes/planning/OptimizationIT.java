@@ -1,0 +1,442 @@
+package br.dev.deliveryintelligence.routes.planning;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.jayway.jsonpath.JsonPath;
+
+import br.dev.deliveryintelligence.FakeRoutingConfiguration;
+import br.dev.deliveryintelligence.FakeRoutingConfiguration.Control;
+import br.dev.deliveryintelligence.TestUsers;
+import br.dev.deliveryintelligence.TestcontainersConfiguration;
+import br.dev.deliveryintelligence.geocoding.application.ImportGeocodingWorker;
+
+/**
+ * Ciclos 2.5.4–2.5.5 (CTO REVIEW 005, Missões 5–9): API assíncrona com fila PostgreSQL, limites, idempotência,
+ * cancelamento, recuperação, obsolescência, reotimização com histórico real e versões imutáveis. Motor viário DUBLÊ
+ * (o CI não tem OSRM) e base geográfica fictícia; o fluxo com OSRM real é medido no benchmark ponta a ponta.
+ */
+@SpringBootTest(properties = { "di.imports.location.required=true", "di.identity.rate-limit.requests-per-ip=100000",
+		"di.optimization.max-attempts=2" })
+@AutoConfigureMockMvc
+@Import({ TestcontainersConfiguration.class, FakeRoutingConfiguration.class })
+class OptimizationIT {
+
+	/** Rua fictícia com números 1..N espalhados por ~2 km em Campinas (sem endereço real). */
+	static final String STREET = "Rua Teste Otimizacao Ficticia";
+
+	@Autowired
+	MockMvc mvc;
+
+	@Autowired
+	JdbcTemplate jdbc;
+
+	@Autowired
+	ImportGeocodingWorker geocoding;
+
+	@Autowired
+	OptimizationWorker worker;
+
+	String token;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		Control.reset();
+		jdbc.update("DELETE FROM optimization_run");
+		loadStreet(jdbc, 220);
+		token = TestUsers.newUserToken(mvc);
+	}
+
+	static void loadStreet(JdbcTemplate jdbc, int n) {
+		jdbc.update("DELETE FROM geo.cnefe_street");
+		jdbc.update("DELETE FROM geo.coverage_municipality");
+		jdbc.update("DELETE FROM geo.cnefe_load");
+		jdbc.update("INSERT INTO geo.cnefe_load (source_file, sha256, municipio, rows_read) VALUES ('t.zip', repeat('c', 64), 3509502, 1)");
+		jdbc.update("INSERT INTO geo.coverage_municipality VALUES (3509502, 'CAMPINAS', 'SP')");
+		Long street = jdbc.queryForObject("""
+				INSERT INTO geo.cnefe_street (municipio, tipo, titulo, nome, full_key, name_key, addresses)
+				VALUES (3509502, 'RUA', '', 'TESTE OTIMIZACAO FICTICIA', 'RUA TESTE OTIMIZACAO FICTICIA',
+				        'TESTE OTIMIZACAO FICTICIA', ?) RETURNING id""", Long.class, n);
+		java.util.Random r = new java.util.Random(7);
+		for (int i = 1; i <= n; i++) {
+			double lat = -22.90 + r.nextDouble() * 0.02;
+			double lng = -47.07 + r.nextDouble() * 0.02;
+			jdbc.update("""
+					INSERT INTO geo.cnefe_building (street_id, numero, modificador, cluster, cep, localidade, units,
+					                                nv_best, spread_m, geom)
+					VALUES (?, ?, '', 0, '13000050', 'CENTRO', 1, 1, 0, ST_SetSRID(ST_MakePoint(?, ?), 4326)::geography)""",
+					street, i, lng, lat);
+		}
+	}
+
+	ResultActions call(String tk, String method, String path, String body, String idempotencyKey) throws Exception {
+		var req = switch (method) {
+			case "POST" -> post(path);
+			case "PUT" -> put(path);
+			case "DELETE" -> delete(path);
+			default -> get(path);
+		};
+		req.header("Authorization", "Bearer " + tk);
+		if (idempotencyKey != null) {
+			req.header("Idempotency-Key", idempotencyKey);
+		}
+		if (body != null) {
+			req.contentType(MediaType.APPLICATION_JSON).content(body);
+		}
+		return mvc.perform(req);
+	}
+
+	String body(ResultActions r) throws Exception {
+		return r.andReturn().getResponse().getContentAsString();
+	}
+
+	/** Rota com partida e N paradas já geocodificadas e com commit. Devolve o id da rota. */
+	String routeWithStops(String tk, int n, String endMode) throws Exception {
+		String route = JsonPath.read(body(call(tk, "POST", "/api/v1/routes", """
+				{"serviceDate":"2026-12-20","start":{"lat":-22.905,"lng":-47.065,"label":"Base"},"endMode":"%s"}"""
+			.formatted(endMode), null).andExpect(status().isCreated())), "$.id");
+		List<String> lines = new ArrayList<>();
+		for (int i = 1; i <= n; i++) {
+			lines.add("#PKG%04d %s, %d, Centro, Campinas - SP, 13000-050".formatted(i, STREET, i));
+		}
+		String batch = JsonPath.read(body(call(tk, "POST", "/api/v1/imports",
+				"{\"source\":\"PASTE\",\"text\":\"" + String.join("\\n", lines) + "\"}", null).andExpect(status().isCreated())),
+				"$.id");
+		geocoding.drain();
+		call(tk, "POST", "/api/v1/routes/" + route + "/imports/" + batch + "/commit", null, null).andExpect(status().isOk());
+		return route;
+	}
+
+	String optimize(String tk, String route, String body) throws Exception {
+		return JsonPath.read(body(call(tk, "POST", "/api/v1/routes/" + route + "/optimizations", body, null)
+			.andExpect(status().isAccepted())), "$.id");
+	}
+
+	String run(String tk, String route, String id) throws Exception {
+		return body(call(tk, "GET", "/api/v1/routes/" + route + "/optimizations/" + id, null, null).andExpect(status().isOk()));
+	}
+
+	@Test
+	void fullFlowProposesValidatesAndAppliesAnImmutableVersion() throws Exception {
+		String route = routeWithStops(token, 10, "RETURN_TO_START");
+		String created = body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{\"objective\":\"DURATION\"}", null)
+			.andExpect(status().isAccepted())
+			.andExpect(header().exists("Location"))
+			.andExpect(jsonPath("$.status").value("QUEUED")));
+		String id = JsonPath.read(created, "$.id");
+		assertThat(worker.processNext()).isTrue();
+		String done = run(token, route, id);
+		assertThat(JsonPath.<String>read(done, "$.status")).isEqualTo("SUCCEEDED");
+		assertThat(JsonPath.<String>read(done, "$.proposal.quality")).isIn("FEASIBLE_APPROXIMATE", "OPTIMAL");
+		List<String> seq = JsonPath.read(done, "$.proposal.sequence");
+		assertThat(seq).hasSize(10).doesNotHaveDuplicates();
+		assertThat(JsonPath.<List<String>>read(done, "$.proposal.explanation.disclaimers"))
+			.contains("DURATIONS_ARE_ESTIMATES_WITHOUT_LIVE_TRAFFIC");
+		assertThat(JsonPath.<Object>read(done, "$.proposal.explanation.physicalSavings")).isNotNull();
+		assertThat(JsonPath.<List<?>>read(done, "$.proposal.baselines")).hasSize(3);
+		assertThat(JsonPath.<Integer>read(done, "$.proposal.timings.totalMs")).isNotNull();
+
+		String applied = body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + id + "/apply", null, null)
+			.andExpect(status().isOk()));
+		assertThat(JsonPath.<String>read(applied, "$.currentVersion.kind")).isEqualTo("OPTIMIZED");
+		assertThat(JsonPath.<List<String>>read(applied, "$.stops[*].id")).containsExactlyElementsOf(seq);
+		assertThat(JsonPath.<Integer>read(applied, "$.progress.parcels")).isEqualTo(10);
+		String versions = body(call(token, "GET", "/api/v1/routes/" + route + "/versions", null, null));
+		assertThat(JsonPath.<List<String>>read(versions, "$[*].kind")).containsExactly("OPTIMIZED", "IMPORT");
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + id + "/apply", null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPTIMIZATION_ALREADY_APPLIED"));
+		Integer stored = jdbc.queryForObject("SELECT count(*) FROM route_version WHERE optimization_run_id = CAST(? AS uuid)"
+				+ " AND details IS NOT NULL AND distance_m IS NOT NULL", Integer.class, id);
+		assertThat(stored).isEqualTo(1);
+	}
+
+	@Test
+	void idempotencyKeyReturnsTheSameRunAndRejectsADifferentPayload() throws Exception {
+		String route = routeWithStops(token, 5, "OPEN");
+		String a = JsonPath.read(body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", "k-1")
+			.andExpect(status().isAccepted())), "$.id");
+		String b = JsonPath.read(body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", "k-1")
+			.andExpect(status().isAccepted())), "$.id");
+		assertThat(b).isEqualTo(a);
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{\"objective\":\"DISTANCE\"}", "k-1")
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+	}
+
+	@Test
+	void oneActiveOptimizationPerUserAndPlanDailyLimit() throws Exception {
+		String r1 = routeWithStops(token, 3, "OPEN");
+		String r2 = routeWithStops(token, 3, "OPEN");
+		optimize(token, r1, "{}");
+		call(token, "POST", "/api/v1/routes/" + r2 + "/optimizations", "{}", null)
+			.andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.code").value("OPTIMIZATION_ACTIVE_LIMIT"))
+			.andExpect(header().exists("Retry-After"));
+		worker.processNext();
+		jdbc.update("UPDATE plan_entitlement SET value_int = 1 WHERE plan_code = 'FREE' AND key = 'optimization.daily_runs'");
+		try {
+			call(token, "POST", "/api/v1/routes/" + r2 + "/optimizations", "{}", null)
+				.andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.code").value("OPTIMIZATION_DAILY_LIMIT"));
+		}
+		finally {
+			jdbc.update("UPDATE plan_entitlement SET value_int = 20 WHERE plan_code = 'FREE' AND key = 'optimization.daily_runs'");
+		}
+	}
+
+	@Test
+	void concurrentRequestsForTheSameRouteAcceptExactlyOne() throws Exception {
+		String route = routeWithStops(token, 4, "OPEN");
+		ConcurrentLinkedQueue<Integer> statuses = new ConcurrentLinkedQueue<>();
+		CountDownLatch go = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+			List<Future<?>> fs = new ArrayList<>();
+			for (int i = 0; i < 8; i++) {
+				fs.add(pool.submit(() -> {
+					go.await();
+					statuses.add(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", null).andReturn()
+						.getResponse().getStatus());
+					return null;
+				}));
+			}
+			go.countDown();
+			for (var f : fs) {
+				f.get();
+			}
+		}
+		assertThat(statuses.stream().filter(s -> s == 202).count()).isEqualTo(1);
+		assertThat(statuses).allMatch(s -> s == 202 || s == 409 || s == 429);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM optimization_run", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void concurrentWorkersNeverRunTheSameRequestTwice() throws Exception {
+		List<String> ids = new ArrayList<>();
+		for (int u = 0; u < 3; u++) {
+			String tk = TestUsers.newUserToken(mvc);
+			ids.add(optimize(tk, routeWithStops(tk, 4, "OPEN"), "{}"));
+		}
+		ConcurrentLinkedQueue<Boolean> claims = new ConcurrentLinkedQueue<>();
+		try (ExecutorService pool = Executors.newFixedThreadPool(6)) {
+			List<Future<?>> fs = new ArrayList<>();
+			for (int i = 0; i < 6; i++) {
+				fs.add(pool.submit(() -> claims.add(worker.processNext())));
+			}
+			for (var f : fs) {
+				f.get();
+			}
+		}
+		assertThat(claims.stream().filter(b -> b).count()).isEqualTo(3);
+		assertThat(jdbc.queryForList("SELECT status FROM optimization_run", String.class)).containsOnly("SUCCEEDED");
+		assertThat(jdbc.queryForObject("SELECT max(attempts) FROM optimization_run", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void cancellingAQueuedOrRunningOptimizationDiscardsTheResult() throws Exception {
+		String route = routeWithStops(token, 5, "OPEN");
+		String queued = optimize(token, route, "{}");
+		call(token, "DELETE", "/api/v1/routes/" + route + "/optimizations/" + queued, null, null)
+			.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+		assertThat(worker.processNext()).isFalse();
+		call(token, "DELETE", "/api/v1/routes/" + route + "/optimizations/" + queued, null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPTIMIZATION_NOT_CANCELLABLE"));
+
+		String running = optimize(token, route, "{}");
+		Control.matrixDelayMs = 1500;
+		try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+			Future<Boolean> f = pool.submit(() -> worker.processNext());
+			while (!"RUNNING".equals(JsonPath.read(run(token, route, running), "$.status"))) {
+				Thread.sleep(20);
+			}
+			call(token, "DELETE", "/api/v1/routes/" + route + "/optimizations/" + running, null, null)
+				.andExpect(status().isOk());
+			assertThat(f.get()).isTrue();
+		}
+		String after = run(token, route, running);
+		assertThat(JsonPath.<String>read(after, "$.status")).isEqualTo("CANCELLED");
+		assertThat(JsonPath.<Object>read(after, "$.proposal")).isNull();
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + running + "/apply", null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPTIMIZATION_NOT_APPLICABLE"));
+	}
+
+	@Test
+	void routeChangedDuringProcessingMakesTheResultStale() throws Exception {
+		String route = routeWithStops(token, 5, "OPEN");
+		String r = body(call(token, "GET", "/api/v1/routes/" + route, null, null));
+		String parcel = JsonPath.read(r, "$.stops[0].parcels[0].id");
+
+		// mudou antes de o worker começar
+		String before = optimize(token, route, "{}");
+		call(token, "POST", "/api/v1/parcels/" + parcel + "/transitions", "{\"to\":\"EN_ROUTE\"}", null).andExpect(status().isOk());
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, before), "$.status")).isEqualTo("STALE");
+
+		// mudou depois do resultado: aplicar é recusado e o resultado fica STALE
+		String after = optimize(token, route, "{}");
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, after), "$.status")).isEqualTo("SUCCEEDED");
+		call(token, "POST", "/api/v1/parcels/" + parcel + "/transitions", "{\"to\":\"AT_STOP\"}", null).andExpect(status().isOk());
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + after + "/apply", null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPTIMIZATION_STALE"));
+		assertThat(JsonPath.<String>read(run(token, route, after), "$.status")).isEqualTo("STALE");
+	}
+
+	@Test
+	void routingEngineFailureRetriesThenFails() throws Exception {
+		String route = routeWithStops(token, 4, "OPEN");
+		String id = optimize(token, route, "{}");
+		Control.unavailable = true;
+		worker.processNext();
+		String first = run(token, route, id);
+		assertThat(JsonPath.<String>read(first, "$.status")).isEqualTo("QUEUED");
+		assertThat(JsonPath.<String>read(first, "$.errorCode")).isEqualTo("ROUTING_UNAVAILABLE");
+		worker.processNext();
+		String second = run(token, route, id);
+		assertThat(JsonPath.<String>read(second, "$.status")).isEqualTo("FAILED"); // max-attempts=2
+		assertThat(JsonPath.<Integer>read(second, "$.attempts")).isEqualTo(2);
+	}
+
+	@Test
+	void crashedWorkerIsRecoveredAndRequestExpires() throws Exception {
+		String route = routeWithStops(token, 4, "OPEN");
+		String id = optimize(token, route, "{}");
+		jdbc.update("""
+				UPDATE optimization_run SET status = 'RUNNING', worker = 'dead', attempts = 1,
+				       heartbeat_at = now() - interval '10 minutes' WHERE id = CAST(? AS uuid)""", id);
+		assertThat(worker.recover()).isEqualTo(1);
+		String recovered = run(token, route, id);
+		assertThat(JsonPath.<String>read(recovered, "$.status")).isEqualTo("QUEUED");
+		assertThat(JsonPath.<String>read(recovered, "$.errorCode")).isEqualTo("WORKER_LOST_RETRYING");
+		jdbc.update("UPDATE optimization_run SET expires_at = now() - interval '1 second' WHERE id = CAST(? AS uuid)", id);
+		worker.recover();
+		String expired = run(token, route, id);
+		assertThat(JsonPath.<String>read(expired, "$.status")).isEqualTo("FAILED");
+		assertThat(JsonPath.<String>read(expired, "$.errorCode")).isEqualTo("EXPIRED");
+	}
+
+	@Test
+	void lockedStopStaysInPlaceAndClosedHardWindowNeedsAConstraintSpecificApproval() throws Exception {
+		String route = routeWithStops(token, 8, "RETURN_TO_START");
+		String r = body(call(token, "GET", "/api/v1/routes/" + route, null, null));
+		String second = JsonPath.read(r, "$.stops[1].id");
+		long stopVersion = ((Number) JsonPath.read(r, "$.stops[1].version")).longValue();
+		call(token, "PUT", "/api/v1/routes/" + route + "/stops/" + second,
+				"{\"priority\":\"NORMAL\",\"locked\":true,\"version\":" + stopVersion + "}", null).andExpect(status().isOk());
+		String third = JsonPath.read(r, "$.stops[2].id");
+		long v3 = ((Number) JsonPath.read(r, "$.stops[2].version")).longValue();
+		call(token, "PUT", "/api/v1/routes/" + route + "/stops/" + third,
+				"{\"priority\":\"NORMAL\",\"locked\":false,\"windowStart\":\"06:00\",\"windowEnd\":\"07:00\",\"version\":" + v3 + "}",
+				null).andExpect(status().isOk());
+
+		String conflict = body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations",
+				"{\"departureTime\":\"08:00\"}", null).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONSTRAINT_DECISION_REQUIRED")));
+		long revision = ((Number) JsonPath.read(conflict, "$.routeRevision")).longValue();
+		assertThat(JsonPath.<String>read(conflict, "$.conflicts[0].constraint")).isEqualTo("WINDOW_ALREADY_CLOSED");
+
+		// aprovação de OUTRA restrição não serve; de revisão antiga também não
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", """
+				{"departureTime":"08:00","approvals":[{"stopId":"%s","constraint":"LOCK_OUT_OF_RANGE","routeRevision":%d}]}"""
+			.formatted(third, revision), null).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("CONSTRAINT_DECISION_REQUIRED"));
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", """
+				{"departureTime":"08:00","approvals":[{"stopId":"%s","constraint":"WINDOW_ALREADY_CLOSED","routeRevision":%d}]}"""
+			.formatted(third, revision - 1), null).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("RELAXATION_OUTDATED"));
+
+		String id = optimize(token, route, """
+				{"departureTime":"08:00","approvals":[{"stopId":"%s","constraint":"WINDOW_ALREADY_CLOSED","routeRevision":%d}]}"""
+			.formatted(third, revision));
+		worker.processNext();
+		String done = run(token, route, id);
+		assertThat(JsonPath.<String>read(done, "$.status")).isEqualTo("SUCCEEDED");
+		assertThat(JsonPath.<String>read(done, "$.proposal.sequence[1]")).isEqualTo(second); // travada na 2ª
+		assertThat(JsonPath.<List<String>>read(done, "$.proposal.explanation.notes")).contains("USER_APPROVED_RELAXATIONS_APPLIED");
+	}
+
+	@Test
+	void reoptimizationKeepsRealHistoryAndExcludesCompletedStops() throws Exception {
+		String route = routeWithStops(token, 6, "RETURN_TO_START");
+		String r = body(call(token, "GET", "/api/v1/routes/" + route, null, null));
+		String third = JsonPath.read(r, "$.stops[2].id");
+		String parcel = JsonPath.read(r, "$.stops[2].parcels[0].id");
+		for (String to : new String[] { "EN_ROUTE", "AT_STOP", "DELIVERED" }) {
+			call(token, "POST", "/api/v1/parcels/" + parcel + "/transitions", "{\"to\":\"" + to + "\"}", null).andExpect(status().isOk());
+		}
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ROUTE_IN_PROGRESS"));
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{\"kind\":\"REOPTIMIZE\"}", null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CURRENT_POSITION_REQUIRED"));
+
+		String id = optimize(token, route, "{\"kind\":\"REOPTIMIZE\",\"currentPosition\":{\"lat\":-22.895,\"lng\":-47.06}}");
+		worker.processNext();
+		String done = run(token, route, id);
+		assertThat(JsonPath.<String>read(done, "$.status")).isEqualTo("SUCCEEDED");
+		assertThat(JsonPath.<List<String>>read(done, "$.proposal.completedInOrder")).containsExactly(third);
+		assertThat(JsonPath.<List<String>>read(done, "$.proposal.futureSequence")).hasSize(5).doesNotContain(third);
+		assertThat(JsonPath.<String>read(done, "$.proposal.sequence[0]")).isEqualTo(third);
+		String applied = body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + id + "/apply", null, null)
+			.andExpect(status().isOk()));
+		assertThat(JsonPath.<String>read(applied, "$.currentVersion.kind")).isEqualTo("REOPTIMIZED");
+		assertThat(new HashSet<>(JsonPath.<List<String>>read(applied, "$.stops[*].id"))).hasSize(6);
+		assertThat(JsonPath.<Integer>read(applied, "$.progress.parcels")).isEqualTo(6);
+	}
+
+	@Test
+	void infeasibleResultCanNeverBeApplied() throws Exception {
+		String route = routeWithStops(token, 3, "OPEN");
+		String id = optimize(token, route, "{}");
+		worker.processNext();
+		jdbc.update("UPDATE optimization_run SET result = jsonb_set(result, '{quality}', '\"INFEASIBLE\"') WHERE id = CAST(? AS uuid)", id);
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + id + "/apply", null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RESULT_INFEASIBLE"));
+	}
+
+	@Test
+	void otherUsersCannotSeeCancelOrApply() throws Exception {
+		String route = routeWithStops(token, 3, "OPEN");
+		String id = optimize(token, route, "{}");
+		worker.processNext();
+		String intruder = TestUsers.newUserToken(mvc);
+		String base = "/api/v1/routes/" + route + "/optimizations";
+		call(intruder, "POST", base, "{}", null).andExpect(status().isNotFound());
+		call(intruder, "GET", base + "/" + id, null, null).andExpect(status().isNotFound());
+		call(intruder, "DELETE", base + "/" + id, null, null).andExpect(status().isNotFound());
+		call(intruder, "POST", base + "/" + id + "/apply", null, null).andExpect(status().isNotFound());
+		assertThat(JsonPath.<Object>read(run(token, route, id), "$.appliedAt")).isNull();
+	}
+
+	@Test
+	void routeWithoutStopsIsRejectedUpFront() throws Exception {
+		String route = JsonPath.read(body(call(token, "POST", "/api/v1/routes",
+				"{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-22.9,\"lng\":-47.06}}", null)), "$.id");
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NO_STOPS"));
+	}
+
+}

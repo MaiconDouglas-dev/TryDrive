@@ -15,7 +15,11 @@ public enum Entitlement {
 	FINANCE_BASIC("finance.basic", Type.FEATURE),
 	HISTORY_DAYS("history.days", Type.LIMIT),
 	PREDICTIVE_DELIVERY("predictive.delivery", Type.FEATURE),
-	AI_COPILOT("ai.copilot", Type.FEATURE);
+	AI_COPILOT("ai.copilot", Type.FEATURE),
+	/** Otimizações ativas (na fila ou rodando) por usuário. */
+	OPTIMIZATION_MAX_ACTIVE("optimization.max_active", Type.LIMIT),
+	/** Pedidos de otimização por dia (proteção contra abuso). */
+	OPTIMIZATION_DAILY_RUNS("optimization.daily_runs", Type.LIMIT);
 
 	public enum Type {
 

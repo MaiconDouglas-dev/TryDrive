@@ -85,6 +85,10 @@ class ApiSecuritySweepIT {
 			Map.entry("PUT /api/v1/routes/{id}/sequence", Access.OWNED),
 			Map.entry("PUT /api/v1/routes/{id}/stops/{stopId}", Access.OWNED),
 			Map.entry("GET /api/v1/routes/{id}/versions", Access.OWNED),
+			Map.entry("POST /api/v1/routes/{routeId}/optimizations", Access.OWNED),
+			Map.entry("GET /api/v1/routes/{routeId}/optimizations/{optimizationId}", Access.OWNED),
+			Map.entry("DELETE /api/v1/routes/{routeId}/optimizations/{optimizationId}", Access.OWNED),
+			Map.entry("POST /api/v1/routes/{routeId}/optimizations/{optimizationId}/apply", Access.OWNED),
 			Map.entry("POST /api/v1/parcels/{id}/transitions", Access.OWNED));
 
 	@Autowired
@@ -154,6 +158,14 @@ class ApiSecuritySweepIT {
 				VALUES (CAST(? AS uuid), CAST(? AS uuid), 'RUA B|20|13010100', -22.9, -47.06, 'MANUAL', now(), now())""",
 				memory, ownerId);
 
+		// execução de otimização do dono (inserida direto: o worker não roda neste teste)
+		String run = UUID.randomUUID().toString();
+		jdbc.update("""
+				INSERT INTO optimization_run (id, route_id, user_id, kind, objective, status, route_revision, request,
+				                              request_hash, max_attempts, queued_at, expires_at)
+				VALUES (CAST(? AS uuid), CAST(? AS uuid), CAST(? AS uuid), 'OPTIMIZE', 'DURATION', 'QUEUED', 0, '{}',
+				        'x', 3, now(), now() + interval '1 hour')""", run, route, ownerId);
+
 		Map<String, String> before = snapshot(owner, route, vehicle, openBatch);
 
 		String intruder = TestUsers.newUserToken(mvc);
@@ -185,6 +197,20 @@ class ApiSecuritySweepIT {
 				new Attempt("PUT /api/v1/routes/{id}/stops/{stopId}", "PUT", "/api/v1/routes/" + route + "/stops/" + stop,
 						"{\"locked\":true,\"priority\":\"URGENT\"}"),
 				new Attempt("GET /api/v1/routes/{id}/versions", "GET", "/api/v1/routes/" + route + "/versions", null),
+				new Attempt("POST /api/v1/routes/{routeId}/optimizations", "POST",
+						"/api/v1/routes/" + route + "/optimizations", "{}"),
+				new Attempt("GET /api/v1/routes/{routeId}/optimizations/{optimizationId}", "GET",
+						"/api/v1/routes/" + route + "/optimizations/" + run, null),
+				new Attempt("GET /api/v1/routes/{routeId}/optimizations/{optimizationId}", "GET",
+						"/api/v1/routes/" + intruderRoute + "/optimizations/" + run, null),
+				new Attempt("DELETE /api/v1/routes/{routeId}/optimizations/{optimizationId}", "DELETE",
+						"/api/v1/routes/" + route + "/optimizations/" + run, null),
+				new Attempt("DELETE /api/v1/routes/{routeId}/optimizations/{optimizationId}", "DELETE",
+						"/api/v1/routes/" + intruderRoute + "/optimizations/" + run, null),
+				new Attempt("POST /api/v1/routes/{routeId}/optimizations/{optimizationId}/apply", "POST",
+						"/api/v1/routes/" + route + "/optimizations/" + run + "/apply", null),
+				new Attempt("POST /api/v1/routes/{routeId}/optimizations/{optimizationId}/apply", "POST",
+						"/api/v1/routes/" + intruderRoute + "/optimizations/" + run + "/apply", null),
 				new Attempt("POST /api/v1/parcels/{id}/transitions", "POST", "/api/v1/parcels/" + parcel + "/transitions",
 						"{\"to\":\"EN_ROUTE\"}"));
 
@@ -214,7 +240,8 @@ class ApiSecuritySweepIT {
 	private Map<String, String> snapshot(String token, String route, String vehicle, String batch) throws Exception {
 		return Map.of("route", get(token, "/api/v1/routes/" + route), "vehicle", get(token, "/api/v1/vehicles/" + vehicle),
 				"batch", get(token, "/api/v1/imports/" + batch), "versions", get(token, "/api/v1/routes/" + route + "/versions"),
-				"memory", get(token, "/api/v1/address-memory"));
+				"memory", get(token, "/api/v1/address-memory"),
+				"runs", String.valueOf(jdbc.queryForList("SELECT id, status, applied_at FROM optimization_run WHERE route_id = CAST(? AS uuid) ORDER BY id", route)));
 	}
 
 	private String get(String token, String path) throws Exception {

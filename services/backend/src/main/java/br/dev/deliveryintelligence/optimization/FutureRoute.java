@@ -61,6 +61,13 @@ public record FutureRoute(List<String> completed, List<Visit> remaining, List<St
 	public record EndPointRef(EndPoint endPoint) implements Point {
 	}
 
+	/**
+	 * Aprovação explícita de flexibilizar UMA restrição de UMA parada (CTO REVIEW 005: vinculada à restrição, não só à
+	 * parada; a versão da rota é conferida por quem chama).
+	 */
+	public record Approval(String visitId, ConstraintConflict.Type type) {
+	}
+
 	/** Sem relaxamentos aprovados. */
 	public static FutureRoute plan(List<Visit> visits, List<String> executedHistory, List<String> currentSequence,
 			EndMode endMode, long elapsedS) {
@@ -72,10 +79,10 @@ public record FutureRoute(List<String> completed, List<Visit> remaining, List<St
 	 * @param executedHistory visitas concluídas na ordem REAL de execução (deve conter exatamente as {@code settled})
 	 * @param currentSequence ordem planejada atual, completa
 	 * @param elapsedS segundos desde a partida da rota até agora
-	 * @param approvedRelaxations visitas cujo conflito que relaxa restrição obrigatória o usuário aprovou explicitamente
+	 * @param approvals restrições (parada + tipo) que o usuário aprovou flexibilizar explicitamente
 	 */
 	public static FutureRoute plan(List<Visit> visits, List<String> executedHistory, List<String> currentSequence,
-			EndMode endMode, long elapsedS, Set<String> approvedRelaxations) {
+			EndMode endMode, long elapsedS, Set<Approval> approvals) {
 		Map<String, Visit> byId = new HashMap<>();
 		visits.forEach(v -> byId.put(v.id(), v));
 		Set<String> settled = new HashSet<>();
@@ -102,15 +109,14 @@ public record FutureRoute(List<String> completed, List<Visit> remaining, List<St
 			if (v.settled()) {
 				continue;
 			}
-			boolean approved = approvedRelaxations.contains(id);
 			Integer lock = null;
 			if (v.lockedPosition() != null) {
 				int reindexed = v.lockedPosition() - done;
 				if (v.lockedPosition() <= done) {
-					conflicts.add(conflict(ConstraintConflict.Type.LOCK_ON_SETTLED_POSITION, id, approved));
+					conflicts.add(conflict(ConstraintConflict.Type.LOCK_ON_SETTLED_POSITION, id, approvals));
 				}
 				else if (reindexed > futureCount) {
-					conflicts.add(conflict(ConstraintConflict.Type.LOCK_OUT_OF_RANGE, id, approved));
+					conflicts.add(conflict(ConstraintConflict.Type.LOCK_OUT_OF_RANGE, id, approvals));
 				}
 				else {
 					lock = reindexed;
@@ -123,7 +129,8 @@ public record FutureRoute(List<String> completed, List<Visit> remaining, List<St
 				long shiftedEnd = end - elapsedS;
 				if (shiftedEnd < 0) {
 					if (hard) {
-						conflicts.add(conflict(ConstraintConflict.Type.WINDOW_ALREADY_CLOSED, id, approved));
+						boolean approved = approvals.contains(new Approval(id, ConstraintConflict.Type.WINDOW_ALREADY_CLOSED));
+						conflicts.add(conflict(ConstraintConflict.Type.WINDOW_ALREADY_CLOSED, id, approvals));
 						if (approved) {
 							hard = false; // decisão explícita: segue como preferência atrasada
 						}
@@ -152,9 +159,9 @@ public record FutureRoute(List<String> completed, List<Visit> remaining, List<St
 				endPoint, List.copyOf(conflicts));
 	}
 
-	/** Conflito que relaxaria restrição obrigatória: deixa de exigir decisão só quando aprovado. */
-	private static ConstraintConflict conflict(ConstraintConflict.Type type, String id, boolean approved) {
-		return new ConstraintConflict(type, id, !approved);
+	/** Conflito que relaxaria restrição obrigatória: deixa de exigir decisão só com aprovação DESTA restrição. */
+	private static ConstraintConflict conflict(ConstraintConflict.Type type, String id, Set<Approval> approvals) {
+		return new ConstraintConflict(type, id, !approvals.contains(new Approval(id, type)));
 	}
 
 	/** Modo de fim do problema futuro: com retorno, o fim é a partida original, que vira destino fixo. */
