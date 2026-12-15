@@ -1,0 +1,99 @@
+# Testes com o OSRM REAL — OPCIONAL, só por disparo manual (Actions → "osrm-real" → Run workflow).
+# O CI padrão (backend-ci) não depende de dados geográficos. Este workflow baixa um extrato OSM (Geofabrik, ODbL),
+# recorta a região, prepara o OSRM, sobe o motor e roda OsrmContractIT (e, se pedido, o benchmark de otimização).
+# Consome minutos do GitHub Actions; o extrato processado fica em cache para as próximas execuções.
+name: osrm-real
+
+on:
+  workflow_dispatch:
+    inputs:
+      extract:
+        description: "Extrato Geofabrik (caminho após download.geofabrik.de/)"
+        default: "south-america/brazil/sudeste-latest.osm.pbf"
+      bbox:
+        description: "Recorte lon_min,lat_min,lon_max,lat_max (padrão: Grande SP + Campinas)"
+        default: "-47.25,-24.05,-46.15,-22.75"
+      benchmark:
+        description: "Rodar também o benchmark de otimização (1 repetição, ~2 h; local com 3 repetições levou ~5 h)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osrm-real
+  cancel-in-progress: false
+
+jobs:
+  osrm-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.benchmark && 300 || 90 }}
+    env:
+      OSRM_IMAGE: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
+      DATA: infrastructure/routing/data
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Chave do cache (extrato + recorte + versão do OSRM)
+        id: key
+        run: echo "key=osrm-$(echo '${{ inputs.extract }}|${{ inputs.bbox }}|${{ env.OSRM_IMAGE }}' | sha256sum | cut -c1-16)-$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ${{ env.DATA }}/region.osrm*
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Baixar, conferir e recortar o extrato
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$DATA" && cd "$DATA"
+          curl -fsSLO "https://download.geofabrik.de/${{ inputs.extract }}"
+          curl -fsSLO "https://download.geofabrik.de/${{ inputs.extract }}.md5"
+          md5sum -c "$(basename '${{ inputs.extract }}').md5"
+          docker run --rm -v "$PWD:/data" --entrypoint bash "$OSRM_IMAGE" -c \
+            "apt-get update -qq && apt-get install -y -qq --no-install-recommends osmium-tool && \
+             osmium extract -b ${{ inputs.bbox }} --overwrite -o /data/region.osm.pbf /data/$(basename '${{ inputs.extract }}')"
+          rm -f "$(basename '${{ inputs.extract }}')"
+
+      - name: Pré-processar (MLD) com medições
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: OSRM_IMAGE="$OSRM_IMAGE" infrastructure/routing/prepare-osrm.sh region.osm.pbf | tee "$RUNNER_TEMP/prepare.txt"
+
+      - name: Subir o OSRM
+        run: |
+          docker run -d --name osrm -p 127.0.0.1:5000:5000 -v "$PWD/$DATA:/data:ro" "$OSRM_IMAGE" \
+            osrm-routed --algorithm mld --max-table-size 250 --mmap=false /data/region.osrm
+          for i in $(seq 1 60); do
+            curl -fs 'http://127.0.0.1:5000/nearest/v1/driving/-46.633309,-23.550520' | grep -q '"code":"Ok"' && break
+            sleep 2
+          done
+
+      - name: Testes de contrato com o motor real
+        working-directory: services/backend
+        env:
+          OSRM_URL: http://127.0.0.1:5000
+        run: ./mvnw -B -ntp verify -Dtest=NoSuchTest -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=OsrmContractIT
+
+      - name: Benchmark de otimização (opcional)
+        if: inputs.benchmark
+        working-directory: services/backend
+        run: ./mvnw -B -ntp test -Dtest=OptimizationBenchmark -Dbenchmark=true -Dsurefire.failIfNoSpecifiedTests=false -DargLine="-DOSRM_URL=http://127.0.0.1:5000 -Dbenchmark.repetitions=1"
+
+      - name: Relatórios
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: osrm-real-reports
+          path: |
+            services/backend/target/osrm-table-benchmark.md
+            services/backend/target/optimization-benchmark.md
+            ${{ runner.temp }}/prepare.txt
+          if-no-files-found: ignore

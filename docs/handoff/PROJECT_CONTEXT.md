@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-13 · Fase atual: **2 — Routing Engine**, ciclo 2.2 concluído; 2.3 (OR-Tools) aguarda revisão._
+_Atualizado: 2026-12-13 · Fase atual: **2 — Routing Engine**, ciclo 2.3 (OR-Tools) concluído; 2.4 (geocodificação) aguarda revisão._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -19,12 +19,15 @@ PO pede → CI → branch apagada.
 - **Fase 2 aprovada** em 2026-12-13. Ciclo 2.1 na `main`: porta de matriz + adapter OSRM `/table`, validador
   independente, baselines (ordem original, vizinho mais próximo). Ciclo 2.2 concluído: OSRM real (recorte
   SP + Campinas, medições em `docs/research/OSRM_MEASUREMENTS.md`), adapter `/route`, correções da CTO REVIEW 002.
+  Ciclo 2.3 concluído: OR-Tools 9.15 + `RouteOptimizer` (melhor válida entre OR-Tools e baselines), obrigatório ×
+  preferência, preparação da reotimização, benchmarks (`docs/research/OPTIMIZATION_BENCHMARK.md`), pesquisa de
+  geocodificação (`docs/research/GEOCODING_RESEARCH.md`).
 - 9 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
   `optimization`), 7 migrações Flyway, fronteiras verificadas pelo Spring Modulith.
 - Sem app mobile ainda (Fase 3). Sem geocodificação ainda (ciclo 2.4).
 
 **Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
-modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15 (ciclo 2.3) · Flutter + Riverpod + Drift (Fase 3).
+modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter + Riverpod + Drift (Fase 3).
 
 **Descoberta mais importante:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google).
 Roteamento é self-hosted. Ver `docs/architecture/COST_MODEL.md`.

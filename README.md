@@ -13,7 +13,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1 e 2.2 ✅ (OSRM real + CTO REVIEW 002) · 2.3 aguarda revisão · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1, 2.2 e 2.3 ✅ (OSRM real + OR-Tools) · 2.4 aguarda revisão · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
 | **Última atualização deste README** | 2026-12-12 |
 
 > ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
@@ -118,7 +118,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 |---|---|---|
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
 | **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | ✅ Concluída |
-| 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | 🟡 Em andamento — 2.1 e 2.2 ✅ |
+| 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | 🟡 Em andamento — 2.1 a 2.3 ✅ |
 | 3 — Mobile MVP | App Flutter offline-first | ⏳ |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
 | 5 — Monetização | Pagamentos, publicação, landing page | ⏳ |
@@ -213,7 +213,7 @@ Módulos só são criados quando entram em escopo — nada vazio.
 | `routes` | Rotas, paradas, encomendas, versões, execução (estados + eventos) | ✅ ciclo 5 |
 | `subscriptions` | Planos, entitlements e assinaturas (sem cobrança) | ✅ ciclo 6 |
 | `routing` | Portas de matriz e percurso + adapters OSRM `/table` e `/route`, validados no motor real | ✅ 2.1 / 2.2 |
-| `optimization` | Problema de 1 veículo, validador independente, baselines (ordem original, vizinho mais próximo) | ✅ ciclo 2.1 (OR-Tools em 2.3) |
+| `optimization` | Problema de 1 veículo, validador (obrigatório × preferência), baselines, OR-Tools 9.15, escolha da melhor válida, rota futura | ✅ 2.1 / 2.3 |
 | `geocoding` | Porta + adapters de geocodificação | Fase 2 (ciclo 2.4) |
 | `sync` | Sincronização offline e idempotência | Fase 3 |
 | `finance`, `analytics`, `notifications`, `integrations`, `address-intelligence` | — | Fase 4+ |

@@ -5,6 +5,20 @@ Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
 ### Added
+- Fase 2 / ciclo 2.3 — Google OR-Tools 9.15.6755 (nativo só da plataforma do build via perfis Maven):
+  `OrToolsSolver` (retorno, destino fixo, destino aberto, janelas obrigatórias e de preferência, espera e
+  atendimento, travas e visitadas por dimensão de posição, arcos inalcançáveis removidos, limite de tempo por tamanho)
+  e `RouteOptimizer` (mesma matriz e objetivo para ORIGINAL_ORDER, NEAREST_NEIGHBOR e OR-Tools, validação
+  independente de todas, melhor válida vence, `OPTIMAL` só com prova).
+- Restrições obrigatórias × preferências no validador (`HARD`/`SOFT`, `PREFERRED_WINDOW_MISSED`, `lateS`).
+- Preparação da reotimização: `FutureRoute` (histórico separado, origem = posição atual, janelas deslocadas, travas
+  reindexadas) e `ConflictDetector`.
+- `OptimizationBenchmark` (sob demanda) com matrizes sintéticas e do OSRM real, memória de heap e do processo;
+  resultados em `docs/research/OPTIMIZATION_BENCHMARK.md`.
+- `OrToolsMemoryProbe` (sob demanda): memória nativa do OR-Tools medida numa JVM nova por tamanho.
+- Workflow opcional `osrm-real` (disparo manual) com OSRM real, sem afetar o CI padrão.
+- Pesquisa de geocodificação, limites de encaixe revisados e plano de confirmação geográfica dos agrupamentos
+  (`docs/research/GEOCODING_RESEARCH.md`).
 - Fase 2 / ciclo 2.2 — `RoutingPort` e adapter OSRM `/route` (geometria `polyline6`, trechos, `NoRoute` como
   resultado de domínio); distância de encaixe na via em `/table` e `/route` (`poorlySnapped`); serviço `osrm` no
   Docker Compose (perfil `routing`, MLD, `--max-table-size 250`, `--mmap`, health check com consulta real);

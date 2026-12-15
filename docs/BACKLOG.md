@@ -43,10 +43,10 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 
 ## EPIC-06 Otimização (Fase 2)
 - **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0 · **DONE (2026-12-13, ciclo 2.2)** — `/table` e `/route` validados no OSRM real (SP + Campinas); medições em docs/research/OSRM_MEASUREMENTS.md.
-- **US-602** Otimizador OR-Tools com limite de tempo. P0
+- **US-602** Otimizador OR-Tools com limite de tempo. P0 · **DONE (2026-12-13, ciclo 2.3)** — OR-Tools 9.15 com limite de tempo, validado contra força bruta em instâncias pequenas.
 - **US-603** Validador independente + baseline NN. AC: propriedade testada em 1.000 instâncias sintéticas: todas as paradas, sem duplicatas, travas respeitadas. P0 · **DONE (2026-12-13, ciclo 2.1)** — propriedade em 1.000 instâncias sintéticas × 2 objetivos.
-- **US-604** Reotimizar restantes preservando concluídas. P0
-- **US-605** Benchmarks 10/20/50/100/200 (tempo, memória, distância, duração, violações, vs. baseline). P0
+- **US-604** Reotimizar restantes preservando concluídas. P0 · **PREPARADO (ciclo 2.3)** — `FutureRoute` + `ConflictDetector`; API e GPS no ciclo 2.5.
+- **US-605** Benchmarks 10/20/50/100/200 (tempo, memória, distância, duração, violações, vs. baseline). P0 · **DONE (2026-12-13, ciclo 2.3)** — sintético + OSRM real, 10–200 paradas, ver docs/research/OPTIMIZATION_BENCHMARK.md.
 - **US-606** Geocoding: benchmark de provedores com endereços sintéticos/públicos BR. P0
 - **US-607** Explicação estruturada de mudanças na reotimização. P1
 

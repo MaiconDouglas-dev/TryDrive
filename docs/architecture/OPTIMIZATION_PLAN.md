@@ -1,6 +1,7 @@
 # Plano do ciclo 2.3 — Otimização com Google OR-Tools
 
-_2026-12-13 · CTO REVIEW 002, Missão 3 · ADR-0005 · Status: **proposta, não iniciado** (aguarda revisão do ciclo 2.2)._
+_2026-12-13 · CTO REVIEW 002, Missão 3 · ADR-0005 · Status: **implementado no ciclo 2.3** (CTO REVIEW 003) — ver §9 e
+`docs/research/OPTIMIZATION_BENCHMARK.md`._
 
 ## 1. Dependência
 | Artefato (Maven Central) | Versão | Tamanho | Observação |
@@ -75,3 +76,30 @@ Verificador **antes** de otimizar, que devolve os conflitos em vez de descartar 
 
 ## 8. Fora do ciclo 2.3
 API pública de otimização, processamento assíncrono, cancelamento e reotimização (2.5); geocodificação (2.4).
+
+## 9. Como ficou no ciclo 2.3
+- `OrToolsSolver` (estratégia OR-Tools) e `RouteOptimizer` (roda as 3 estratégias na mesma matriz e objetivo, valida
+  todas e escolhe a melhor válida; empate favorece a baseline). `SolutionQuality`: `OPTIMAL` só com
+  `ROUTING_OPTIMAL` **e** zero violações.
+- **Obrigatório × preferência:** `Visit.windowHard`. Janela obrigatória perdida ⇒ `TIME_WINDOW_MISSED` (HARD, rota
+  inviável). Janela de preferência perdida ⇒ `PREFERRED_WINDOW_MISSED` (SOFT) + segundos de atraso (`lateS`), que
+  custam `softWindowPenaltyPerSecond` (padrão 10 unidades do objetivo por segundo) no OR-Tools **e** na escolha final.
+- Paradas visitadas entram como posição fixa na otimização completa; na reotimização saem do problema
+  (`FutureRoute`, origem = posição atual, janelas deslocadas, travas reindexadas, `ConflictDetector`).
+- Nativo: Maven baixa só o da plataforma (perfis `ortools-darwin-aarch64`, `ortools-linux-x86-64`,
+  `ortools-linux-aarch64`). `protobuf-java` sobe para 4.36.2 pelo BOM do Spring Boot (OR-Tools compilado com 4.33.1 —
+  runtime mais novo na mesma versão principal é suportado; testes passam).
+- GLS normalmente usa o limite de tempo inteiro; no benchmark, algumas rodadas de 100–200 paradas terminaram antes (mediana 4,8–9,5 s com limite de 20 s). O limite é teto, não duração garantida.
+- O otimizador ainda **não está exposto na API** nem grava versões de rota: é uma biblioteca de domínio testada. A ligação com `routes` (endpoint assíncrono, versão da rota, cancelamento) entra depois da geocodificação.
+
+## 10. Semântica das distâncias do OSRM (CTO REVIEW 003, item 11)
+A documentação do OSRM é explícita: as distâncias do `/table` **não** são as menores distâncias entre os pontos, e
+sim **as distâncias das rotas mais rápidas** (o perfil `car` otimiza por duração) —
+[OSRM HTTP API](https://github.com/project-osrm/osrm-backend/blob/master/docs/http.md#table-service). Consequências:
+- O objetivo `DISTANCE` minimiza a soma das distâncias **dos trechos mais rápidos** entre as paradas, não a menor
+  quilometragem viária possível. O app deve dizer "menor distância entre as rotas mais rápidas", não "menor distância".
+- A otimização só enxerga os pontos da matriz (partida, paradas, fim): "melhor" é relativo a esse conjunto.
+- Para menor quilometragem de fato seria preciso um perfil com `weight_name = 'distance'` (dataset separado, outro
+  pré-processamento). Fica como opção a avaliar se o custo/km pesar mais que o tempo para o entregador.
+- Durações são "free-flow" (sem trânsito real) e devem ser rotuladas como estimativa.
+

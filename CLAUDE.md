@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 em andamento.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclos 2.1 e 2.2 concluídos (OSRM real com recorte SP + Campinas; correções da CTO REVIEW 002); 2.3 aguarda revisão. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+**Fase 1 em andamento.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclos 2.1–2.3 concluídos (OSRM real SP + Campinas; OR-Tools 9.15 com validação independente e benchmarks); 2.4 (geocodificação) aguarda revisão. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -35,7 +35,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Package by feature; módulos sem dependência circular; domínio não importa fornecedor externo.
 - Não criar módulos, classes ou telas vazias "para preencher arquitetura".
 - Nunca usar distância em linha reta como métrica principal de rota (só heurística, rotulada).
-- Nunca apresentar rota inválida/aproximada como ótima; sempre expor `solutionQuality`.
+- Nunca apresentar rota inválida/aproximada como ótima; sempre expor `solutionQuality`. Toda sequência passa pelo
+  `RouteValidator`; restrição obrigatória (HARD) ≠ preferência (SOFT). "Distância" do OSRM = distância da rota mais rápida.
 - Endereço ≠ parada ≠ encomenda. Duplicidade nunca descarta encomenda silenciosamente.
 - Valores de planos/limites são configuração (entitlements), nunca hardcoded.
 - LLM interpreta e explica; cálculos, rotas e mudanças de estado são serviços determinísticos.

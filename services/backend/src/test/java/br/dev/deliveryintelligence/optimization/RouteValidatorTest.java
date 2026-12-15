@@ -92,6 +92,16 @@ class RouteValidatorTest {
 	}
 
 	@Test
+	void preferredWindowsAreSoftViolationsWithLatenessNotHardOnes() {
+		List<Visit> visits = List.of(new Visit("A", 0, 0, 5, null, false, false), Visit.simple("B"), Visit.simple("C"));
+		var e = RouteValidator.evaluate(problem(EndMode.OPEN, visits, M), List.of("A", "B", "C"));
+		assertThat(e.feasible()).isTrue();
+		assertThat(e.hardViolations()).isEmpty();
+		assertThat(e.softViolations()).containsExactly(new Violation(Type.PREFERRED_WINDOW_MISSED, "A"));
+		assertThat(e.lateS()).isEqualTo(5); // chegou aos 10 s numa janela até 5 s
+	}
+
+	@Test
 	void problemRejectsInconsistentInput() {
 		assertThatThrownBy(() -> problem(EndMode.FIXED_END, abc(), M)).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> problem(EndMode.OPEN, List.of(Visit.simple("A"), Visit.simple("A"), Visit.simple("C")), M))

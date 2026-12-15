@@ -63,6 +63,7 @@ public final class RouteValidator {
 		long wait = 0;
 		long service = 0;
 		long clock = 0;
+		long late = 0;
 		int previous = 0;
 		Map<String, Integer> index = problem.indexById();
 		for (String id : valid) {
@@ -80,13 +81,19 @@ public final class RouteValidator {
 				clock += t;
 				legs.add(new Leg(previous, node, d, t, clock));
 			}
-			if (v.windowStartS() != null) {
+			if (v.hasWindow()) {
 				if (clock < v.windowStartS()) {
 					wait += v.windowStartS() - clock;
 					clock = v.windowStartS();
 				}
 				else if (clock > v.windowEndS()) {
-					violations.add(new Violation(Type.TIME_WINDOW_MISSED, id));
+					if (v.windowHard()) {
+						violations.add(new Violation(Type.TIME_WINDOW_MISSED, id));
+					}
+					else {
+						violations.add(new Violation(Type.PREFERRED_WINDOW_MISSED, id));
+						late += clock - v.windowEndS();
+					}
 				}
 			}
 			service += v.serviceTimeS();
@@ -108,8 +115,9 @@ public final class RouteValidator {
 				legs.add(new Leg(previous, end, d, t, clock));
 			}
 		}
-		return new RouteEvaluation(violations.isEmpty(), List.copyOf(violations), distance, travel, wait, service,
-				travel + wait + service, List.copyOf(legs));
+		boolean feasible = violations.stream().noneMatch(v -> v.kind() == Violation.Kind.HARD);
+		return new RouteEvaluation(feasible, List.copyOf(violations), distance, travel, wait, service,
+				travel + wait + service, late, List.copyOf(legs));
 	}
 
 }

@@ -22,9 +22,12 @@ _2026-12-13 · CTO REVIEW 002, Missão 4 · Status: **requisitos, não implement
 | `STREET` | rua encontrada, número interpolado ou ausente | aceito, com aviso |
 | `POSTAL_CODE` | centroide do CEP | só com aceite explícito |
 | `CITY` / `NONE` | centroide da cidade ou falha | **bloqueia**: exige pino manual (`NEEDS_LOCATION`) |
-Também bloqueia: distância de encaixe na via acima do limite (ciclo 2.2), CEP × coordenada incoerente.
-O agrupamento textual (ciclo 4) só vira "mesmo local" confirmado quando as coordenadas ficam a menos de um raio
-configurável (proposta 30 m) e com a mesma precisão; caso contrário, as paradas são separadas e o usuário é avisado.
+Também bloqueia: distância de encaixe na via acima do limite, CEP × coordenada incoerente. Limites revisados na
+CTO REVIEW 003 (hipóteses urbanas: > 50 m sinaliza, > 150 m exige revisão conforme a confiança; ajustáveis por contexto
+urbano/rural) — calibração e pesquisa de provedores em `docs/research/GEOCODING_RESEARCH.md`.
+O agrupamento textual (ciclo 4) só vira "mesmo local" confirmado (`GEO_CONFIRMED`) quando as coordenadas ficam a
+menos de um raio configurável (hipótese 30 m) com precisão de imóvel; caso contrário o grupo vai para revisão do
+entregador — nada se junta ou separa em silêncio (detalhes em `docs/research/GEOCODING_RESEARCH.md` §5).
 
 ## 3. Correção manual de coordenadas
 - O app envia lat/lng do pino; o servidor valida faixa e encaixe na via (OSRM `/nearest` ou `/table`).

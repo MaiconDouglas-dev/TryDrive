@@ -1,123 +1,155 @@
-# Última sessão — 2026-12-13 (Fase 2, ciclo 2.2: OSRM real + CTO REVIEW 002)
+# Última sessão — 2026-12-15 (Fase 2, ciclo 2.3: OR-Tools + CTO REVIEW 003)
 
-_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md). Handoff anterior: [ciclo 2.1](SESSION_2026-12-13_FASE2_CICLO2_1.md)._
+_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md). Handoff anterior: [ciclo 2.2](SESSION_2026-12-13_FASE2_CICLO2_2.md)._
 
 ## HANDOFF — CHATGPT CTO
 
 **Projeto:** Delivery Intelligence (nome interno provisório). Repositório privado `MaiconDouglas-dev/TryDrive`, base
-`5ac9257` (ciclo 2.1). Trabalho deste ciclo no branch `feat/osrm-engine`, **ainda não commitado**.
+`6e719dc` (ciclo 2.2). Trabalho deste ciclo no branch `feat/ortools`, **ainda não commitado**.
 
-**Fase atual:** Fase 2 — Routing Engine, ciclo 2.2. Executado conforme a CTO REVIEW 002 (Missões 1 a 5). Ciclo 2.3
-**não iniciado**.
+**Fase atual:** Fase 2 — Routing Engine, ciclo 2.3, executado conforme a CTO REVIEW 003. Ciclo 2.4 **não iniciado**.
 
-**Objetivo da sessão:** resolver as 8 pendências da revisão com testes de regressão; colocar o OSRM real de pé com
-medições reproduzíveis; implementar `/route`; planejar o OR-Tools e a integração; atualizar o contexto persistente.
+**Objetivo da sessão:** integrar o Google OR-Tools com validação independente e comparação justa com as baselines;
+separar restrições obrigatórias de preferências; preparar a reotimização; medir com matrizes sintéticas e do OSRM
+real (10–200 paradas), incluindo memória nativa; pesquisar geocodificação para o ciclo 2.4.
 
-### Missão 1 — pendências da revisão (todas com regressão escrita ANTES da correção)
-Primeira execução contra o código anterior: **9 de 9 regressões falharam** (`target/cto-review-002-before.log`).
-| Item | Evidência antes | Correção | Teste |
+### Implementação realizada (requisitos 1–13 da revisão)
+| # | Requisito | Como ficou |
+|---|---|---|
+| 1 | OR-Tools estável, ARM64 e Linux x86-64 | `ortools-java` **9.15.6755** (a 10.0.0-rc1 foi descartada). Os 5 nativos vêm excluídos; perfis Maven (`ortools-darwin-aarch64`, `ortools-linux-x86-64`, `ortools-linux-aarch64`) adicionam só o da plataforma do build |
+| 2 | Distância e duração total | `Objective.DISTANCE` / `DURATION`; duração usa custo de *span* (inclui atendimento e espera) |
+| 3 | Atendimento, espera, janelas | Dimensão de tempo com folga (= espera); atendimento somado no nó de saída; janela obrigatória = limite rígido da variável; preferência = limite superior *soft* com penalidade por segundo |
+| 4 | Origem, destino aberto, fixo, retorno | `EndMode.RETURN_TO_START`, `FIXED_END`, `OPEN` (nó fictício de fim com custo zero) |
+| 5 | Travas e trechos inalcançáveis | Dimensão de posição constante para travas e paradas visitadas; arcos `UNREACHABLE` removidos do domínio de `nextVar` (o solver nunca os escolhe) |
+| 6 | Obrigatório × preferência | `Visit.windowHard`; `Violation.Kind {HARD, SOFT}`; `PREFERRED_WINDOW_MISSED` (SOFT) + `lateS`. Rota com violação SOFT continua viável |
+| 7 | Validação independente | `RouteOptimizer` passa **todas** as candidatas pelo `RouteValidator`, que recalcula tudo só a partir da matriz |
+| 8 | Comparação justa | ORIGINAL_ORDER, NEAREST_NEIGHBOR e OR-Tools na **mesma matriz e mesmo objetivo**; mesma pontuação (objetivo + atraso × penalidade) |
+| 9 | Preservar a melhor válida | Escolha por (nº de violações obrigatórias, pontuação); empate favorece a baseline |
+| 10 | Nunca OPTIMAL sem prova | `OPTIMAL` só se o OR-Tools venceu, status `ROUTING_OPTIMAL` e zero violações. No benchmark: **nenhuma** solução saiu OPTIMAL |
+| 11 | Semântica do OSRM | `/table` devolve a distância **da rota mais rápida**, não a menor distância. `DISTANCE` = "menor soma de distâncias entre rotas mais rápidas, dentro da matriz". OPTIMIZATION_PLAN.md §10 |
+| 12 | Reotimização | `FutureRoute`: histórico separado, origem = posição atual, janelas deslocadas pelo tempo decorrido, travas reindexadas; `ConflictDetector` devolve conflitos (trava × visitada, janela já fechada, janela impossível, trava × janela, parada inalcançável) em vez de descartar restrições |
+| 13 | Memória nativa | Medida em JVM nova por tamanho (`OrToolsMemoryProbe`): ver abaixo |
+
+**Ainda não feito (fora do escopo deste ciclo):** o otimizador **não está exposto na API** e não grava versões de
+rota. É uma biblioteca de domínio testada; a ligação com `routes` (endpoint assíncrono, versão, cancelamento) depende
+das coordenadas, que só chegam com a geocodificação (2.4).
+
+### Arquivos criados
+- `optimization/`: `RouteOptimizer`, `OptimizationResult`, `SolutionQuality`, `SolverLimits`, `FutureRoute`,
+  `ConflictDetector`, `ConstraintConflict`, `strategy/OrToolsSolver`.
+- Testes: `OrToolsSolverTest` (8), `RouteOptimizerTest` (6), `FutureRouteTest` (4), `OptimizationBenchmark` e
+  `OrToolsMemoryProbe` (sob demanda), `routing/osrm/OsrmTestAccess`.
+- `.github/workflows/osrm-real.yml` (disparo manual).
+- `docs/research/OPTIMIZATION_BENCHMARK.md`, `docs/research/GEOCODING_RESEARCH.md`.
+
+### Arquivos modificados
+`pom.xml`, `Visit`, `RouteEvaluation`, `RouteValidator`, `RouteValidatorTest`, `OPTIMIZATION_PLAN.md`,
+`INTEGRATION_REQUIREMENTS.md`, `CHANGELOG.md`, `BACKLOG.md`, `ROADMAP.md`, `README.md`, `CLAUDE.md`,
+`PROJECT_CONTEXT.md`. Handoff anterior arquivado como `SESSION_2026-12-13_FASE2_CICLO2_2.md`.
+
+### Decisões técnicas
+- **9.15 e não 10.0.0-rc1:** a revisão pediu versão estável.
+- **Nativo por plataforma:** evita ~100 MB de nativos inúteis no jar; o CI (Linux x86-64) ativa o perfil sozinho.
+- **`protobuf-java` 4.36.2** (vem do BOM do Spring Boot; o OR-Tools foi compilado com 4.33.1). Runtime mais novo na
+  mesma versão principal é suportado e os testes passam; registrado como risco.
+- **PATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH** com limite por tamanho (2 s ≤ 20, 5 s ≤ 50, 10 s ≤ 100, 20 s > 100),
+  configurável em `SolverLimits`.
+- **Penalidade de preferência = 10 unidades do objetivo por segundo de atraso** (configurável). Escolha arbitrária
+  para o MVP; precisa de calibração com uso real.
+- **Comparação só entre soluções válidas:** se uma das duas viola restrição obrigatória, o ganho fica `null` ("—").
+
+### Alternativas consideradas
+- Usar o status do solver como prova de qualidade: descartado; só `ROUTING_OPTIMAL` conta e o GLS praticamente nunca
+  o devolve.
+- Descartar travas ou janelas conflitantes automaticamente: descartado; o `ConflictDetector` devolve o conflito para o
+  usuário decidir.
+- Distância em linha reta como fallback para trecho inalcançável: proibido pela regra do produto.
+
+### MCPs e ferramentas utilizados
+- **Context7:** documentação do OR-Tools (API Java de roteamento, janelas *soft*, dimensões) e do OSRM (`/table`).
+- **Busca web:** semântica do `/table` do OSRM e pesquisa de geocodificação (fontes citadas nos documentos).
+- **GitHub MCP:** não configurado (token pendente desde a Fase 0).
+- **REA:** não aplicável neste ciclo (sem artefato de terceiro para analisar).
+
+### Testes executados
+| Comando | Resultado |
+|---|---|
+| `./mvnw -B verify` | **BUILD SUCCESS — 265 unitários + 92 de integração, 0 falhas**; 4 pulados (OSRM real) |
+| `OSRM_URL=… ./mvnw verify -Dit.test=OsrmContractIT` | **4/4 passaram** contra o OSRM local |
+| `OptimizationBenchmark` (3 repetições, sintético + OSRM) | 45 linhas, ~5 h 10 min, BUILD SUCCESS |
+| `OrToolsMemoryProbe` (10/20/50/100/200, JVM nova cada) | ver tabela de memória |
+
+O teste de força bruta do `OrToolsSolverTest` confirma que, em instâncias pequenas (3 modos de fim × 2 objetivos ×
+4 sementes), o OR-Tools encontra o mesmo valor ótimo que a enumeração completa.
+
+### Resultados do benchmark (resumo; completo em `docs/research/OPTIMIZATION_BENCHMARK.md`)
+- **OR-Tools venceu e saiu viável em 41 de 45 linhas.** Todas `FEASIBLE_APPROXIMATE`, nenhuma `OPTIMAL`.
+- **Ganho sobre o vizinho mais próximo:** 0,7% a 23,6%. Rotas dispersas: ~4–12% em duração e 12–21% em distância
+  (OSRM, 200 paradas, distância: **21,4%**). Rotas concentradas: 1–10%.
+- **Ganho sobre a ordem original:** 25–94%, mas a ordem original é aleatória; o número relevante é o do vizinho.
+- **Janelas conflitantes com 100 e 200 paradas (4 linhas):** nenhuma estratégia cumpriu todas as janelas
+  obrigatórias. O sistema devolveu a melhor alternativa (vizinho mais próximo) **marcada `INFEASIBLE`** com 6–13
+  violações obrigatórias listadas. É o comportamento exigido, mas o gerador provavelmente cria instâncias impossíveis
+  (janelas "0 até 6–10 h" em rotas de 15–32 h). O cenário mede mais o gerador que o solver.
+- **Tempo:** ≈ limite configurado; algumas rodadas de 100–200 paradas terminaram antes (mediana 4,8–9,5 s, limite 20 s).
+- **Memória (JVM nova por tamanho):**
+
+| Paradas | Carga da lib nativa | Pico na resolução (processo) | Nativo na resolução ≈ |
 |---|---|---|---|
-| 1 Aceite de erro impeditivo | aceitar duplicidade ⇒ 200 | 4 categorias (`WARNING`, `CORRECTABLE`, `BLOCKING`, `NEEDS_LOCATION`) + `acceptable`; aceitar impeditivo ⇒ 409 `ISSUE_NOT_ACCEPTABLE`; impeditivo que surge depois rebloqueia linha aceita; CEP inválido sem cidade ⇒ `MISSING_LOCALITY` | 3 regressões |
-| 2 `tooLong` permanente | linha longa corrigida seguia `NEEDS_REVIEW` | só bloqueia até `FIXED`; histórico em `rawTruncated` | 1 regressão |
-| 3 Encomenda já na rota | commit duplicava (200) | `onDuplicateParcel=REJECT` (padrão: 409 `PARCEL_ALREADY_IN_ROUTE` com `lineNos`, nada gravado) ou `SKIP` (devolve `skippedDuplicateLineNos`) | 1 regressão + `RouteIT` + `RouteTest` |
-| 4 Agrupamento textual como certeza | — | `stopGroups[].basis = TEXTUAL_KEY`; `stop.grouping_basis`; `standalone` por linha; confirmação geográfica planejada (2.4) | 1 teste |
-| 5 Limitador | **64 de 64** tentativas simultâneas passaram com limite 5 | `tryAcquire` atômico; teto de chaves (100 mil, configurável) removendo vencidas e depois as mais antigas; login reserva a tentativa antes de conferir a senha | `AttemptLimiterRaceTest` 20×, teto e remoção |
-| 6 Retenção e limites | — | 20 lotes abertos por usuário (`IMPORT_LIMIT_REACHED`); expurgo configurável **desligado** (proposta 7 dias sem uso / 30 dias usados) | `ImportRetentionIT` (3) |
-| 7 FKs e dono | inserir parada de outro dono na minha rota passava | V7: FKs compostas com `user_id` entre lote, linha, rota, veículo, parada, encomenda e evento; encomenda amarrada à parada **e** à rota | 1 regressão (4 inserções inválidas) |
-| 8 Idempotência | **7 de 8** reenvios simultâneos ⇒ 409; payload divergente aceito | impressão SHA-256 do pedido no evento; perdedor da corrida reavaliado em transação nova (replay ou 409) | 2 regressões (8 threads; payload divergente) |
+| 10 | ~7 MB | 20 MB | 4 MB |
+| 50 | ~6 MB | 26 MB | 8 MB |
+| 100 | ~7 MB | 27 MB | 11 MB |
+| 200 | ~7 MB | 35 MB | 14 MB |
 
-### Missão 2 — OSRM real
-- **Downloads autorizados pelo PO:** imagem `ghcr.io/project-osrm/osrm-backend:v26.11.0-debian` (arm64, 129 MB, BSD-2) e
-  `sudeste-latest.osm.pbf` (Geofabrik, 866 MB, ODbL, md5 conferido). Depois, com nova autorização: `osmium-tool` 1.18
-  (Debian 13, pacote 1,1 MB) num container temporário, para recortar **Grande SP + Campinas** (177 MB).
-- **Sudeste inteiro: falhou** no `osrm-extract` por falta de memória (pico 7,6 GB; Docker com 7,9 GB). O PO vai
-  aumentar a RAM do Docker para medir o Sudeste como referência.
-- **SP + Campinas:** pré-processamento 27 s, pico 1,9 GB, 635 MB em disco; servidor saudável em ~5 s; RAM do servidor
-  ~53 MB com `mmap` (cache de arquivos fora da conta) ou ~885 MB com o grafo em RAM.
-- **Latência `/table`** (mediana): 10 paradas 28 ms · 20: 48 · 50: 127 · 100: 276 · **200: 635 ms** (555 ms em RAM).
-  Zero inalcançáveis nas amostras.
-- **Docker Compose:** perfil `routing`, MLD, `--max-table-size 250`, `--mmap=${OSRM_MMAP:-true}`, dados fora do git e
-  persistidos em `infrastructure/routing/data/`, **health check com consulta real** (`/nearest` via `/dev/tcp`).
-- **Adapter `/route`** (`RoutingPort`): distância, duração, trechos, geometria `polyline6`; `NoRoute` ⇒
-  `NoRouteException` (domínio, não pane); geometria fora do `toString`/logs.
-- **Distância de encaixe** em `/table` e `/route` + `TravelMatrix.poorlySnapped(m)`.
-- **Validação real** (`OsrmContractIT`, 4 testes verdes): assimetria (Sé→MASP 3,5 km × MASP→Sé 4,4 km), SP→Campinas
-  92,9 km / 75 min, `/route` coerente com a matriz, coordenada no oceano marcada; 10/20/50/100/200 paradas.
-- **Achado:** no motor real, ponto sem ligação viária **não** vem como `null`: o OSRM encaixa na via alcançável mais
-  próxima e responde `Ok` (Ilha Diana: encaixe 618 m; Ilha Barnabé: 2.991 m). A defesa real é a distância de encaixe —
-  proposta: > 300 m aviso, > 1 km `NEEDS_LOCATION`. `null`/`NoRoute` seguem tratados e testados.
-- Coordenadas inválidas (fora da faixa, NaN) recusadas antes de chamar o motor.
-- Medições completas: `docs/research/OSRM_MEASUREMENTS.md`.
+A medição de RSS dentro do benchmark principal (mesma JVM) deu ~0 e **não serve** para memória nativa: a JVM reutiliza
+memória já reservada. Por isso existe o `OrToolsMemoryProbe`.
 
-### Missão 3 — plano do ciclo 2.3
-`docs/architecture/OPTIMIZATION_PLAN.md`: OR-Tools **9.15.6755** (10.0.0-rc1 descartada), tamanhos dos nativos,
-modelagem de cada restrição (distância, duração com espera e atendimento, janelas rígidas e suaves, trava via dimensão
-contadora, destino aberto/fixo/retorno, trecho inalcançável como arco proibido, limite de tempo por faixa), tabela
-status → qualidade (nunca `OPTIMAL` sem `ROUTING_OPTIMAL`), comparação obrigatória com `ORIGINAL_ORDER` e
-`NEAREST_NEIGHBOR`, benchmarks, reotimização com histórico separado e **posição atual como nova origem**, e tabela de
-conflitos trava × visitada × janela com verificador antes de otimizar.
+### Preparação do ciclo 2.4 (pesquisa, nada integrado)
+- **Geocodificação:** `docs/research/GEOCODING_RESEARCH.md`. Recomendação preliminar: base própria a partir do
+  **IBGE CNEFE 2022** (coordenadas de todos os endereços do Censo, dado público) em PostGIS, com provedor comercial só
+  como reserva, escolhido por benchmark e termos de uso. O próprio CNEFE serve de verdade de campo para o benchmark,
+  **sem usar endereço real de cliente**. Licença do CNEFE e tamanho do download ainda precisam ser confirmados.
+- **Limites de encaixe** (hipóteses experimentais da revisão, configuráveis): urbano > 50 m sinaliza, > 150 m exige
+  revisão conforme a confiança; rural a definir (proposta > 150 m / > 500 m). Calibrar com o CNEFE.
+- **Confirmação geográfica dos agrupamentos:** chave textual continua preliminar; com coordenadas, grupo dentro de
+  um raio (hipótese 30 m) e com precisão de imóvel vira `GEO_CONFIRMED`; senão "precisa revisão". Nada se funde ou
+  se separa em silêncio; pino manual (`MANUAL`) tem precedência.
+- **Workflow opcional `osrm-real`:** baixa o extrato, recorta, prepara e testa o OSRM no GitHub; o benchmark roda com
+  1 repetição (~2 h estimadas a partir da execução local; limite de 300 min). **Não executado.** O CI padrão
+  continua sem OSRM.
 
-### Missão 4 — requisitos de integração
-`docs/architecture/INTEGRATION_REQUIREMENTS.md`: geocodificação, níveis de confiança, correção manual de coordenadas,
-cache conforme licenças, memória individual, limites de otimização por usuário, fila assíncrona em banco
-(`SKIP LOCKED`), concorrência e cancelamento (execução ligada à versão da rota), versionamento dos resultados.
+### Estado atual
+- Funciona e está testado: otimização completa (OR-Tools + baselines + validação independente), modelo de
+  reotimização e detecção de conflitos, OSRM real local com recorte SP + Campinas.
+- Não funciona ainda: otimização pela API, geocodificação, app.
 
-### Missão 5 — contexto persistente
-Atualizados: `PROJECT_CONTEXT.md` (estava em "ciclo 1, sem remoto"), `CLAUDE.md`, `README.md`, `BACKLOG.md` (EPIC-R2),
-`ROADMAP.md`, `CHANGELOG.md`, `API_CONTRACTS.md`, `DATA_MODEL.md` (seção de integridade de dono), `ADDRESS_PARSING.md`,
-`LGPD_REQUIREMENTS.md`, `COST_MODEL.md`, `.env.example`, `infrastructure/routing/README.md`.
+### Problemas, riscos e limitações
+| # | Item |
+|---|---|
+| R1 | `protobuf-java` 4.36.2 × 4.33.1 do OR-Tools: funciona, mas um bump futuro do Spring Boot pode quebrar; os testes do solver pegam isso |
+| R2 | GLS com limite de tempo não é determinístico; a mesma instância pode dar soluções diferentes (variação não medida). O validador garante a correção, não a repetibilidade |
+| R3 | Gerador de janelas conflitantes cria instâncias provavelmente impossíveis em 100–200 paradas |
+| R4 | 3 repetições por linha: p95 ≈ máximo; benchmark leva ~5 h e não cabe no CI padrão |
+| R5 | Penalidade de preferência (10/s) arbitrária |
+| R6 | 20 s para 200 paradas exige otimização assíncrona antes de ir para a API |
+| R7 | Workflow opcional não executado; Sudeste inteiro não medido (Docker segue com 8 GB) |
+| R8 | Durações sem trânsito; moto roteada como carro; pontos sintéticos, não listas reais |
 
-**Arquivos criados (principais):** `V7__ownership_integrity_and_review_fixes.sql`; `routing/{RoutingPort, RoutePath,
-NoRouteException}`, `routing/osrm/{OsrmClient, OsrmRoutingAdapter}`; `addresses/infra/{ImportProperties,
-ImportRetentionJob}`, `addresses/application/ImportRetentionService`; testes `regression/CtoReview002RegressionIT`,
-`identity/infra/AttemptLimiterRaceTest`, `addresses/api/ImportRetentionIT`, `routing/osrm/{OsrmRoutingAdapterTest,
-OsrmContractIT}`; `infrastructure/routing/{prepare-osrm.sh, README.md}`; docs `OPTIMIZATION_PLAN.md`,
-`INTEGRATION_REQUIREMENTS.md`, `OSRM_MEASUREMENTS.md`.
+### Decisões pendentes (PO / CTO)
+1. **Aprovar o ciclo 2.3** e autorizar o início do 2.4 (geocodificação).
+2. **CNEFE:** autorizar o download (por UF, começando por SP) depois que eu confirmar tamanho e licença.
+3. **Penalidade de preferência e limites de tempo** do solver: manter os valores atuais no MVP?
+4. **Executar o workflow `osrm-real`** no GitHub (gasta minutos do Actions do repositório privado).
+5. Pendências anteriores continuam abertas: provedor de e-mail, valores dos planos, atalho de entrega, retenção de
+   dados, aumento da memória do Docker para 12 GB.
 
-**Decisões técnicas:**
-1. Categorias de problema pelo que o usuário pode fazer, não por gravidade abstrata.
-2. Duplicidade na rota exige decisão explícita; padrão é recusar.
-3. Integridade de dono garantida também pelo banco (defesa em profundidade contra BOLA).
-4. Idempotência compara conteúdo, não só a chave.
-5. Expurgo pronto mas desligado: política é decisão do PO/jurídico.
-6. Recorte regional em vez do Sudeste: cabe em 8 GB e cobre o público inicial.
-7. Encaixe na via como sinal principal de "não alcançável" no motor real.
+### Próxima etapa sugerida (sem avançar automaticamente)
+Ciclo 2.4: confirmar licença e tamanho do CNEFE; montar a base de geocodificação em PostGIS para SP; benchmark de
+acerto por número com ruído sintético; calibrar os limites de encaixe; confirmação geográfica dos agrupamentos.
+Depois disso, ligar o otimizador à API (assíncrono, com versão da rota e cancelamento).
 
-**Alternativas consideradas:** Redis para o limitador (desnecessário com uma instância); trigger no banco em vez de FK
-composta (menos declarativo); recorte por polígono municipal (exige arquivo de limites; caixa retangular basta agora);
-`fallback_speed` do OSRM (rejeitado: linha reta).
-
-**MCPs utilizados:** Context7 — OSRM (`/route`, `waypoint.distance`), OR-Tools (API Java 9.15, status, janelas),
-Logback/Spring já consultados no ciclo anterior. Registro ghcr.io, Geofabrik e Maven Central consultados por cabeçalho.
-REA não aplicável (sem alvo de engenharia reversa).
-
-**Testes executados:** `./mvnw -B verify` → **BUILD SUCCESS**, 246 unitários + 92 de integração (4 pulados: os do motor
-real, sem `OSRM_URL`). Contra o OSRM real: `OSRM_URL=http://127.0.0.1:5000 ./mvnw verify -Dit.test=OsrmContractIT` →
-4 de 4 verdes.
-
-**Estado atual:** pendências da revisão resolvidas e provadas; OSRM real funcionando localmente com SP + Campinas;
-`/table` e `/route` validados; plano do 2.3 e requisitos prontos. **Nada commitado** no branch `feat/osrm-engine`.
-
-**Problemas / riscos:**
-- Sudeste/Brasil não cabem em 8 GB de RAM no Docker: produção precisa de VM dimensionada (medir Sudeste com 12 GB).
-- Recorte retangular corta vias na borda (rotas que saem da área ficam sem caminho ou com desvio).
-- Durações sem trânsito real; precisam ser rotuladas como estimativa no app.
-- Limitador e expurgo são por instância/sem política aprovada.
-- Durante o diagnóstico de ferramentas, uma imagem `alpine:3` (13,6 MB) foi baixada sem autorização prévia; foi
-  removida e o fato informado ao PO.
-- Limpeza do Docker pedida pelo PO: removidos containers parados e imagens de outros projetos (imagens 16,7 → 2,1 GB);
-  **nenhum volume de dados foi removido** e o Postgres do ImoRI segue rodando.
-
-**Decisões pendentes:**
-1. Aprovar limites de encaixe (300 m aviso / 1 km `NEEDS_LOCATION`).
-2. Aprovar os modos de "encomenda já na rota" (`REJECT` padrão / `SKIP`) e as categorias de problema.
-3. Política de retenção (prazos) — PO/jurídico.
-4. Área de cobertura inicial do produto (SP + Campinas basta para o beta?).
-5. Pendências anteriores: e-mail, planos, atalho de entrega, GitHub/PostgreSQL MCP.
-
-**Próxima etapa sugerida (não iniciada):** medir o Sudeste com 12 GB no Docker (referência de produção) e, após a revisão
-deste ciclo, iniciar o 2.3 conforme `OPTIMIZATION_PLAN.md` (dependência OR-Tools ~2,4 MB + nativo ~19 MB no Mac).
-
-**Contexto técnico para revisão:** `regression/CtoReview002RegressionIT.java`; `V7__ownership_integrity_and_review_fixes.sql`;
-`routes/application/ParcelService.java`; `identity/infra/AttemptLimiter.java`; `routing/osrm/*`;
-`docs/research/OSRM_MEASUREMENTS.md`; `docs/architecture/OPTIMIZATION_PLAN.md`.
+### Contexto técnico para revisão
+- Código: `services/backend/src/main/java/br/dev/deliveryintelligence/optimization/` (`RouteOptimizer`,
+  `strategy/OrToolsSolver`, `FutureRoute`, `ConflictDetector`).
+- Tabela completa do benchmark: apêndice de `docs/research/OPTIMIZATION_BENCHMARK.md`.
+- Nenhum dado pessoal, token ou endereço real foi usado ou registrado. Nenhuma despesa ou deploy.
