@@ -60,28 +60,43 @@ FROM (SELECT nom_tipo AS tipo, coalesce(nom_titulo, '') AS titulo, nom_seglogr A
       WHERE cod_municipio = '$municipio' AND nom_seglogr IS NOT NULL AND nom_tipo IS NOT NULL
       GROUP BY 1, 2, 3) d;
 
--- Um ponto por (logradouro, número, KM?): centroide dos pontos do MELHOR nível de geocodificação daquele número.
+-- Um ponto por (logradouro, número, KM?, GRUPO ESPACIAL). Os pontos de cada número são agrupados por proximidade
+-- (DBSCAN, 40 m, em SIRGAS 2000 / UTM 23S) antes do centroide: entradas ou imóveis distantes com o mesmo número viram
+-- linhas separadas (cluster 0, 1, …) e o geocodificador as apresenta como candidatos distintos (CTO REVIEW 005).
 WITH rows AS (
   SELECT st.id AS street_id,
          CASE WHEN upper(coalesce(s.dsc_modificador, '')) = 'SN' OR s.num_endereco IN ('', '0') THEN NULL
               ELSE nullif(regexp_replace(s.num_endereco, '[^0-9]', '', 'g'), '')::integer END AS numero,
          CASE WHEN upper(coalesce(s.dsc_modificador, '')) LIKE 'KM%' THEN 'KM' ELSE '' END AS modificador,
          s.cep, s.dsc_localidade, s.nv_geo_coord::smallint AS nv,
-         s.longitude::double precision AS lon, s.latitude::double precision AS lat
+         ST_SetSRID(ST_MakePoint(s.longitude::double precision, s.latitude::double precision), 4326) AS pt
   FROM geo.cnefe_staging s
   JOIN geo.cnefe_street st ON st.municipio = $municipio AND st.tipo = s.nom_tipo
        AND st.titulo = coalesce(s.nom_titulo, '') AND st.nome = s.nom_seglogr
   WHERE s.cod_municipio = '$municipio' AND s.latitude <> '' AND s.longitude <> ''
+), clustered AS (
+  SELECT *, coalesce(ST_ClusterDBSCAN(ST_Transform(pt, 31983), eps := 40, minpoints := 1)
+              OVER (PARTITION BY street_id, numero, modificador), 0) AS cl
+  FROM rows
 ), ranked AS (
-  SELECT *, min(nv) OVER (PARTITION BY street_id, numero, modificador) AS best FROM rows
+  SELECT *, min(nv) OVER (PARTITION BY street_id, numero, modificador, cl) AS best FROM clustered
+), agg AS (
+  SELECT street_id, numero, modificador, cl,
+         mode() WITHIN GROUP (ORDER BY cep) AS cep, mode() WITHIN GROUP (ORDER BY dsc_localidade) AS localidade,
+         count(*) AS units, min(best) AS nv_best,
+         ST_Centroid(ST_Collect(pt) FILTER (WHERE nv = best)) AS center,
+         ST_Collect(pt) AS allpts
+  FROM ranked
+  GROUP BY street_id, numero, modificador, cl
 )
-INSERT INTO geo.cnefe_building (street_id, numero, modificador, cep, localidade, units, nv_best, geom)
+INSERT INTO geo.cnefe_building (street_id, numero, modificador, cluster, cep, localidade, units, nv_best, spread_m, geom)
 SELECT street_id, numero, modificador,
-       mode() WITHIN GROUP (ORDER BY cep), mode() WITHIN GROUP (ORDER BY dsc_localidade),
-       count(*), min(best),
-       ST_Centroid(ST_Collect(ST_MakePoint(lon, lat)) FILTER (WHERE nv = best))::geography
-FROM ranked
-GROUP BY street_id, numero, modificador;
+       -- numeração estável dos grupos: o maior primeiro
+       (row_number() OVER (PARTITION BY street_id, numero, modificador ORDER BY units DESC, ST_X(center), ST_Y(center)) - 1)::smallint,
+       cep, localidade, units, nv_best,
+       coalesce(ST_MaxDistance(ST_Transform(center, 31983), ST_Transform(allpts, 31983)), 0),
+       CAST(center AS geography)
+FROM agg;
 
 INSERT INTO geo.cnefe_load (source_file, sha256, municipio, rows_read) VALUES ('$base.zip', '$sha', $municipio, $rows);
 COMMIT;
@@ -90,8 +105,9 @@ SQL
 done
 
 t=$(now)
-psql_ -c "TRUNCATE geo.cnefe_staging" -c "ANALYZE geo.cnefe_street" -c "ANALYZE geo.cnefe_building"
+psql_ -c "TRUNCATE geo.cnefe_staging" -c "VACUUM (ANALYZE) geo.cnefe_street" -c "VACUUM (ANALYZE) geo.cnefe_building"
 echo "== ANALYZE: $(elapsed "$t") s"
 psql_ -c "SELECT municipio, count(*) AS ruas, sum(addresses) AS registros FROM geo.cnefe_street GROUP BY 1 ORDER BY 1" \
       -c "SELECT nv_best, count(*) AS numeros FROM geo.cnefe_building GROUP BY 1 ORDER BY 1" \
+      -c "SELECT count(*) FILTER (WHERE cluster > 0) AS grupos_extras, count(*) FILTER (WHERE spread_m > 30) AS dispersos_30m FROM geo.cnefe_building" \
       -c "SELECT relname, pg_size_pretty(pg_total_relation_size(c.oid)) AS tamanho FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'geo' AND relkind = 'r' ORDER BY pg_total_relation_size(c.oid) DESC"

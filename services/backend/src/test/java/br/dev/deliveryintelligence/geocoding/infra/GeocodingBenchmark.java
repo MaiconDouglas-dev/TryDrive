@@ -49,19 +49,19 @@ class GeocodingBenchmark {
 	@Test
 	void run() throws Exception {
 		JdbcClient jdbc = devDatabase();
-		CnefeGeocoder geocoder = new CnefeGeocoder(jdbc);
+		CnefeGeocoder geocoder = new CnefeGeocoder(jdbc, br.dev.deliveryintelligence.geocoding.GeocodingProperties.defaults());
 
 		Map<String, BiFunction<Truth, Random, GeocodingQuery>> variants = new LinkedHashMap<>();
-		variants.put("LIMPO", (t, r) -> new GeocodingQuery(clean(t), Integer.toString(t.numero()), t.cep(), t.city()));
+		variants.put("LIMPO", (t, r) -> GeocodingQuery.of(clean(t), Integer.toString(t.numero()), t.cep(), t.city()));
 		variants.put("ABREVIADO",
-				(t, r) -> new GeocodingQuery(abbreviated(t), Integer.toString(t.numero()), t.cep(), t.city()));
-		variants.put("SEM_CEP", (t, r) -> new GeocodingQuery(clean(t), Integer.toString(t.numero()), null, t.city()));
+				(t, r) -> GeocodingQuery.of(abbreviated(t), Integer.toString(t.numero()), t.cep(), t.city()));
+		variants.put("SEM_CEP", (t, r) -> GeocodingQuery.of(clean(t), Integer.toString(t.numero()), null, t.city()));
 		variants.put("SEM_TIPO_TITULO",
-				(t, r) -> new GeocodingQuery(title(t.nome()), Integer.toString(t.numero()), null, t.city()));
+				(t, r) -> GeocodingQuery.of(title(t.nome()), Integer.toString(t.numero()), null, t.city()));
 		variants.put("ERRO_DIGITACAO",
-				(t, r) -> new GeocodingQuery(typo(clean(t), r), Integer.toString(t.numero()), null, t.city()));
+				(t, r) -> GeocodingQuery.of(typo(clean(t), r), Integer.toString(t.numero()), null, t.city()));
 		variants.put("CEP_ERRADO",
-				(t, r) -> new GeocodingQuery(clean(t), Integer.toString(t.numero()), wrongCep(t.cep()), t.city()));
+				(t, r) -> GeocodingQuery.of(clean(t), Integer.toString(t.numero()), wrongCep(t.cep()), t.city()));
 
 		StringBuilder out = new StringBuilder("# Benchmark de correspondência — CNEFE (amostra da própria base)\n\n")
 			.append("Gerado em ")

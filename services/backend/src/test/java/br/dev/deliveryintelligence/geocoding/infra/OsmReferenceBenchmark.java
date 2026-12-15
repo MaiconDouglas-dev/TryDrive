@@ -56,7 +56,7 @@ class OsmReferenceBenchmark {
 			String[] f = line.split("\t", -1);
 			places.add(new Place(f[0], f[1], f[2], f[3], f[4], Double.parseDouble(f[5]), Double.parseDouble(f[6])));
 		}
-		CnefeGeocoder geocoder = new CnefeGeocoder(GeocodingBenchmark.devDatabase());
+		CnefeGeocoder geocoder = new CnefeGeocoder(GeocodingBenchmark.devDatabase(), br.dev.deliveryintelligence.geocoding.GeocodingProperties.defaults());
 		Map<String, Stats> byRegion = new LinkedHashMap<>();
 		for (String region : List.of("São Paulo — centro expandido (< 8 km da Sé)", "São Paulo — periferia (≥ 8 km da Sé)",
 				"Campinas", "Todos — desenvolvimento (linhas pares)", "Todos — avaliação (linhas ímpares)", "Todos")) {
@@ -71,7 +71,7 @@ class OsmReferenceBenchmark {
 					: CnefeGeocoder.meters(SE_LAT, SE_LON, p.lat(), p.lon()) < 8000
 							? "São Paulo — centro expandido (< 8 km da Sé)" : "São Paulo — periferia (≥ 8 km da Sé)";
 			long t0 = System.nanoTime();
-			GeocodingResult r = geocoder.geocode(new GeocodingQuery(p.street(), p.number(), p.postcode(), p.city()));
+			GeocodingResult r = geocoder.geocode(GeocodingQuery.of(p.street(), p.number(), p.postcode(), p.city()));
 			long micros = (System.nanoTime() - t0) / 1_000;
 			String half = line++ % 2 == 0 ? "Todos — desenvolvimento (linhas pares)" : "Todos — avaliação (linhas ímpares)";
 			for (Stats s : List.of(byRegion.get(region), byRegion.get(half), byRegion.get("Todos"))) {
