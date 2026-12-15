@@ -52,10 +52,20 @@ public class ImportService {
 	@Transactional
 	public ImportBatch resolveLine(UUID userId, UUID batchId, int lineNo, LineResolution resolution,
 			ParsedAddress fixed, Boolean standalone, Long expectedVersion) {
+		return resolveLine(userId, batchId, lineNo, resolution, fixed, standalone, null, expectedVersion);
+	}
+
+	@Transactional
+	public ImportBatch resolveLine(UUID userId, UUID batchId, int lineNo, LineResolution resolution,
+			ParsedAddress fixed, Boolean standalone, Boolean confirmGroup, Long expectedVersion) {
 		ImportBatch batch = owned(userId, batchId);
 		ConflictException.requireVersion(expectedVersion, batch.getVersion());
-		batch.resolveLine(lineNo, resolution, fixed, standalone, clock.instant());
+		batch.resolveLine(lineNo, resolution, fixed, standalone, confirmGroup, clock.instant());
 		return batches.saveAndFlush(batch);
+	}
+
+	public ImportProperties.Location locationSettings() {
+		return properties.location();
 	}
 
 	private ImportBatch owned(UUID userId, UUID batchId) {

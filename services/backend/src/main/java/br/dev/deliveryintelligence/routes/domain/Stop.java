@@ -51,7 +51,11 @@ public class Stop {
 	 */
 	public enum GroupingBasis {
 
-		TEXTUAL_KEY, SINGLE
+		TEXTUAL_KEY, SINGLE,
+		/** Mesmo texto e confirmado pela geografia (ciclo 2.5). */
+		GEO_CONFIRMED,
+		/** Mesmo texto e confirmado explicitamente pelo usuário. */
+		USER_CONFIRMED
 
 	}
 
@@ -90,6 +94,22 @@ public class Stop {
 	@Enumerated(EnumType.STRING)
 	@Column(name = "grouping_basis", nullable = false, length = 20, updatable = false)
 	private GroupingBasis groupingBasis;
+
+	/** Ponto da parada (da resolução geográfica da importação). Nulo só no modo sem localização obrigatória. */
+	@Column(precision = 9, scale = 6)
+	private java.math.BigDecimal lat;
+
+	@Column(precision = 9, scale = 6)
+	private java.math.BigDecimal lng;
+
+	@Column(name = "geo_precision", length = 20)
+	private String geoPrecision;
+
+	@Column(name = "geo_source", length = 12)
+	private String geoSource;
+
+	@Column(length = 200)
+	private String entrance;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 10)
@@ -130,6 +150,25 @@ public class Stop {
 	}
 
 	static Stop create(UUID id, Route route, String stopKey, StopAddress address, Instant now) {
+		return create(id, route, stopKey, address, null,
+				stopKey == null ? GroupingBasis.SINGLE : GroupingBasis.TEXTUAL_KEY, now);
+	}
+
+	static Stop create(UUID id, Route route, String stopKey, StopAddress address, StopLocation location,
+			GroupingBasis basis, Instant now) {
+		Stop s = create0(id, route, stopKey, address, now);
+		s.groupingBasis = basis;
+		if (location != null) {
+			s.lat = location.lat();
+			s.lng = location.lng();
+			s.geoPrecision = location.precision();
+			s.geoSource = location.source();
+			s.entrance = location.entrance();
+		}
+		return s;
+	}
+
+	private static Stop create0(UUID id, Route route, String stopKey, StopAddress address, Instant now) {
 		Stop s = new Stop();
 		s.id = id;
 		s.route = route;
@@ -214,6 +253,12 @@ public class Stop {
 
 	public GroupingBasis getGroupingBasis() {
 		return groupingBasis;
+	}
+
+	/** Ponto da parada, se resolvido. */
+	public java.util.Optional<StopLocation> location() {
+		return lat == null ? java.util.Optional.empty()
+				: java.util.Optional.of(new StopLocation(lat, lng, geoPrecision, geoSource, entrance));
 	}
 
 	public StopPriority getPriority() {

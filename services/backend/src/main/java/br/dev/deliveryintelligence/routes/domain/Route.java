@@ -58,9 +58,22 @@ public class Route {
 			GeoPoint end) {
 	}
 
-	/** Uma linha revisada da importação, pronta para virar encomenda. */
+	/**
+	 * Uma linha revisada da importação, pronta para virar encomenda. {@code location} nula só no modo sem localização
+	 * obrigatória. {@code basis}: por que a linha está junto das outras do mesmo grupo.
+	 */
 	public record ImportedParcel(int lineNo, String stopKey, StopAddress address, String complement,
-			String externalId) {
+			String externalId, StopLocation location, Stop.GroupingBasis basis) {
+
+		public ImportedParcel(int lineNo, String stopKey, StopAddress address, String complement, String externalId) {
+			this(lineNo, stopKey, address, complement, externalId, null,
+					stopKey == null ? Stop.GroupingBasis.SINGLE : Stop.GroupingBasis.TEXTUAL_KEY);
+		}
+
+		@Override
+		public String toString() {
+			return "ImportedParcel[" + lineNo + "]";
+		}
 	}
 
 	public record ImportResult(List<UUID> newStopIds, int stopsCreated, int parcelsCreated, int mergedIntoExisting) {
@@ -111,6 +124,13 @@ public class Route {
 
 	@Column(name = "current_version_id")
 	private UUID currentVersionId;
+
+	/**
+	 * Revisão mantida pelo BANCO (triggers em stop, parcel, delivery_event e route_version): muda a cada alteração nos
+	 * filhos, ao contrário da versão JPA. Protege contra aplicar otimização obsoleta (CTO REVIEW 005, Missão 7).
+	 */
+	@Column(nullable = false, insertable = false, updatable = false)
+	private long revision;
 
 	@OneToMany(mappedBy = "route", cascade = CascadeType.ALL)
 	private List<Stop> stops = new ArrayList<>();
@@ -165,6 +185,16 @@ public class Route {
 	 */
 	public ImportResult addImportedParcels(List<ImportedParcel> lines, UUID batchId, int maxStops, Supplier<UUID> ids,
 			Instant now) {
+		return addImportedParcels(lines, batchId, maxStops, Double.MAX_VALUE, ids, now);
+	}
+
+	/**
+	 * Como acima, mas uma linha só entra numa parada JÁ EXISTENTE com a mesma chave se os pontos forem compatíveis
+	 * (ambos de imóvel, a até {@code mergeRadiusMeters}, mesma entrada). Senão vira parada própria, sem chave — nada é
+	 * fundido em silêncio (CTO REVIEW 005, Missão 4).
+	 */
+	public ImportResult addImportedParcels(List<ImportedParcel> lines, UUID batchId, int maxStops,
+			double mergeRadiusMeters, Supplier<UUID> ids, Instant now) {
 		if (stops.size() + newStopsFor(lines) > maxStops) {
 			throw new ConflictException(ROUTE_STOP_LIMIT);
 		}
@@ -175,12 +205,18 @@ public class Route {
 		HashSet<UUID> preExisting = new HashSet<>(stops.stream().map(Stop::getId).toList());
 		for (ImportedParcel line : lines) {
 			Stop stop = line.stopKey() == null ? null : byKey.get(line.stopKey());
+			String key = line.stopKey();
+			if (stop != null && preExisting.contains(stop.getId()) && !compatible(stop, line, mergeRadiusMeters)) {
+				stop = null; // mesma chave de texto, mas outro lugar (ou sem prova): parada própria
+				key = null;
+			}
 			if (stop == null) {
-				stop = Stop.create(ids.get(), this, line.stopKey(), line.address(), now);
+				Stop.GroupingBasis basis = key == null ? Stop.GroupingBasis.SINGLE : line.basis();
+				stop = Stop.create(ids.get(), this, key, line.address(), line.location(), basis, now);
 				stops.add(stop);
 				created.add(stop.getId());
-				if (line.stopKey() != null) {
-					byKey.put(line.stopKey(), stop);
+				if (key != null) {
+					byKey.put(key, stop);
 				}
 			}
 			else if (preExisting.contains(stop.getId())) {
@@ -190,6 +226,21 @@ public class Route {
 		}
 		updatedAt = now;
 		return new ImportResult(created, created.size(), lines.size(), merged);
+	}
+
+	/** Sem localização dos dois lados (modo legado): o texto decide, como antes. */
+	private static boolean compatible(Stop stop, ImportedParcel line, double radius) {
+		var a = stop.location();
+		var b = line.location();
+		if (a.isEmpty() && b == null) {
+			return true;
+		}
+		if (a.isEmpty() || b == null || !a.get().isBuilding() || !b.isBuilding()) {
+			return false;
+		}
+		String ea = a.get().entrance() == null ? "" : a.get().entrance().strip().toUpperCase(java.util.Locale.ROOT);
+		String eb = b.entrance() == null ? "" : b.entrance().strip().toUpperCase(java.util.Locale.ROOT);
+		return a.get().metersTo(b) <= radius && ea.equals(eb);
 	}
 
 	/** Linhas cuja encomenda (id externo, sem diferenciar maiúsculas) já está em alguma parada da rota. */
@@ -313,6 +364,10 @@ public class Route {
 
 	public Long getVersion() {
 		return version;
+	}
+
+	public long getRevision() {
+		return revision;
 	}
 
 }

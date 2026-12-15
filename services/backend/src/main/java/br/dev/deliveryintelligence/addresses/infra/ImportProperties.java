@@ -13,7 +13,23 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param maxOpenBatchesPerUser lotes ainda não usados em rota, por usuário (anti-abuso de armazenamento)
  */
 @ConfigurationProperties("di.imports")
-public record ImportProperties(@DefaultValue("20") int maxOpenBatchesPerUser, @DefaultValue Retention retention) {
+public record ImportProperties(@DefaultValue("20") int maxOpenBatchesPerUser, @DefaultValue Retention retention,
+		@DefaultValue Location location) {
+
+	/**
+	 * Resolução geográfica antes de virar parada (CTO REVIEW 005).
+	 * @param required todas as linhas precisam de ponto (geocodificado, escolhido ou manual) para o commit
+	 * @param groupRadiusMeters distância máxima entre pontos para a geografia confirmar um agrupamento (hipótese)
+	 * @param groupMinConfidence confiança mínima do geocodificador para confirmar agrupamento automaticamente
+	 */
+	public record Location(@DefaultValue("true") boolean required, @DefaultValue("30") double groupRadiusMeters,
+			@DefaultValue("0.70") double groupMinConfidence) {
+
+		public br.dev.deliveryintelligence.addresses.domain.ImportBatch.GroupRules rules() {
+			return new br.dev.deliveryintelligence.addresses.domain.ImportBatch.GroupRules(groupRadiusMeters,
+					groupMinConfidence);
+		}
+	}
 
 	/**
 	 * @param uncommitted lote nunca usado em rota é apagado depois disto

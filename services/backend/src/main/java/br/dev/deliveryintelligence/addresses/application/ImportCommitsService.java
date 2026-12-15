@@ -20,19 +20,34 @@ class ImportCommitsService implements ImportCommits {
 
 	private final Clock clock;
 
-	ImportCommitsService(ImportBatchRepository batches, Clock clock) {
+	private final br.dev.deliveryintelligence.addresses.infra.ImportProperties properties;
+
+	ImportCommitsService(ImportBatchRepository batches, Clock clock,
+			br.dev.deliveryintelligence.addresses.infra.ImportProperties properties) {
 		this.batches = batches;
 		this.clock = clock;
+		this.properties = properties;
 	}
 
 	@Override
 	@Transactional
 	public List<CommittedLine> commit(UUID userId, UUID batchId, UUID routeId) {
 		var batch = batches.findByIdAndUserId(batchId, userId).orElseThrow(() -> new NotFoundException("Import"));
-		return batch.commitTo(routeId, clock.instant()).stream().map(line -> {
+		boolean required = properties.location().required();
+		var rules = properties.location().rules();
+		java.util.Map<Integer, String> basisByGroup = new java.util.HashMap<>();
+		batch.groups(rules, required).forEach(g -> basisByGroup.put(g.stopGroup(), g.basis().name()));
+		return batch.commitTo(routeId, clock.instant(), rules, required).stream().map(line -> {
 			ParsedAddress a = line.address();
-			return new CommittedLine(line.getLineNo(), line.isStandalone() ? null : AddressCheck.stopKey(a), a.street(), a.number(), a.complement(),
-					a.district(), a.city(), a.state(), a.postalCode(), a.parcelId());
+			String key = line.isStandalone() ? null : AddressCheck.stopKey(a);
+			String basis = line.getStopGroup() == null ? "SINGLE"
+					: basisByGroup.getOrDefault(line.getStopGroup(), "SINGLE");
+			boolean located = line.getGeoStatus().resolved();
+			return new CommittedLine(line.getLineNo(), key, a.street(), a.number(), a.complement(), a.district(),
+					a.city(), a.state(), a.postalCode(), a.parcelId(), located ? line.getGeoLat() : null,
+					located ? line.getGeoLng() : null, located ? line.getGeoPrecision() : null,
+					located && line.getGeoSource() != null ? line.getGeoSource().name() : null, line.getGeoEntrance(),
+					basis);
 		}).toList();
 	}
 

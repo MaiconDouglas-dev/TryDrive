@@ -103,13 +103,26 @@ public class ImportBatch {
 	 */
 	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, Boolean standalone,
 			Instant now) {
+		resolveLine(lineNo, resolution, fixed, standalone, null, now);
+	}
+
+	/**
+	 * Revisão de uma linha. {@code confirmGroup} (opcional) = o usuário confirma explicitamente que a linha pertence à
+	 * parada sugerida pelo texto quando a geografia não basta (CTO REVIEW 005, Missão 4).
+	 */
+	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, Boolean standalone,
+			Boolean confirmGroup, Instant now) {
 		requireOpen();
 		ImportLine line = lines.stream().filter(l -> l.getLineNo() == lineNo).findFirst()
 			.orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Import line"));
 		InvalidInputException.check(resolution != null, "resolution", "Obrigatório.");
 		if (resolution == LineResolution.FIXED) {
 			InvalidInputException.check(fixed != null, "fields", "Obrigatório para FIXED.");
+			String before = line.inputKey();
 			line.apply(fixed);
+			if (!before.equals(line.inputKey())) {
+				line.addressChanged(now); // coordenadas antigas nunca ficam num endereço corrigido
+			}
 		}
 		else {
 			InvalidInputException.check(fixed == null, "fields", "Só aceito com FIXED.");
@@ -121,9 +134,160 @@ public class ImportBatch {
 		if (standalone != null) {
 			line.standalone(standalone);
 		}
+		if (confirmGroup != null) {
+			line.confirmGroup(confirmGroup);
+		}
 		line.resolve(resolution);
 		updatedAt = now;
 		analyze();
+	}
+
+	// ---------- resolução geográfica (CTO REVIEW 005) ----------
+
+	public static final String LOCATION_PENDING = "LOCATION_PENDING";
+
+	public static final String GROUP_NOT_CONFIRMED = "GROUP_NOT_CONFIRMED";
+
+	public ImportLine line(int lineNo) {
+		return lines.stream().filter(l -> l.getLineNo() == lineNo).findFirst()
+			.orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Import line"));
+	}
+
+	public java.util.Optional<ImportLine> lineById(UUID lineId) {
+		return lines.stream().filter(l -> l.getId().equals(lineId)).findFirst();
+	}
+
+	/** Resultado do worker. Não muda {@code updatedAt}/versão do lote: não disputa com a revisão do usuário. */
+	public boolean recordGeocoding(UUID lineId, String inputKey, GeoStatus status, List<LineCandidate> candidates,
+			String provider, String dataset, Double snapM, List<String> reasons, Instant now) {
+		return committedRouteId == null && lineById(lineId)
+			.map(l -> l.recordGeocoding(inputKey, status, candidates, provider, dataset, snapM, reasons, now))
+			.orElse(false);
+	}
+
+	public boolean recordMemory(UUID lineId, String inputKey, java.math.BigDecimal lat, java.math.BigDecimal lng,
+			String entrance, Instant now) {
+		return committedRouteId == null
+				&& lineById(lineId).map(l -> l.recordMemory(inputKey, lat, lng, entrance, now)).orElse(false);
+	}
+
+	public boolean retryGeocodingLater(UUID lineId, String inputKey, String errorCode, Instant now) {
+		return lineById(lineId).map(l -> l.retryLater(inputKey, errorCode, now)).orElse(false);
+	}
+
+	public void selectCandidate(int lineNo, int rank, Double snapM, Instant now) {
+		requireOpen();
+		line(lineNo).selectCandidate(rank, snapM, now);
+		updatedAt = now;
+	}
+
+	public void pinManually(int lineNo, double lat, double lng, String entrance, Double snapM, Instant now) {
+		requireOpen();
+		InvalidInputException.check(entrance == null || entrance.length() <= 200, "entrance", "Até 200 caracteres.");
+		InvalidInputException.check(entrance == null || entrance.codePoints().noneMatch(Character::isISOControl),
+				"entrance", "Caracteres inválidos.");
+		line(lineNo).pinManually(lat, lng, entrance == null || entrance.isBlank() ? null : entrance.strip(), snapM, now);
+		updatedAt = now;
+	}
+
+	/** Regras de confirmação geográfica de agrupamento. */
+	public record GroupRules(double radiusMeters, double minConfidence) {
+	}
+
+	public enum GroupBasis {
+
+		/** Uma linha só. */
+		SINGLE,
+		/** Mesmo texto e confirmado pela geografia (pontos de imóvel próximos, confiança suficiente, mesma entrada). */
+		GEO_CONFIRMED,
+		/** Mesmo texto e confirmado explicitamente pelo usuário em todas as linhas. */
+		USER_CONFIRMED,
+		/** Mesmo texto, mas a geografia não confirma: exige decisão (confirmar ou separar). */
+		NEEDS_CONFIRMATION,
+		/** Mesmo texto, sem exigência de localização (modo legado): indicação preliminar. */
+		TEXTUAL_KEY
+
+	}
+
+	/** Grupo (parada prevista) e por que as linhas estão juntas. */
+	public record Group(int stopGroup, List<ImportLine> lines, GroupBasis basis, Double maxDistanceMeters) {
+	}
+
+	/**
+	 * Proximidade sozinha não junta nada: o grupo nasce do texto (mesmo logradouro + número + CEP/cidade) e só é
+	 * confirmado pela geografia se TODAS as linhas têm ponto de imóvel, confiança suficiente, mesma entrada e estão a
+	 * até {@code radiusMeters} umas das outras. Senão o usuário confirma ou separa.
+	 */
+	public List<Group> groups(GroupRules rules, boolean requireLocation) {
+		java.util.Map<Integer, List<ImportLine>> byGroup = new java.util.TreeMap<>();
+		lines.stream().filter(l -> l.getStopGroup() != null && l.getResolution() != LineResolution.IGNORED)
+			.forEach(l -> byGroup.computeIfAbsent(l.getStopGroup(), g -> new ArrayList<>()).add(l));
+		List<Group> out = new ArrayList<>();
+		byGroup.forEach((g, members) -> {
+			if (members.size() == 1) {
+				out.add(new Group(g, members, GroupBasis.SINGLE, null));
+				return;
+			}
+			if (!requireLocation) {
+				out.add(new Group(g, members, GroupBasis.TEXTUAL_KEY, null));
+				return;
+			}
+			Double max = maxDistance(members);
+			boolean geo = max != null && max <= rules.radiusMeters()
+					&& members.stream().allMatch(l -> l.hasBuildingPrecision() && (l.getGeoConfidence() == null
+							|| l.getGeoConfidence().doubleValue() >= rules.minConfidence()))
+					&& members.stream().map(l -> AddressText.fold(l.getGeoEntrance())).distinct().count() == 1;
+			GroupBasis basis = geo ? GroupBasis.GEO_CONFIRMED
+					: members.stream().allMatch(ImportLine::isGroupConfirmed) ? GroupBasis.USER_CONFIRMED
+							: GroupBasis.NEEDS_CONFIRMATION;
+			out.add(new Group(g, members, basis, max));
+		});
+		return out;
+	}
+
+	private static Double maxDistance(List<ImportLine> members) {
+		if (members.stream().anyMatch(l -> l.getGeoLat() == null)) {
+			return null;
+		}
+		double max = 0;
+		for (int i = 0; i < members.size(); i++) {
+			for (int j = i + 1; j < members.size(); j++) {
+				max = Math.max(max, GeoValues.meters(members.get(i).getGeoLat(), members.get(i).getGeoLng(),
+						members.get(j).getGeoLat(), members.get(j).getGeoLng()));
+			}
+		}
+		return Math.round(max * 10) / 10.0;
+	}
+
+	/** O que ainda impede virar paradas (vazio = pronto). Códigos estáveis, sem dado pessoal. */
+	public List<String> blockers(GroupRules rules, boolean requireLocation) {
+		List<String> out = new ArrayList<>();
+		if (lines.stream().anyMatch(l -> l.status() == ImportLine.Status.NEEDS_REVIEW)) {
+			out.add(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY);
+		}
+		if (requireLocation) {
+			if (lines.stream().anyMatch(l -> l.getResolution() != LineResolution.IGNORED && !l.getGeoStatus().resolved())) {
+				out.add(LOCATION_PENDING);
+			}
+			if (groups(rules, true).stream().anyMatch(g -> g.basis() == GroupBasis.NEEDS_CONFIRMATION)) {
+				out.add(GROUP_NOT_CONFIRMED);
+			}
+		}
+		return out;
+	}
+
+	/** Marca o lote como usado pela rota, exigindo localização e grupos confirmados quando configurado. */
+	public List<ImportLine> commitTo(UUID routeId, Instant now, GroupRules rules, boolean requireLocation) {
+		requireOpen();
+		List<String> blockers = blockers(rules, requireLocation);
+		if (!blockers.isEmpty()) {
+			throw new ConflictException(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY,
+					java.util.Map.of("blockers", blockers));
+		}
+		committedRouteId = routeId;
+		committedAt = now;
+		updatedAt = now;
+		return lines.stream().filter(l -> l.getResolution() != LineResolution.IGNORED).toList();
 	}
 
 	/** Marca o lote como usado pela rota. Exige revisão concluída e lote ainda não usado. */

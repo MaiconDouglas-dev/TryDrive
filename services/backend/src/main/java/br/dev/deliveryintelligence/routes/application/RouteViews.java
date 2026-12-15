@@ -51,21 +51,29 @@ public final class RouteViews {
 		}
 	}
 
+	/** Ponto da parada: precisão e origem para o app mostrar o que precisa de revisão. */
+	public record LocationView(java.math.BigDecimal lat, java.math.BigDecimal lng, String precision, String source,
+			String entrance) {
+	}
+
 	public record StopView(UUID id, int seq, Stop.Status status, StopAddress address, Stop.GroupingBasis groupingBasis,
 			StopPriority priority,
 			boolean locked, LocalTime windowStart, LocalTime windowEnd, Integer serviceTimeS, String notes,
-			List<ParcelView> parcels, Long version) {
+			LocationView location, List<ParcelView> parcels, Long version) {
 
 		static StopView of(Stop s, int seq) {
+			LocationView location = s.location()
+				.map(l -> new LocationView(l.lat(), l.lng(), l.precision(), l.source(), l.entrance()))
+				.orElse(null);
 			return new StopView(s.getId(), seq, s.status(), s.address(), s.getGroupingBasis(), s.getPriority(), s.getLockedPosition() != null,
-					s.getWindowStart(), s.getWindowEnd(), s.getServiceTimeS(), s.getNotes(),
+					s.getWindowStart(), s.getWindowEnd(), s.getServiceTimeS(), s.getNotes(), location,
 					s.getParcels().stream().map(ParcelView::of).toList(), s.getVersion());
 		}
 	}
 
 	public record RouteDetails(UUID id, LocalDate serviceDate, String name, UUID vehicleId, GeoPoint start,
 			EndMode endMode, GeoPoint end, Route.Status status, Progress progress, UUID nextStopId,
-			VersionView currentVersion, List<StopView> stops, Long version) {
+			VersionView currentVersion, List<StopView> stops, Long version, long revision) {
 
 		static RouteDetails of(Route r, RouteVersion current) {
 			List<UUID> sequence = current == null ? List.of() : current.getStopIds();
@@ -81,7 +89,7 @@ public final class RouteViews {
 					(int) parcels.stream().filter(p -> p.getStatus().isOpen()).count());
 			return new RouteDetails(r.getId(), r.getServiceDate(), r.getName(), r.getVehicleId(), r.getStart(),
 					r.getEndMode(), r.getEnd(), r.status(), progress, r.nextStop(sequence).orElse(null),
-					VersionView.of(current), stops, r.getVersion());
+					VersionView.of(current), stops, r.getVersion(), r.getRevision());
 		}
 
 		private static int count(List<Parcel> parcels, ParcelStatus status) {

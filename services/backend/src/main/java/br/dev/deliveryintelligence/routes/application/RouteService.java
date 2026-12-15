@@ -116,7 +116,11 @@ public class RouteService {
 		List<Route.ImportedParcel> lines = importCommits.commit(userId, batchId, routeId).stream()
 			.map(l -> new Route.ImportedParcel(l.lineNo(), l.stopKey(),
 					new StopAddress(l.street(), l.number(), l.district(), l.city(), l.state(), l.postalCode()),
-					l.complement(), l.parcelId()))
+					l.complement(), l.parcelId(),
+					l.lat() == null ? null
+							: new br.dev.deliveryintelligence.routes.domain.StopLocation(l.lat(), l.lng(), l.geoPrecision(),
+									l.geoSource(), l.entrance()),
+					basisOf(l.groupBasis(), l.stopKey())))
 			.toList();
 		List<Integer> duplicated = route.linesWithParcelAlreadyInRoute(lines);
 		if (!duplicated.isEmpty()) {
@@ -132,7 +136,7 @@ public class RouteService {
 		}
 		Instant now = clock.instant();
 		Route.ImportResult result = route.addImportedParcels(lines, batchId, properties.maxStopsPerRoute(),
-				() -> Uuid7.next(now), now);
+				properties.mergeRadiusMeters(), () -> Uuid7.next(now), now);
 		RouteVersion current = current(route);
 		if (!result.newStopIds().isEmpty()) {
 			List<UUID> sequence = new ArrayList<>(current == null ? List.of() : current.getStopIds());
@@ -189,6 +193,14 @@ public class RouteService {
 	private RouteVersion current(Route route) {
 		return route.getCurrentVersionId() == null ? null
 				: versions.findByIdAndRouteId(route.getCurrentVersionId(), route.getId()).orElse(null);
+	}
+
+	private static br.dev.deliveryintelligence.routes.domain.Stop.GroupingBasis basisOf(String basis, String stopKey) {
+		if (stopKey == null || basis == null || "SINGLE".equals(basis)) {
+			return stopKey == null ? br.dev.deliveryintelligence.routes.domain.Stop.GroupingBasis.SINGLE
+					: br.dev.deliveryintelligence.routes.domain.Stop.GroupingBasis.TEXTUAL_KEY;
+		}
+		return br.dev.deliveryintelligence.routes.domain.Stop.GroupingBasis.valueOf(basis);
 	}
 
 	/** Veículo alheio ou arquivado responde igual a inexistente (400 no campo), sem revelar posse. */

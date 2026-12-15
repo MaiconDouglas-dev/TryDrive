@@ -73,6 +73,9 @@ class ApiSecuritySweepIT {
 			Map.entry("POST /api/v1/imports", Access.SELF),
 			Map.entry("GET /api/v1/imports/{id}", Access.OWNED),
 			Map.entry("PUT /api/v1/imports/{id}/lines/{lineNo}", Access.OWNED),
+			Map.entry("PUT /api/v1/imports/{id}/lines/{lineNo}/location", Access.OWNED),
+			Map.entry("GET /api/v1/address-memory", Access.SELF),
+			Map.entry("DELETE /api/v1/address-memory/{id}", Access.OWNED),
 			Map.entry("GET /api/v1/routes", Access.SELF),
 			Map.entry("POST /api/v1/routes", Access.SELF),
 			Map.entry("GET /api/v1/routes/{id}", Access.OWNED),
@@ -86,6 +89,9 @@ class ApiSecuritySweepIT {
 
 	@Autowired
 	MockMvc mvc;
+
+	@Autowired
+	org.springframework.jdbc.core.JdbcTemplate jdbc;
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")
@@ -139,6 +145,15 @@ class ApiSecuritySweepIT {
 		String openBatch = id(call(owner, "POST", "/api/v1/imports",
 				"{\"source\":\"PASTE\",\"text\":\"Rua B, 20, Centro, Campinas - SP, 13010-100\"}"));
 
+		// memória privada do dono (inserida direto: a base geográfica não é carregada neste teste)
+		String ownerId = JsonPath.read(new String(java.util.Base64.getUrlDecoder().decode(owner.split("\\.")[1]),
+				java.nio.charset.StandardCharsets.UTF_8), "$.sub");
+		String memory = UUID.randomUUID().toString();
+		jdbc.update("""
+				INSERT INTO address_memory (id, user_id, address_key, lat, lng, source, created_at, updated_at)
+				VALUES (CAST(? AS uuid), CAST(? AS uuid), 'RUA B|20|13010100', -22.9, -47.06, 'MANUAL', now(), now())""",
+				memory, ownerId);
+
 		Map<String, String> before = snapshot(owner, route, vehicle, openBatch);
 
 		String intruder = TestUsers.newUserToken(mvc);
@@ -153,6 +168,11 @@ class ApiSecuritySweepIT {
 				new Attempt("GET /api/v1/imports/{id}", "GET", "/api/v1/imports/" + openBatch, null),
 				new Attempt("PUT /api/v1/imports/{id}/lines/{lineNo}", "PUT", "/api/v1/imports/" + openBatch + "/lines/1",
 						"{\"resolution\":\"IGNORED\"}"),
+				new Attempt("PUT /api/v1/imports/{id}/lines/{lineNo}/location", "PUT",
+						"/api/v1/imports/" + openBatch + "/lines/1/location", "{\"lat\":-22.9,\"lng\":-47.06}"),
+				new Attempt("PUT /api/v1/imports/{id}/lines/{lineNo}/location", "PUT",
+						"/api/v1/imports/" + openBatch + "/lines/1/location", "{\"candidateRank\":0}"),
+				new Attempt("DELETE /api/v1/address-memory/{id}", "DELETE", "/api/v1/address-memory/" + memory, null),
 				new Attempt("GET /api/v1/routes/{id}", "GET", "/api/v1/routes/" + route, null),
 				new Attempt("PUT /api/v1/routes/{id}", "PUT", "/api/v1/routes/" + route, "{\"serviceDate\":\"2026-12-31\"}"),
 				new Attempt("DELETE /api/v1/routes/{id}", "DELETE", "/api/v1/routes/" + route, null),
@@ -193,7 +213,8 @@ class ApiSecuritySweepIT {
 
 	private Map<String, String> snapshot(String token, String route, String vehicle, String batch) throws Exception {
 		return Map.of("route", get(token, "/api/v1/routes/" + route), "vehicle", get(token, "/api/v1/vehicles/" + vehicle),
-				"batch", get(token, "/api/v1/imports/" + batch), "versions", get(token, "/api/v1/routes/" + route + "/versions"));
+				"batch", get(token, "/api/v1/imports/" + batch), "versions", get(token, "/api/v1/routes/" + route + "/versions"),
+				"memory", get(token, "/api/v1/address-memory"));
 	}
 
 	private String get(String token, String path) throws Exception {

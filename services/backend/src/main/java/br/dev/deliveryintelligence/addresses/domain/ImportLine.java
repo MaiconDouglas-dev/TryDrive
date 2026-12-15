@@ -1,12 +1,22 @@
 package br.dev.deliveryintelligence.addresses.domain;
 
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -14,10 +24,12 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "import_line")
+@org.hibernate.annotations.DynamicUpdate // worker e usuário escrevem colunas diferentes da mesma linha
 public class ImportLine {
 
 	public enum Status {
@@ -91,6 +103,68 @@ public class ImportLine {
 	@Column(nullable = false)
 	private boolean standalone;
 
+	@Column(name = "group_confirmed", nullable = false)
+	private boolean groupConfirmed;
+
+	// ---------- resolução geográfica (CTO REVIEW 005, Missão 2) ----------
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "geo_status", nullable = false, length = 20)
+	private GeoStatus geoStatus = GeoStatus.PENDING;
+
+	@Column(name = "geo_lat", precision = 9, scale = 6)
+	private BigDecimal geoLat;
+
+	@Column(name = "geo_lng", precision = 9, scale = 6)
+	private BigDecimal geoLng;
+
+	@Column(name = "geo_precision", length = 20)
+	private String geoPrecision;
+
+	@Column(name = "geo_confidence", precision = 4, scale = 3)
+	private BigDecimal geoConfidence;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "geo_source", length = 12)
+	private GeoSource geoSource;
+
+	@Column(name = "geo_reasons", nullable = false, columnDefinition = "varchar(40)[]")
+	private String[] geoReasons = new String[0];
+
+	@Column(name = "geo_provider", length = 40)
+	private String geoProvider;
+
+	@Column(name = "geo_dataset", length = 200)
+	private String geoDataset;
+
+	@Column(name = "geo_entrance", length = 200)
+	private String geoEntrance;
+
+	@Column(name = "geo_snap_m", precision = 9, scale = 1)
+	private BigDecimal geoSnapM;
+
+	@Column(name = "geo_input_key", length = 64)
+	private String geoInputKey;
+
+	@Column(name = "geo_attempts", nullable = false)
+	private int geoAttempts;
+
+	@Column(name = "geo_error", length = 30)
+	private String geoError;
+
+	@Column(name = "geo_claimed_at")
+	private Instant geoClaimedAt;
+
+	@Column(name = "geo_updated_at")
+	private Instant geoUpdatedAt;
+
+	// Carregados junto (uma subconsulta para o lote inteiro): a resposta é montada fora da transação.
+	@ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+	@org.hibernate.annotations.Fetch(org.hibernate.annotations.FetchMode.SUBSELECT)
+	@CollectionTable(name = "import_line_candidate", joinColumns = @JoinColumn(name = "line_id"))
+	@OrderBy("rank")
+	private List<LineCandidate> candidates = new ArrayList<>();
+
 	protected ImportLine() {
 	}
 
@@ -104,6 +178,7 @@ public class ImportLine {
 		line.rawText = line.tooLong ? raw.substring(0, AddressParser.MAX_LINE_LENGTH) : raw;
 		line.resolution = LineResolution.PENDING;
 		line.apply(line.tooLong ? ParsedAddress.empty() : AddressParser.parse(raw));
+		line.geoStatus = GeoStatus.PENDING;
 		return line;
 	}
 
@@ -122,7 +197,173 @@ public class ImportLine {
 	}
 
 	void resolve(LineResolution resolution) {
+		LineResolution before = this.resolution;
 		this.resolution = resolution;
+		if (resolution == LineResolution.IGNORED) {
+			clearLocation(GeoStatus.IGNORED, null);
+		}
+		else if (before == LineResolution.IGNORED && geoStatus == GeoStatus.IGNORED) {
+			clearLocation(GeoStatus.PENDING, null); // voltou a valer: geocodifica de novo
+		}
+	}
+
+	// ---------- operações geográficas ----------
+
+	/**
+	 * Chave dos campos de endereço usados na geocodificação: se o endereço mudar depois, o resultado antigo não vale
+	 * mais (CTO REVIEW 005: nunca manter coordenadas antigas num endereço corrigido).
+	 */
+	public String inputKey() {
+		return inputKeyOf(street, number, complement, district, city, state, postalCode);
+	}
+
+	public static String inputKeyOf(String street, String number, String complement, String district, String city,
+			String state, String postalCode) {
+		String joined = String.join("|", AddressText.fold(street), AddressText.fold(number), AddressText.fold(complement),
+				AddressText.fold(district), AddressText.fold(city), AddressText.fold(state),
+				postalCode == null ? "" : postalCode);
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(joined.getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		}
+		catch (java.security.NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** Chave da memória privada: logradouro + número + CEP (ou cidade). Complemento não entra (mesmo imóvel). */
+	public String addressKey() {
+		return addressKeyOf(street, number, city, postalCode);
+	}
+
+	public static String addressKeyOf(String street, String number, String city, String postalCode) {
+		String place = postalCode != null ? postalCode : AddressText.fold(city);
+		return AddressText.streetKey(street) + "|" + AddressText.numberKey(number) + "|" + place;
+	}
+
+	/** Endereço mudou: o resultado geográfico anterior caduca (candidatos, ponto, confirmação de grupo). */
+	void addressChanged(Instant now) {
+		groupConfirmed = false;
+		clearLocation(resolution == LineResolution.IGNORED ? GeoStatus.IGNORED : GeoStatus.PENDING, now);
+	}
+
+	private void clearLocation(GeoStatus status, Instant now) {
+		geoStatus = status;
+		geoLat = null;
+		geoLng = null;
+		geoPrecision = null;
+		geoConfidence = null;
+		geoSource = null;
+		geoReasons = new String[0];
+		geoProvider = null;
+		geoDataset = null;
+		geoEntrance = null;
+		geoSnapM = null;
+		geoInputKey = null;
+		geoAttempts = 0;
+		geoError = null;
+		geoClaimedAt = null;
+		geoUpdatedAt = now;
+		candidates.clear();
+	}
+
+	/** Resultado do geocodificador. Ignorado se o endereço mudou desde a reivindicação ({@code inputKey} diferente). */
+	boolean recordGeocoding(String forInputKey, GeoStatus status, List<LineCandidate> found, String provider,
+			String dataset, Double snapM, List<String> reasons, Instant now) {
+		if (geoStatus != GeoStatus.PROCESSING || !inputKey().equals(forInputKey)) {
+			return false;
+		}
+		clearLocation(status, now);
+		candidates.addAll(found);
+		geoProvider = provider;
+		geoDataset = dataset;
+		geoInputKey = forInputKey;
+		geoReasons = reasons.toArray(String[]::new);
+		if (status == GeoStatus.LOCATED && !found.isEmpty()) {
+			LineCandidate best = found.get(0);
+			point(best.getLat(), best.getLng(), best.getPrecision(), best.getConfidence(), GeoSource.GEOCODER);
+			geoSnapM = GeoValues.meters(snapM);
+		}
+		return true;
+	}
+
+	/** Ponto vindo da memória privada do usuário. */
+	boolean recordMemory(String forInputKey, BigDecimal lat, BigDecimal lng, String entrance, Instant now) {
+		if (geoStatus != GeoStatus.PROCESSING || !inputKey().equals(forInputKey)) {
+			return false;
+		}
+		clearLocation(GeoStatus.LOCATED, now);
+		geoInputKey = forInputKey;
+		point(lat, lng, "USER_MEMORY", null, GeoSource.MEMORY);
+		geoEntrance = entrance;
+		geoReasons = new String[] { "FROM_USER_MEMORY" };
+		return true;
+	}
+
+	/** Base indisponível: volta para a fila com o código do erro (sem dado pessoal). */
+	boolean retryLater(String forInputKey, String errorCode, Instant now) {
+		if (geoStatus != GeoStatus.PROCESSING || !inputKey().equals(forInputKey)) {
+			return false;
+		}
+		geoStatus = GeoStatus.PENDING;
+		geoAttempts++;
+		geoError = errorCode;
+		geoClaimedAt = now; // espera {@code staleAfter} antes da próxima tentativa (sem laço apertado)
+		geoUpdatedAt = now;
+		return true;
+	}
+
+	/** Escolha explícita de um candidato (ponto já validado quanto ao acesso viário por quem chama). */
+	void selectCandidate(int rank, Double snapM, Instant now) {
+		requireNotIgnored();
+		LineCandidate c = candidate(rank).orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Candidate"));
+		List<LineCandidate> keep = List.copyOf(candidates);
+		String provider = geoProvider;
+		String dataset = geoDataset;
+		String key = geoInputKey != null ? geoInputKey : inputKey();
+		clearLocation(GeoStatus.LOCATED, now);
+		candidates.addAll(keep);
+		geoProvider = provider;
+		geoDataset = dataset;
+		geoInputKey = key;
+		point(c.getLat(), c.getLng(), c.getPrecision(), c.getConfidence(), GeoSource.CANDIDATE);
+		geoReasons = new String[] { "USER_SELECTED_CANDIDATE" };
+		geoSnapM = GeoValues.meters(snapM);
+	}
+
+	/** Pino manual (cobertura e acesso viário validados por quem chama). */
+	void pinManually(double lat, double lng, String entrance, Double snapM, Instant now) {
+		requireNotIgnored();
+		List<LineCandidate> keep = List.copyOf(candidates);
+		clearLocation(GeoStatus.MANUAL, now);
+		candidates.addAll(keep);
+		geoInputKey = inputKey();
+		point(GeoValues.coordinate(lat), GeoValues.coordinate(lng), "MANUAL", null, GeoSource.MANUAL);
+		geoEntrance = entrance;
+		geoSnapM = GeoValues.meters(snapM);
+		geoReasons = new String[] { "USER_PIN" };
+	}
+
+	private void point(BigDecimal lat, BigDecimal lng, String precision, BigDecimal confidence, GeoSource source) {
+		geoLat = lat;
+		geoLng = lng;
+		geoPrecision = precision;
+		geoConfidence = confidence;
+		geoSource = source;
+	}
+
+	private void requireNotIgnored() {
+		if (resolution == LineResolution.IGNORED) {
+			throw new br.dev.deliveryintelligence.platform.ConflictException("LINE_IGNORED");
+		}
+	}
+
+	void confirmGroup(boolean confirmed) {
+		this.groupConfirmed = confirmed;
+	}
+
+	public Optional<LineCandidate> candidate(int rank) {
+		return candidates.stream().filter(c -> c.getRank() == rank).findFirst();
 	}
 
 	void analyzed(Set<AddressIssue> lineIssues, Integer group) {
@@ -192,6 +433,82 @@ public class ImportLine {
 
 	public Integer getStopGroup() {
 		return stopGroup;
+	}
+
+	public java.util.UUID getId() {
+		return id;
+	}
+
+	public java.util.UUID getUserId() {
+		return userId;
+	}
+
+	public boolean isGroupConfirmed() {
+		return groupConfirmed;
+	}
+
+	public GeoStatus getGeoStatus() {
+		return geoStatus;
+	}
+
+	public BigDecimal getGeoLat() {
+		return geoLat;
+	}
+
+	public BigDecimal getGeoLng() {
+		return geoLng;
+	}
+
+	public String getGeoPrecision() {
+		return geoPrecision;
+	}
+
+	public BigDecimal getGeoConfidence() {
+		return geoConfidence;
+	}
+
+	public GeoSource getGeoSource() {
+		return geoSource;
+	}
+
+	public List<String> getGeoReasons() {
+		return List.of(geoReasons);
+	}
+
+	public String getGeoProvider() {
+		return geoProvider;
+	}
+
+	public String getGeoDataset() {
+		return geoDataset;
+	}
+
+	public String getGeoEntrance() {
+		return geoEntrance;
+	}
+
+	public BigDecimal getGeoSnapM() {
+		return geoSnapM;
+	}
+
+	public int getGeoAttempts() {
+		return geoAttempts;
+	}
+
+	public String getGeoError() {
+		return geoError;
+	}
+
+	public List<LineCandidate> getCandidates() {
+		return java.util.Collections.unmodifiableList(candidates);
+	}
+
+	/** Precisão de imóvel (ou ponto confirmado pelo usuário): pode confirmar agrupamento geograficamente. */
+	public boolean hasBuildingPrecision() {
+		return geoStatus.resolved() && geoPrecision != null && switch (geoPrecision) {
+			case "ROOFTOP", "MANUAL", "USER_MEMORY" -> true;
+			default -> false;
+		} && (geoSource != GeoSource.GEOCODER || geoConfidence != null);
 	}
 
 }

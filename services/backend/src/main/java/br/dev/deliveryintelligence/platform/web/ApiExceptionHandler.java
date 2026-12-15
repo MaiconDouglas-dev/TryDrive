@@ -74,6 +74,31 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem;
 	}
 
+	@ExceptionHandler(br.dev.deliveryintelligence.platform.UnprocessableException.class)
+	ProblemDetail unprocessable(br.dev.deliveryintelligence.platform.UnprocessableException ex) {
+		ProblemDetail problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, ex.code(), "Pedido recusado pelo conteúdo.");
+		ex.details().forEach(problem::setProperty);
+		return problem;
+	}
+
+	@ExceptionHandler(br.dev.deliveryintelligence.platform.ServiceUnavailableException.class)
+	org.springframework.http.ResponseEntity<ProblemDetail> unavailable(
+			br.dev.deliveryintelligence.platform.ServiceUnavailableException ex) {
+		return org.springframework.http.ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+			.header("Retry-After", "30")
+			.body(problem(HttpStatus.SERVICE_UNAVAILABLE, ex.code(), "Serviço temporariamente indisponível."));
+	}
+
+	@ExceptionHandler(br.dev.deliveryintelligence.platform.TooManyRequestsException.class)
+	org.springframework.http.ResponseEntity<ProblemDetail> tooMany(
+			br.dev.deliveryintelligence.platform.TooManyRequestsException ex) {
+		ProblemDetail problem = problem(HttpStatus.TOO_MANY_REQUESTS, ex.code(), "Limite de uso atingido.");
+		ex.details().forEach(problem::setProperty);
+		return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+			.header("Retry-After", "60")
+			.body(problem);
+	}
+
 	@ExceptionHandler(InvalidInputException.class)
 	ProblemDetail invalidInput(InvalidInputException ex) {
 		ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", ex.getMessage());

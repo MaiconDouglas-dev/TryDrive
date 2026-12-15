@@ -15,10 +15,15 @@ import br.dev.deliveryintelligence.addresses.domain.ImportBatch;
 public interface ImportBatchRepository extends Repository<ImportBatch, UUID> {
 
 	/** Linhas carregadas na mesma consulta: a resposta é montada fora da transação (open-in-view desligado). */
-	@EntityGraph(attributePaths = "lines")
+	@EntityGraph(attributePaths = "lines", type = EntityGraph.EntityGraphType.LOAD)
 	Optional<ImportBatch> findByIdAndUserId(UUID id, UUID userId);
 
 	ImportBatch saveAndFlush(ImportBatch batch);
+
+	/** Uso interno do worker de geocodificação (sem dono: a linha veio da própria fila). */
+	@EntityGraph(attributePaths = "lines", type = EntityGraph.EntityGraphType.LOAD)
+	@Query("select b from ImportBatch b where b.id = (select l.batch.id from ImportLine l where l.id = :lineId)")
+	Optional<ImportBatch> findByLineId(@Param("lineId") UUID lineId);
 
 	long countByUserIdAndCommittedRouteIdIsNull(UUID userId);
 

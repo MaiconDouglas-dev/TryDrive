@@ -1,0 +1,13 @@
+# Configuração extra dos TESTES (carregada junto com o application.yml principal; classpath:/config tem precedência).
+# Workers agendados desligados: os testes chamam os workers diretamente (determinismo).
+# Localização obrigatória desligada para os testes de fluxo LEGADO (ciclos 1–2.4), que fazem commit logo depois de
+# importar; os testes do fluxo geográfico ligam com @TestPropertySource(properties = "di.imports.location.required=true").
+di:
+  imports:
+    location:
+      required: false
+  geocoding:
+    worker:
+      enabled: false
+  optimization:
+    worker-enabled: false

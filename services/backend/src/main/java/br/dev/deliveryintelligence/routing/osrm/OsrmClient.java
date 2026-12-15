@@ -68,6 +68,11 @@ class OsrmClient {
 		}
 	}
 
+	/** Serviço de um ponto só ({@code nearest}): mesma tradução de erros, sem o limite mínimo de 2 pontos. */
+	<T> T getOne(String service, Coordinate point, String query, Class<T> type) {
+		return get(service, List.of(point), query, type);
+	}
+
 	/** Código do OSRM no corpo do erro (ex.: TooBig, InvalidQuery, NoTable, NoRoute), sem repassar a mensagem. */
 	private static String errorCode(RestClientResponseException ex) {
 		Matcher m = CODE.matcher(ex.getResponseBodyAsString());

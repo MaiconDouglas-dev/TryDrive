@@ -44,12 +44,13 @@ class ImportController {
 	ResponseEntity<BatchResponse> create(CurrentUser user, @RequestBody CreateRequest request) {
 		InvalidInputException.check("PASTE".equals(request.source()), "source", "Use PASTE.");
 		ImportBatch batch = service.importPastedText(user.id(), request.text());
-		return ResponseEntity.created(URI.create("/api/v1/imports/" + batch.getId())).body(BatchResponse.from(batch));
+		return ResponseEntity.created(URI.create("/api/v1/imports/" + batch.getId()))
+			.body(BatchResponse.from(batch, service.locationSettings()));
 	}
 
 	@GetMapping("/{id}")
 	BatchResponse get(CurrentUser user, @PathVariable UUID id) {
-		return BatchResponse.from(service.get(user.id(), id));
+		return BatchResponse.from(service.get(user.id(), id), service.locationSettings());
 	}
 
 	@PutMapping("/{id}/lines/{lineNo}")
@@ -57,7 +58,7 @@ class ImportController {
 			@RequestBody ResolveRequest request) {
 		ParsedAddress fixed = request.fields() == null ? null : request.fields().toParsed();
 		return BatchResponse.from(service.resolveLine(user.id(), id, lineNo, request.resolution(), fixed,
-				request.standalone(), request.version()));
+				request.standalone(), request.confirmGroup(), request.version()), service.locationSettings());
 	}
 
 	record CreateRequest(String source, String text) {
@@ -68,7 +69,9 @@ class ImportController {
 		}
 	}
 
-	record ResolveRequest(LineResolution resolution, Fields fields, Boolean standalone, Long version) {
+	/** {@code confirmGroup}: o usuário confirma que a linha é da parada sugerida pelo texto (CTO REVIEW 005). */
+	record ResolveRequest(LineResolution resolution, Fields fields, Boolean standalone, Boolean confirmGroup,
+			Long version) {
 	}
 
 	record Fields(String street, String number, String complement, String district, String city, String state,
@@ -92,47 +95,92 @@ class ImportController {
 	record Issue(AddressIssue code, AddressIssue.Severity severity, boolean acceptable) {
 	}
 
-	record LineResponse(int lineNo, String raw, boolean rawTruncated, Fields fields, String unparsed, List<Issue> issues,
-			ImportLine.Status status, LineResolution resolution, boolean standalone, Integer stopGroup) {
+	/** Ponto escolhido para a linha (null enquanto não resolvida). */
+	record Location(java.math.BigDecimal lat, java.math.BigDecimal lng, String precision, java.math.BigDecimal confidence,
+			br.dev.deliveryintelligence.addresses.domain.GeoSource source, String entrance, java.math.BigDecimal snapM) {
+	}
 
-		static LineResponse from(ImportLine l) {
-			List<Issue> issues = l.getIssues().stream().map(i -> new Issue(i, i.severity(), i.severity().acceptable())).toList();
-			return new LineResponse(l.getLineNo(), l.getRawText(), l.isRawTruncated(), Fields.from(l.address()),
-					l.address().unparsed(), issues, l.status(), l.getResolution(), l.isStandalone(), l.getStopGroup());
+	record CandidateView(int rank, java.math.BigDecimal lat, java.math.BigDecimal lng, String precision,
+			java.math.BigDecimal confidence, String matchedStreet, Integer matchedNumber, String postalCode,
+			String locality, List<String> reasons, String provider) {
+
+		static CandidateView from(br.dev.deliveryintelligence.addresses.domain.LineCandidate c) {
+			return new CandidateView(c.getRank(), c.getLat(), c.getLng(), c.getPrecision(), c.getConfidence(),
+					c.getMatchedStreet(), c.getMatchedNumber(), c.getPostalCode(), c.getLocality(), c.getReasons(),
+					c.getProvider());
 		}
 	}
 
 	/**
-	 * Parada prevista. {@code basis = TEXTUAL_KEY}: agrupamento só pelo texto normalizado (rua + número + CEP/cidade),
-	 * indicação preliminar — a confirmação geográfica vem com a geocodificação (ciclo 2.4).
+	 * Resolução geográfica. {@code provider}/{@code dataset}: proveniência do resultado do geocodificador.
+	 * {@code error}: código da última falha da base (linha volta à fila), sem dado pessoal.
 	 */
-	record StopGroup(int stopGroup, List<Integer> lineNos, int parcels, String basis) {
+	record Geo(br.dev.deliveryintelligence.addresses.domain.GeoStatus status, Location location, List<String> reasons,
+			List<CandidateView> candidates, String provider, String dataset, int attempts, String error) {
+
+		static Geo from(ImportLine l) {
+			Location location = l.getGeoLat() == null ? null
+					: new Location(l.getGeoLat(), l.getGeoLng(), l.getGeoPrecision(), l.getGeoConfidence(),
+							l.getGeoSource(), l.getGeoEntrance(), l.getGeoSnapM());
+			return new Geo(l.getGeoStatus(), location, l.getGeoReasons(),
+					l.getCandidates().stream().map(CandidateView::from).toList(), l.getGeoProvider(), l.getGeoDataset(),
+					l.getGeoAttempts(), l.getGeoError());
+		}
+	}
+
+	record LineResponse(int lineNo, String raw, boolean rawTruncated, Fields fields, String unparsed, List<Issue> issues,
+			ImportLine.Status status, LineResolution resolution, boolean standalone, Integer stopGroup,
+			boolean groupConfirmed, Geo geo) {
+
+		static LineResponse from(ImportLine l) {
+			List<Issue> issues = l.getIssues().stream().map(i -> new Issue(i, i.severity(), i.severity().acceptable())).toList();
+			return new LineResponse(l.getLineNo(), l.getRawText(), l.isRawTruncated(), Fields.from(l.address()),
+					l.address().unparsed(), issues, l.status(), l.getResolution(), l.isStandalone(), l.getStopGroup(),
+					l.isGroupConfirmed(), Geo.from(l));
+		}
+	}
+
+	/**
+	 * Parada prevista. {@code basis}: {@code SINGLE}; {@code GEO_CONFIRMED} (mesmo texto + pontos de imóvel próximos e
+	 * confiáveis); {@code USER_CONFIRMED}; {@code NEEDS_CONFIRMATION} (o usuário confirma ou separa); {@code TEXTUAL_KEY}
+	 * (localização não exigida: indicação preliminar). Proximidade sozinha nunca junta linhas.
+	 */
+	record StopGroup(int stopGroup, List<Integer> lineNos, int parcels, String basis, Double maxDistanceMeters) {
 	}
 
 	record Stats(int lines, int ok, int warnings, int needsReview, int ignored, int stops) {
 	}
 
+	/**
+	 * {@code blockers}: o que ainda impede o commit ({@code IMPORT_NOT_READY}, {@code LOCATION_PENDING},
+	 * {@code GROUP_NOT_CONFIRMED}); vazio = pronto. {@code geoStats}: linhas por estado geográfico.
+	 */
 	record BatchResponse(UUID id, ImportBatch.Source source, Instant createdAt, Stats stats, boolean readyToCommit,
-			UUID committedRouteId, List<StopGroup> stopGroups, List<LineResponse> lines, Long version) {
+			List<String> blockers, UUID committedRouteId, List<StopGroup> stopGroups,
+			Map<br.dev.deliveryintelligence.addresses.domain.GeoStatus, Long> geoStats, List<LineResponse> lines,
+			Long version) {
 
-		static BatchResponse from(ImportBatch b) {
+		static BatchResponse from(ImportBatch b,
+				br.dev.deliveryintelligence.addresses.infra.ImportProperties.Location settings) {
 			List<LineResponse> lines = b.getLines().stream().map(LineResponse::from).toList();
 			Map<ImportLine.Status, Long> byStatus = lines.stream()
 				.collect(Collectors.groupingBy(LineResponse::status, Collectors.counting()));
-			List<StopGroup> groups = lines.stream().filter(l -> l.stopGroup() != null)
-				.collect(Collectors.groupingBy(LineResponse::stopGroup,
-						Collectors.mapping(LineResponse::lineNo, Collectors.toList())))
-				.entrySet().stream().sorted(Map.Entry.comparingByKey())
-				.map(e -> new StopGroup(e.getKey(), e.getValue(), e.getValue().size(), e.getValue().size() > 1 ? "TEXTUAL_KEY" : "SINGLE"))
+			List<StopGroup> groups = b.groups(settings.rules(), settings.required()).stream()
+				.map(g -> new StopGroup(g.stopGroup(), g.lines().stream().map(ImportLine::getLineNo).toList(),
+						g.lines().size(), g.basis().name(), g.maxDistanceMeters()))
 				.toList();
+			Map<br.dev.deliveryintelligence.addresses.domain.GeoStatus, Long> geoStats = new java.util.TreeMap<>(
+					lines.stream().collect(Collectors.groupingBy(l -> l.geo().status(), Collectors.counting())));
+			List<String> blockers = b.getCommittedRouteId() != null ? List.of()
+					: b.blockers(settings.rules(), settings.required());
 			// Linhas sem grupo (sem número/localidade) e não ignoradas viram paradas individuais.
 			long ungrouped = lines.stream().filter(l -> l.stopGroup() == null && l.status() != ImportLine.Status.IGNORED).count();
 			Stats stats = new Stats(lines.size(), count(byStatus, ImportLine.Status.OK),
 					count(byStatus, ImportLine.Status.WARNING), count(byStatus, ImportLine.Status.NEEDS_REVIEW),
 					count(byStatus, ImportLine.Status.IGNORED), groups.size() + (int) ungrouped);
 			return new BatchResponse(b.getId(), b.getSource(), b.getCreatedAt(), stats,
-					b.isReadyToCommit() && b.getCommittedRouteId() == null, b.getCommittedRouteId(), groups, lines,
-					b.getVersion());
+					blockers.isEmpty() && b.getCommittedRouteId() == null, blockers, b.getCommittedRouteId(), groups,
+					geoStats, lines, b.getVersion());
 		}
 
 		private static int count(Map<ImportLine.Status, Long> byStatus, ImportLine.Status status) {

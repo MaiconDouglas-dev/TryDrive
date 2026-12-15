@@ -8,5 +8,5 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * (ADR-0008, ciclo 6) e nunca por este valor.
  */
 @ConfigurationProperties("di.routes")
-public record RouteProperties(@DefaultValue("500") int maxStopsPerRoute) {
+public record RouteProperties(@DefaultValue("500") int maxStopsPerRoute, @DefaultValue("30") double mergeRadiusMeters) {
 }

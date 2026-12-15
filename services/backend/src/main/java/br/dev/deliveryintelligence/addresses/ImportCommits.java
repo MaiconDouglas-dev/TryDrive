@@ -21,9 +21,19 @@ public interface ImportCommits {
 	 */
 	List<CommittedLine> commit(UUID userId, UUID batchId, UUID routeId);
 
-	/** {@code stopKey} nulo = a linha vira uma parada sozinha (sem número ou sem localidade). */
+	/**
+	 * {@code stopKey} nulo = a linha vira uma parada sozinha. {@code lat/lng} nulos só quando a localização não é exigida
+	 * ({@code di.imports.location.required=false}). {@code groupBasis}: por que a linha está junto de outras
+	 * ({@code SINGLE}, {@code GEO_CONFIRMED}, {@code USER_CONFIRMED} ou {@code TEXTUAL_KEY}).
+	 */
 	record CommittedLine(int lineNo, String stopKey, String street, String number, String complement, String district,
-			String city, String state, String postalCode, String parcelId) {
+			String city, String state, String postalCode, String parcelId, java.math.BigDecimal lat,
+			java.math.BigDecimal lng, String geoPrecision, String geoSource, String entrance, String groupBasis) {
+
+		@Override
+		public String toString() {
+			return "CommittedLine[" + lineNo + "]";
+		}
 	}
 
 }
