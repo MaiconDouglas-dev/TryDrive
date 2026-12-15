@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-13 · Fase atual: **2 — Routing Engine**, ciclo 2.3 (OR-Tools) concluído; 2.4 (geocodificação) aguarda revisão._
+_Atualizado: 2026-12-15 · Fase atual: **2 — Routing Engine**. Ciclo 2.3 corrigido pela CTO REVIEW 004; ciclo 2.4 (geocodificação CNEFE, São Paulo + Campinas) implementado e medido, aguardando revisão._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -12,7 +12,7 @@ executa com estados auditáveis e (depois) otimiza, funciona offline, lembra end
 (`backend-ci`, `./mvnw verify`) verde em todos os merges. Fluxo: branch `feat/…` → merge fast-forward na `main` quando o
 PO pede → CI → branch apagada.
 
-**Estado (2026-12-13):**
+**Estado (2026-12-15):**
 - **Fase 1 concluída** (7 ciclos): identity, users, vehicles, addresses (parser BR + importação), routes (rotas,
   paradas, encomendas, versões, estados), subscriptions (planos/entitlements), varredura automática de BOLA, logs sem
   PII. Resumo: `docs/handoff/PHASE1_REVIEW.md`.
@@ -21,10 +21,17 @@ PO pede → CI → branch apagada.
   SP + Campinas, medições em `docs/research/OSRM_MEASUREMENTS.md`), adapter `/route`, correções da CTO REVIEW 002.
   Ciclo 2.3 concluído: OR-Tools 9.15 + `RouteOptimizer` (melhor válida entre OR-Tools e baselines), obrigatório ×
   preferência, preparação da reotimização, benchmarks (`docs/research/OPTIMIZATION_BENCHMARK.md`), pesquisa de
-  geocodificação (`docs/research/GEOCODING_RESEARCH.md`).
-- 9 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
-  `optimization`), 7 migrações Flyway, fronteiras verificadas pelo Spring Modulith.
-- Sem app mobile ainda (Fase 3). Sem geocodificação ainda (ciclo 2.4).
+  geocodificação (`docs/research/GEOCODING_RESEARCH.md`). **CTO REVIEW 004 (2026-12-15):** objetivo DURATION
+  corrigido (contava deslocamento duas vezes), reotimização com retorno ao depósito original e sem relaxar restrição
+  obrigatória sem decisão, `delete()` dos objetos nativos (RSS crescia 174 → 763 MB), janelas obrigatórias achando
+  rota viável conhecida, limite de concorrência, workflow `osrm-real` endurecido, viabilidade do CNEFE (§6 de
+  GEOCODING_RESEARCH.md). Download do CNEFE aguarda autorização do PO; licença comercial a confirmar.
+- 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
+  `optimization`, `geocoding`), 8 migrações Flyway (V8 = schema `geo`), fronteiras verificadas pelo Spring Modulith.
+- Geocodificação (2.4): CNEFE de São Paulo + Campinas carregado localmente (fora do Git; `infrastructure/geocoding/`),
+  `CnefeGeocoder` com candidatos, precisão e confiança; medido em `docs/research/GEOCODING_RESEARCH.md` §8. Ainda sem
+  API e sem ligação com a importação/paradas. Licença comercial do CNEFE a confirmar.
+- Sem app mobile ainda (Fase 3).
 
 **Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter + Riverpod + Drift (Fase 3).

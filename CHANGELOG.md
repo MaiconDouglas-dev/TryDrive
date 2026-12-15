@@ -4,6 +4,31 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 2.4 — geocodificação, 2026-12-15)
+- Módulo `geocoding`: `GeocodingPort` e `CnefeGeocoder` sobre o CNEFE 2022 (IBGE) — candidatos com precisão
+  (`ROOFTOP`…`LOCALITY`), confiança e motivos; status `MATCHED`, `NEEDS_REVIEW`, `AMBIGUOUS`, `NOT_FOUND`,
+  `OUT_OF_COVERAGE`.
+- Migração V8: schema `geo` (público, sem FK para dados de usuários), `pg_trgm`, logradouros e números.
+- `infrastructure/geocoding/load-cnefe.sh` (carga medida: 6,26 M registros em 70 s, 415 MB de RAM, 710 MB em disco) e
+  `osm_reference.py` (referência independente de locais públicos do OSM).
+- Benchmarks sob demanda: correspondência com ruído (dev × avaliação) e referência OSM; encaixe na via medido.
+
+### Fixed (CTO REVIEW 004, 2026-12-15)
+- Objetivo DURATION do OR-Tools contava deslocamento e atendimento duas vezes (arco + span): agora arco + custo da
+  folga (espera), igual à duração do validador. Regressão contra força bruta.
+- Reotimização com retorno: o fim volta a ser a partida original (destino fixo no problema futuro), não a posição
+  atual. Histórico real de execução preservado.
+- Janela obrigatória vencida e travas impossíveis não são mais relaxadas sozinhas: conflito com decisão pendente
+  bloqueia a reotimização até aprovação explícita.
+- Memória nativa do OR-Tools liberada com `delete()` explícito (RSS crescia 174 → 763 MB em 300 resoluções).
+- `Solver.FailException` na montagem do modelo (ex.: janela além do horizonte) vira "sem solução" em vez de erro.
+- Janelas obrigatórias: penalidade alta só na busca, validação continua rígida; o solver passou a achar rotas viáveis
+  conhecidas (antes falhava com 20 paradas).
+- Workflow `osrm-real`: entradas só por variáveis de ambiente, validação de extrato e recorte, health check que falha.
+### Added (CTO REVIEW 004)
+- `OptimizationConcurrencyLimiter` (1 por usuário, teto por instância), cenário `JANELAS_VIAVEIS` com certificado de
+  viabilidade, ganhos separados em distância, duração e pontuação, `OrToolsStressProbe`, `FirstSolutionExperiment`.
+- Viabilidade do CNEFE 2022 e especificação de inteligência geográfica (`docs/research/GEOCODING_RESEARCH.md` §6–7).
 ### Added
 - Fase 2 / ciclo 2.3 — Google OR-Tools 9.15.6755 (nativo só da plataforma do build via perfis Maven):
   `OrToolsSolver` (retorno, destino fixo, destino aberto, janelas obrigatórias e de preferência, espera e

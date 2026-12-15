@@ -13,7 +13,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1, 2.2 e 2.3 ✅ (OSRM real + OR-Tools) · 2.4 aguarda revisão · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1, 2.2 e 2.3 ✅ (OSRM real + OR-Tools, corrigido na CTO REVIEW 004) · 2.4 (geocodificação CNEFE) ✅ aguarda revisão · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
 | **Última atualização deste README** | 2026-12-12 |
 
 > ⚠️ **Estado real:** existe a fundação do backend (sobe, conecta no PostGIS, aplica migrações, nega acesso
@@ -214,7 +214,7 @@ Módulos só são criados quando entram em escopo — nada vazio.
 | `subscriptions` | Planos, entitlements e assinaturas (sem cobrança) | ✅ ciclo 6 |
 | `routing` | Portas de matriz e percurso + adapters OSRM `/table` e `/route`, validados no motor real | ✅ 2.1 / 2.2 |
 | `optimization` | Problema de 1 veículo, validador (obrigatório × preferência), baselines, OR-Tools 9.15, escolha da melhor válida, rota futura | ✅ 2.1 / 2.3 |
-| `geocoding` | Porta + adapters de geocodificação | Fase 2 (ciclo 2.4) |
+| `geocoding` | `GeocodingPort` + `CnefeGeocoder` sobre o CNEFE 2022 (schema `geo`): candidatos, precisão, confiança, `NEEDS_REVIEW`/`AMBIGUOUS` | ✅ 2.4 (sem API; licença comercial do CNEFE a confirmar) |
 | `sync` | Sincronização offline e idempotência | Fase 3 |
 | `finance`, `analytics`, `notifications`, `integrations`, `address-intelligence` | — | Fase 4+ |
 

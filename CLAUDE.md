@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 em andamento.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclos 2.1–2.3 concluídos (OSRM real SP + Campinas; OR-Tools 9.15 com validação independente e benchmarks); 2.4 (geocodificação) aguarda revisão. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+**Fase 1 concluída.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine) em andamento**, aprovada em 2026-12-13; ciclos 2.1–2.3 concluídos e corrigidos pela CTO REVIEW 004 (objetivo DURATION, reotimização, memória nativa); 2.4 (geocodificação) implementado: base própria CNEFE de São Paulo + Campinas, `CnefeGeocoder` medido; licença comercial do CNEFE a confirmar. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -38,6 +38,7 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Nunca apresentar rota inválida/aproximada como ótima; sempre expor `solutionQuality`. Toda sequência passa pelo
   `RouteValidator`; restrição obrigatória (HARD) ≠ preferência (SOFT). "Distância" do OSRM = distância da rota mais rápida.
 - Endereço ≠ parada ≠ encomenda. Duplicidade nunca descarta encomenda silenciosamente.
+- Geocodificação: ponto de rua/face/localidade nunca é tratado como imóvel (`Precision.isBuilding()`); candidatos ambíguos ou de baixa confiança vão ao usuário (`AMBIGUOUS`/`NEEDS_REVIEW`), nunca escolhidos em silêncio. Dados públicos ficam no schema `geo`, sem FK para dados de usuários; endereço consultado nunca vai para log.
 - Valores de planos/limites são configuração (entitlements), nunca hardcoded.
 - LLM interpreta e explica; cálculos, rotas e mudanças de estado são serviços determinísticos.
 - Dependência entre módulos só por interface pública no pacote raiz do módulo (ex.: `vehicles.VehicleDirectory`,

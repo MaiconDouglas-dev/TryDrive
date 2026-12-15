@@ -5,7 +5,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/** Normalização de texto de endereço para comparação e chaves (nunca para exibição). */
+/**
+ * Normalização de texto de endereço para comparação e chaves (nunca para exibição). Exposta ao módulo de
+ * geocodificação como interface nomeada {@code text}: os dois lados precisam gerar exatamente a mesma chave.
+ */
+@org.springframework.modulith.NamedInterface(name = "text", propagate = false)
 public final class AddressText {
 
 	/** Tipos de logradouro aceitos no início da rua, já dobrados (sem acento, maiúsculos, sem ponto). */

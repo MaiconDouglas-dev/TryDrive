@@ -27,6 +27,7 @@ build/
 
 # Dados de roteamento (gigabytes — nunca versionar)
 infrastructure/routing/data/
+infrastructure/geocoding/data/
 *.osm.pbf
 *.osrm*
 

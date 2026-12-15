@@ -43,11 +43,12 @@ _2026-12-12 · Prioridade: P0 (MVP crítico) · P1 (MVP) · P2 (pós-MVP). Statu
 
 ## EPIC-06 Otimização (Fase 2)
 - **US-601** Adapter OSRM `/table` e `/route` atrás das portas. AC: matriz assimétrica; inalcançáveis sinalizados. P0 · **DONE (2026-12-13, ciclo 2.2)** — `/table` e `/route` validados no OSRM real (SP + Campinas); medições em docs/research/OSRM_MEASUREMENTS.md.
-- **US-602** Otimizador OR-Tools com limite de tempo. P0 · **DONE (2026-12-13, ciclo 2.3)** — OR-Tools 9.15 com limite de tempo, validado contra força bruta em instâncias pequenas.
+- **US-602** Otimizador OR-Tools com limite de tempo. P0 · **DONE (2026-12-13, ciclo 2.3; corrigido 2026-12-15, CTO REVIEW 004)** — objetivo alinhado ao validador, `delete()` nativo, janelas obrigatórias achando rota viável conhecida.
 - **US-603** Validador independente + baseline NN. AC: propriedade testada em 1.000 instâncias sintéticas: todas as paradas, sem duplicatas, travas respeitadas. P0 · **DONE (2026-12-13, ciclo 2.1)** — propriedade em 1.000 instâncias sintéticas × 2 objetivos.
-- **US-604** Reotimizar restantes preservando concluídas. P0 · **PREPARADO (ciclo 2.3)** — `FutureRoute` + `ConflictDetector`; API e GPS no ciclo 2.5.
+- **US-604** Reotimizar restantes preservando concluídas. P0 · **PREPARADO (ciclo 2.3; semântica corrigida 2026-12-15)** — retorno ao depósito original, histórico real, decisão explícita antes de relaxar restrição; API e GPS no ciclo 2.5.
 - **US-605** Benchmarks 10/20/50/100/200 (tempo, memória, distância, duração, violações, vs. baseline). P0 · **DONE (2026-12-13, ciclo 2.3)** — sintético + OSRM real, 10–200 paradas, ver docs/research/OPTIMIZATION_BENCHMARK.md.
-- **US-606** Geocoding: benchmark de provedores com endereços sintéticos/públicos BR. P0
+- **US-606** Geocoding: base própria CNEFE + benchmark com referência independente e ≥ 2 provedores. P0 · **EM ANDAMENTO (2026-12-15)** — CNEFE São Paulo + Campinas carregado, `CnefeGeocoder` implementado; benchmark CNEFE com ruído + 2.516 locais públicos do OSM + encaixe na via (§8). Pendente: provedores externos (autorização), API, ligação com a importação, licença comercial.
+- **US-608** Limite de otimizações simultâneas (1 por usuário, teto por instância). P1 · **PREPARADO (2026-12-15)** — `OptimizationConcurrencyLimiter`, ainda sem API.
 - **US-607** Explicação estruturada de mudanças na reotimização. P1
 
 ## EPIC-07 Memória de endereços (Fase 1 API / Fase 3 app)

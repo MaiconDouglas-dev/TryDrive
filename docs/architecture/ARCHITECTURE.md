@@ -49,9 +49,9 @@ Criados **somente quando entram em escopo** (nada vazio):
 | ~~`deliveries`~~ | Unificado em `routes` no ciclo 5: paradas, encomendas e estados são o mesmo agregado da rota | — |
 | `routes` | Rotas, versões, sequência manual, execução | 1 |
 | `subscriptions` | Planos e entitlements (sem pagamento) | 1 |
-| `geocoding` | Porta + adapters + cache | 2 |
+| `geocoding` | `GeocodingPort` + `CnefeGeocoder` (base própria CNEFE 2022 no schema `geo`, candidatos com precisão e confiança) (✅ ciclo 2.4, sem API) | 2 |
 | `routing` | Porta de matriz + adapter OSRM `/table` (✅ ciclo 2.1); `/route` depois | 2 |
-| `optimization` | Problema, validador independente, baselines (✅ ciclo 2.1); OR-Tools e benchmark (2.3) | 2 |
+| `optimization` | Problema, validador independente, baselines (✅ 2.1); OR-Tools, reotimização, limite de concorrência (✅ 2.3, corrigido na CTO REVIEW 004) | 2 |
 | `sync` | Endpoint de sincronização offline, idempotência | 3 |
 | `finance`, `analytics`, `notifications`, `integrations`, `address-intelligence` | — | 4+ |
 
