@@ -28,7 +28,8 @@ class RouteOptimizerTest {
 	static OrToolsSolver returning(List<String> sequence, RoutingSearchStatus.Value status) {
 		return new OrToolsSolver() {
 			@Override
-			public Outcome solve(OptimizationProblem p, Objective o, SolverLimits l) {
+			public Outcome solve(OptimizationProblem p, Objective o, SolverLimits l, java.time.Duration t,
+					java.util.function.BooleanSupplier stop) {
 				return new Outcome(sequence, status, 1);
 			}
 		};

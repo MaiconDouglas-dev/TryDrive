@@ -407,6 +407,98 @@ class OptimizationIT {
 		assertThat(((Number) JsonPath.read(reordered, "$.revision")).longValue()).isEqualTo(revisionOf(token, route));
 	}
 
+	@Autowired
+	OptimizationRunStore store;
+
+	void grantPro(String tk) {
+		String userId = JsonPath.read(new String(java.util.Base64.getUrlDecoder().decode(tk.split("\\.")[1]),
+				java.nio.charset.StandardCharsets.UTF_8), "$.sub");
+		jdbc.update("""
+				INSERT INTO subscription (id, user_id, plan_code, status, starts_at, source, created_at, version)
+				VALUES (gen_random_uuid(), CAST(? AS uuid), 'PRO', 'ACTIVE', now() - interval '1 day', 'MANUAL', now(), 0)""",
+				userId);
+	}
+
+	/**
+	 * CTO REVIEW 006, Missão 4: uma tentativa antiga da MESMA instância (pedido recuperado e reivindicado de novo) não
+	 * grava resultado nem mantém o pedido vivo com heartbeat.
+	 */
+	@Test
+	void oldAttemptOfTheSameInstanceIsFencedOut() throws Exception {
+		String route = routeWithStops(token, 3, "OPEN");
+		String id = optimize(token, route, "{}");
+		var first = store.claimNext(OptimizationWorker.WORKER_ID, 10, java.time.Instant.now()).orElseThrow();
+		jdbc.update("UPDATE optimization_run SET heartbeat_at = now() - interval '1 hour'");
+		assertThat(worker.recover()).isEqualTo(1);
+		var second = store.claimNext(OptimizationWorker.WORKER_ID, 10, java.time.Instant.now()).orElseThrow();
+		assertThat(second.id()).isEqualTo(first.id());
+		assertThat(second.attempts()).isEqualTo(first.attempts() + 1);
+
+		jdbc.update("UPDATE optimization_run SET heartbeat_at = now() - interval '1 hour'");
+		store.heartbeat(first.id(), OptimizationWorker.WORKER_ID, first.attempts(), java.time.Instant.now());
+		assertThat(jdbc.queryForObject("SELECT heartbeat_at < now() - interval '30 minutes' FROM optimization_run",
+				Boolean.class)).as("heartbeat da tentativa antiga não conta").isTrue();
+		assertThat(store.finish(first.id(), OptimizationWorker.WORKER_ID, first.attempts(),
+				OptimizationModel.Status.SUCCEEDED, null, null, java.time.Instant.now()))
+			.as("tentativa antiga não grava").isFalse();
+		assertThat(store.finish(second.id(), OptimizationWorker.WORKER_ID, second.attempts(),
+				OptimizationModel.Status.FAILED, "TEST", null, java.time.Instant.now())).isTrue();
+		assertThat(JsonPath.<String>read(run(token, route, id), "$.status")).isEqualTo("FAILED");
+	}
+
+	/** Cancelar durante o OR-Tools interrompe a busca (não consome CPU até o limite de tempo). */
+	@Test
+	void cancellingDuringTheSolverStopsTheSearchEarly() throws Exception {
+		grantPro(token);
+		String route = routeWithStops(token, 60, "RETURN_TO_START"); // limite de tempo do OR-Tools: 10 s
+		String id = optimize(token, route, "{}");
+		long t0 = System.nanoTime();
+		Thread t = new Thread(() -> worker.processNext());
+		t.start();
+		Thread.sleep(1500); // matriz do dublê é instantânea: já está no OR-Tools
+		call(token, "DELETE", "/api/v1/routes/" + route + "/optimizations/" + id, null, null).andExpect(status().isOk());
+		t.join(30_000);
+		long ms = (System.nanoTime() - t0) / 1_000_000;
+		assertThat(JsonPath.<String>read(run(token, route, id), "$.status")).isEqualTo("CANCELLED");
+		assertThat(ms).as("a busca parou logo depois do cancelamento").isLessThan(5_000);
+	}
+
+	/** Entradas inválidas respondem 4xx, nunca 500. */
+	@Test
+	void invalidOptimizationInputsAreRejectedWith4xx() throws Exception {
+		String route = routeWithStops(token, 3, "OPEN");
+		String path = "/api/v1/routes/" + route + "/optimizations";
+		for (String bad : List.of(
+				"{\"kind\":\"REOPTIMIZE\",\"currentPosition\":{\"lat\":999,\"lng\":-47.06}}",
+				"{\"kind\":\"REOPTIMIZE\",\"currentPosition\":{\"lat\":-22.9,\"lng\":-470.0}}",
+				"{\"kind\":\"TELEPORT\"}",
+				"{\"objective\":\"COST\"}",
+				"{\"departureTime\":\"25:99\"}",
+				"{\"approvals\":[{\"stopId\":\"not-a-uuid\",\"constraint\":\"WINDOW_ALREADY_CLOSED\",\"routeRevision\":1}]}",
+				"{\"approvals\":[{\"stopId\":\"01a27b9e-f6ed-754f-84d6-cda8ab28984d\",\"constraint\":\"NO_SUCH_CONSTRAINT\",\"routeRevision\":%d}]}"
+					.formatted(revisionOf(token, route)),
+				"{\"approvals\":[{}]}",
+				"{not json")) {
+			int code = call(token, "POST", path, bad, null).andReturn().getResponse().getStatus();
+			assertThat(code).as(bad).isBetween(400, 499);
+		}
+	}
+
+	/** Idempotência: a mesma chave depois de a rota mudar devolve o pedido original (que fica STALE), nunca outro. */
+	@Test
+	void sameIdempotencyKeyAfterTheRouteChangedReplaysTheOriginalRun() throws Exception {
+		String route = routeWithStops(token, 3, "RETURN_TO_START");
+		String first = JsonPath.read(body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", "key-0001")
+			.andExpect(status().isAccepted())), "$.id");
+		replaceRoute(token, route, PLAN_NEW_START);
+		String again = JsonPath.read(body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", "{}", "key-0001")
+			.andExpect(status().isAccepted())), "$.id");
+		assertThat(again).isEqualTo(first);
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, first), "$.status")).isEqualTo("STALE");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM optimization_run", Integer.class)).isEqualTo(1);
+	}
+
 	@Test
 	void routingEngineFailureRetriesThenFails() throws Exception {
 		String route = routeWithStops(token, 4, "OPEN");

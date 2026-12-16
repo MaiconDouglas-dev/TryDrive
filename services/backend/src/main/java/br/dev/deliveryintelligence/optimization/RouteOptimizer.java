@@ -28,11 +28,17 @@ public final class RouteOptimizer {
 	}
 
 	public OptimizationResult optimize(OptimizationProblem problem, Objective objective, SolverLimits limits) {
+		return optimize(problem, objective, limits, null);
+	}
+
+	/** {@code stop}: quando verdadeiro, o OR-Tools encerra a busca e devolve o melhor que tiver (pode ser nada). */
+	public OptimizationResult optimize(OptimizationProblem problem, Objective objective, SolverLimits limits,
+			java.util.function.BooleanSupplier stop) {
 		List<Candidate> candidates = new ArrayList<>();
 		candidates.add(baseline(new OriginalOrderStrategy(), problem, objective, limits));
 		candidates.add(baseline(new NearestNeighborStrategy(), problem, objective, limits));
 
-		OrToolsSolver.Outcome outcome = orTools.solve(problem, objective, limits);
+		OrToolsSolver.Outcome outcome = orTools.solve(problem, objective, limits, limits.timeFor(problem.size()), stop);
 		if (outcome.sequence() != null) {
 			RouteEvaluation evaluation = RouteValidator.evaluate(problem, outcome.sequence());
 			candidates.add(new Candidate(OrToolsSolver.NAME, outcome.sequence(), evaluation,

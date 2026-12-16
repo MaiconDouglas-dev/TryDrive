@@ -37,6 +37,11 @@ public record ConstraintConflict(Type type, String visitId, boolean requiresDeci
 			this.requiresDecision = requiresDecision;
 		}
 
+		/** Resolver exige relaxar uma restrição obrigatória (só com aprovação explícita). */
+		public boolean requiresDecision() {
+			return requiresDecision;
+		}
+
 	}
 
 }

@@ -24,6 +24,8 @@ class OptimizationRunStore {
 	/** Chave do advisory lock que serializa reivindicações entre instâncias (teto global de execuções). */
 	private static final long CLAIM_LOCK = 0x0D1_0071L;
 
+	private static final long QUEUE_LOCK = 0x0D1_0072L;
+
 	private final JdbcClient jdbc;
 
 	OptimizationRunStore(JdbcClient jdbc) {
@@ -132,6 +134,14 @@ class OptimizationRunStore {
 	}
 
 	/** Trava por usuário durante a transação de enfileiramento (limites corretos entre instâncias). */
+	/**
+	 * Serializa a checagem do teto GLOBAL da fila com a inserção (CTO REVIEW 006, Missão 4): sem isto, pedidos simultâneos
+	 * de usuários diferentes contavam a fila ao mesmo tempo e todos passavam. Sempre depois de {@link #lockUser}.
+	 */
+	void lockQueue() {
+		jdbc.sql("SELECT pg_advisory_xact_lock(:k)").param("k", QUEUE_LOCK).query().singleRow();
+	}
+
 	void lockUser(UUID userId) {
 		jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:u AS text), 77))")
 			.param("u", userId)
@@ -160,12 +170,32 @@ class OptimizationRunStore {
 			.optional();
 	}
 
-	void heartbeat(UUID id, String worker, Instant now) {
-		jdbc.sql("UPDATE optimization_run SET heartbeat_at = :now WHERE id = :id AND status = 'RUNNING' AND worker = :w")
+	/**
+	 * Fencing (CTO REVIEW 006, Missão 4): heartbeat, término e nova tentativa só valem para a tentativa atual
+	 * (mesmo worker E mesmo número de tentativa). O nome do worker é fixo por instância, então sozinho não separa uma
+	 * tentativa antiga de uma nova reivindicada pela mesma instância depois de uma recuperação.
+	 */
+	void heartbeat(UUID id, String worker, int attempt, Instant now) {
+		jdbc.sql("""
+				UPDATE optimization_run SET heartbeat_at = :now
+				WHERE id = :id AND status = 'RUNNING' AND worker = :w AND attempts = :a""")
 			.param("now", ts(now))
 			.param("id", id)
 			.param("w", worker)
+			.param("a", attempt)
 			.update();
+	}
+
+	/** A tentativa ainda é a atual e está rodando (nem cancelada, nem recuperada, nem retomada). */
+	boolean holds(UUID id, String worker, int attempt) {
+		return jdbc.sql("""
+				SELECT count(*) FROM optimization_run
+				WHERE id = :id AND status = 'RUNNING' AND worker = :w AND attempts = :a""")
+			.param("id", id)
+			.param("w", worker)
+			.param("a", attempt)
+			.query(Integer.class)
+			.single() == 1;
 	}
 
 	Status status(UUID id) {
@@ -176,11 +206,12 @@ class OptimizationRunStore {
 	}
 
 	/** Termina uma execução deste worker. false = alguém mudou o estado antes (cancelado, recuperado). */
-	boolean finish(UUID id, String worker, Status to, String errorCode, String resultJson, Instant now) {
+	boolean finish(UUID id, String worker, int attempt, Status to, String errorCode, String resultJson, Instant now) {
 		return jdbc.sql("""
 				UPDATE optimization_run SET status = :to, error_code = :err, result = CAST(:result AS jsonb),
 				       finished_at = :now
-				WHERE id = :id AND status = 'RUNNING' AND worker = :w""")
+				WHERE id = :id AND status = 'RUNNING' AND worker = :w AND attempts = :a""")
+			.param("a", attempt)
 			.param("to", to.name())
 			.param("err", errorCode)
 			.param("result", resultJson)
@@ -191,13 +222,14 @@ class OptimizationRunStore {
 	}
 
 	/** Falha transitória: volta para a fila se ainda houver tentativas; senão FAILED. */
-	boolean requeueOrFail(UUID id, String worker, String errorCode, Instant now) {
+	boolean requeueOrFail(UUID id, String worker, int attempt, String errorCode, Instant now) {
 		return jdbc.sql("""
 				UPDATE optimization_run
 				SET status = CASE WHEN attempts < max_attempts THEN 'QUEUED' ELSE 'FAILED' END,
 				    worker = NULL, error_code = :err,
 				    finished_at = CASE WHEN attempts < max_attempts THEN NULL ELSE CAST(:now AS timestamptz) END
-				WHERE id = :id AND status = 'RUNNING' AND worker = :w""")
+				WHERE id = :id AND status = 'RUNNING' AND worker = :w AND attempts = :a""")
+			.param("a", attempt)
 			.param("err", errorCode)
 			.param("now", ts(now))
 			.param("id", id)

@@ -108,6 +108,15 @@ public class OrToolsSolver {
 	}
 
 	public Outcome solve(OptimizationProblem problem, Objective objective, SolverLimits limits, Duration timeLimit) {
+		return solve(problem, objective, limits, timeLimit, null);
+	}
+
+	/**
+	 * {@code stop} (opcional) vira um limite customizado do solver ({@code Solver.makeCustomLimit}), consultado durante a
+	 * busca: cancelar interrompe o OR-Tools em vez de esperar o limite de tempo.
+	 */
+	public Outcome solve(OptimizationProblem problem, Objective objective, SolverLimits limits, Duration timeLimit,
+			java.util.function.BooleanSupplier stop) {
 		NativeHolder.ensureLoaded();
 		long started = System.nanoTime();
 		int n = problem.size();
@@ -121,7 +130,8 @@ public class OrToolsSolver {
 		RoutingIndexManager manager = new RoutingIndexManager(nodes, 1, new int[] { 0 }, new int[] { endNode });
 		RoutingModel routing = new RoutingModel(manager);
 		try {
-			return solveModel(problem, objective, limits, timeLimit, started, manager, routing, n, nodes, endNode, endMode);
+			return solveModel(problem, objective, limits, timeLimit, started, manager, routing, n, nodes, endNode, endMode,
+					stop);
 		}
 		catch (Exception e) {
 			// O JNI lança Solver.FailException (checada, sem declarar) quando uma restrição é contraditória já na
@@ -147,7 +157,7 @@ public class OrToolsSolver {
 
 	private Outcome solveModel(OptimizationProblem problem, Objective objective, SolverLimits limits, Duration timeLimit,
 			long started, RoutingIndexManager manager, RoutingModel routing, int n, int nodes, int endNode,
-			EndMode endMode) {
+			EndMode endMode, java.util.function.BooleanSupplier stop) {
 		TravelMatrix m = problem.matrix();
 		List<Visit> visits = problem.visits();
 		boolean dummyEnd = endMode == EndMode.OPEN;
@@ -228,6 +238,9 @@ public class OrToolsSolver {
 				.setSeconds(timeLimit.getSeconds())
 				.setNanos(timeLimit.getNano()))
 			.build();
+		if (stop != null) {
+			routing.addSearchMonitor(routing.solver().makeCustomLimit(stop));
+		}
 		Assignment solution = routing.solveWithParameters(parameters);
 		RoutingSearchStatus.Value status = routing.status();
 		long millis = (System.nanoTime() - started) / 1_000_000;

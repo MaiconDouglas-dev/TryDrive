@@ -58,6 +58,8 @@ public class OptimizationWorker {
 
 	private static final Logger log = LoggerFactory.getLogger(OptimizationWorker.class);
 
+	static final long CANCEL_CHECK_MS = 250;
+
 	static final String WORKER_ID = "w-" + ManagementFactory.getRuntimeMXBean().getName() + "-"
 			+ UUID.randomUUID().toString().substring(0, 8);
 
@@ -95,7 +97,8 @@ public class OptimizationWorker {
 		return t;
 	});
 
-	private final Map<UUID, Boolean> running = new ConcurrentHashMap<>();
+	/** Tentativas em andamento nesta instância: id → número da tentativa (fencing do heartbeat). */
+	private final Map<UUID, Integer> running = new ConcurrentHashMap<>();
 
 	private final AtomicInteger queueSize = new AtomicInteger();
 
@@ -138,7 +141,7 @@ public class OptimizationWorker {
 			}
 			var permit = limiter.tryAcquire(run.get().id());
 			if (permit.isEmpty()) {
-				store.requeueOrFail(run.get().id(), WORKER_ID, "INSTANCE_BUSY", clock.instant());
+				store.requeueOrFail(run.get().id(), WORKER_ID, run.get().attempts(), "INSTANCE_BUSY", clock.instant());
 				break;
 			}
 			executor.submit(() -> {
@@ -170,9 +173,10 @@ public class OptimizationWorker {
 
 	private void beat() {
 		Instant now = clock.instant();
-		for (UUID id : running.keySet()) {
+		for (var entry : running.entrySet()) {
+			UUID id = entry.getKey();
 			try {
-				store.heartbeat(id, WORKER_ID, now);
+				store.heartbeat(id, WORKER_ID, entry.getValue(), now);
 			}
 			catch (RuntimeException e) {
 				log.warn("optimization.heartbeat_failed run={} error={}", id, e.getClass().getSimpleName());
@@ -182,7 +186,7 @@ public class OptimizationWorker {
 
 	/** Uma execução completa. Nunca deixa o pedido em RUNNING ao sair (exceto se a JVM morrer: aí {@link #recover}). */
 	void execute(OptimizationRunStore.Run run) {
-		running.put(run.id(), true);
+		running.put(run.id(), run.attempts());
 		long t0 = System.nanoTime();
 		long queueMs = run.startedAt() == null ? 0 : Math.max(0, run.startedAt().toEpochMilli() - run.queuedAt().toEpochMilli());
 		try {
@@ -224,7 +228,7 @@ public class OptimizationWorker {
 			var prepared = snapshot.future().problem(matrix == null ? singlePoint() : matrix);
 			OptimizationProblem problem = prepared.problem();
 			OptimizationResult result = optimizer.optimize(problem, Objective.valueOf(run.objective()),
-					SolverLimits.defaults());
+					SolverLimits.defaults(), stopSignal(run));
 			long optimizeMs = ms(o0);
 			if (cancelled(run)) {
 				return;
@@ -261,7 +265,8 @@ public class OptimizationWorker {
 			meters.timer("di.optimization.phase", "phase", "total").record(java.time.Duration.ofMillis(ms(t0)));
 		}
 		catch (RoutingUnavailableException e) {
-			boolean requeued = store.requeueOrFail(run.id(), WORKER_ID, "ROUTING_UNAVAILABLE", clock.instant());
+			boolean requeued = store.requeueOrFail(run.id(), WORKER_ID, run.attempts(), "ROUTING_UNAVAILABLE",
+					clock.instant());
 			log.warn("optimization.routing_unavailable run={} requeuedOrFailed={}", run.id(), requeued);
 		}
 		catch (ConflictException e) {
@@ -273,19 +278,41 @@ public class OptimizationWorker {
 			finish(run, Status.FAILED, "INTERNAL_ERROR", Map.of());
 		}
 		finally {
-			running.remove(run.id());
+			running.remove(run.id(), run.attempts());
 			meters.counter("di.optimization.runs", "worker", "local").increment();
 		}
 	}
 
+	/** Cancelada, recuperada ou retomada por outra tentativa: esta tentativa não vale mais. */
 	private boolean cancelled(OptimizationRunStore.Run run) {
-		Status s = store.status(run.id());
-		return s == Status.CANCELLED || s != Status.RUNNING;
+		return !store.holds(run.id(), WORKER_ID, run.attempts());
+	}
+
+	/**
+	 * Para o OR-Tools no meio da busca quando a tentativa deixa de valer (cancelamento: CTO REVIEW 006, Missão 4).
+	 * O solver consulta isto com muita frequência: o banco é lido no máximo a cada {@code CANCEL_CHECK_MS}.
+	 */
+	private java.util.function.BooleanSupplier stopSignal(OptimizationRunStore.Run run) {
+		java.util.concurrent.atomic.AtomicLong nextCheck = new java.util.concurrent.atomic.AtomicLong();
+		java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+		return () -> {
+			long now = System.nanoTime();
+			if (!stop.get() && now >= nextCheck.get()) {
+				nextCheck.set(now + CANCEL_CHECK_MS * 1_000_000);
+				try {
+					stop.set(cancelled(run));
+				}
+				catch (RuntimeException e) {
+					// banco indisponível: continua até o limite de tempo; o término verifica de novo
+				}
+			}
+			return stop.get();
+		};
 	}
 
 	private void finish(OptimizationRunStore.Run run, Status to, String errorCode, Object result) {
 		String body = result == null ? null : json.writeValueAsString(result);
-		boolean done = store.finish(run.id(), WORKER_ID, to, errorCode, body, clock.instant());
+		boolean done = store.finish(run.id(), WORKER_ID, run.attempts(), to, errorCode, body, clock.instant());
 		if (!done) {
 			log.info("optimization.result_discarded run={} reason=STATE_CHANGED", run.id()); // cancelado/recuperado
 		}

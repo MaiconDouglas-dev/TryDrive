@@ -111,12 +111,22 @@ public class OptimizationService {
 				"Use DURATION ou DISTANCE.");
 		InvalidInputException.check(idempotencyKey == null || (idempotencyKey.length() <= 100 && !idempotencyKey.isBlank()),
 				"Idempotency-Key", "Até 100 caracteres.");
+		if (request.currentPosition() != null) {
+			var p = request.currentPosition();
+			InvalidInputException.check(Double.isFinite(p.lat()) && Double.isFinite(p.lng()) && p.lat() >= -90
+					&& p.lat() <= 90 && p.lng() >= -180 && p.lng() <= 180, "currentPosition",
+					"Latitude entre -90 e 90 e longitude entre -180 e 180.");
+		}
 		Route route = owned(userId, routeId);
 		store.lockUser(userId); // limites por usuário corretos entre instâncias
 		List<OptimizationModel.Approval> approvals = request.approvals() == null ? List.of() : request.approvals();
 		for (var a : approvals) {
 			InvalidInputException.check(a.stopId() != null && a.constraint() != null, "approvals",
 					"Cada aprovação precisa de stopId e constraint.");
+			// tipo desconhecido ou que não pede decisão = 400 (antes: IllegalArgumentException → 500)
+			InvalidInputException.check(java.util.Arrays.stream(br.dev.deliveryintelligence.optimization.ConstraintConflict.Type.values())
+				.anyMatch(t -> t.name().equals(a.constraint()) && t.requiresDecision()), "approvals",
+					"constraint deve ser uma restrição que exige decisão.");
 			if (a.routeRevision() != route.getRevision()) {
 				// aprovação dada sobre outra versão da rota: não vale (CTO REVIEW 005, Missão 7)
 				throw new ConflictException(RELAXATION_OUTDATED, Map.of("routeRevision", route.getRevision()));
@@ -151,6 +161,7 @@ public class OptimizationService {
 		if (store.requestedSince(userId, startOfDay) >= daily) {
 			throw new TooManyRequestsException(OPTIMIZATION_DAILY_LIMIT, Map.of("limit", daily));
 		}
+		store.lockQueue(); // teto global consistente entre usuários simultâneos (até o commit)
 		if (store.queued() >= props.maxQueuedGlobal()) {
 			throw new ServiceUnavailableException(OPTIMIZATION_QUEUE_FULL);
 		}
