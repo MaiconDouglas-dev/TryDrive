@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.geocoding.application;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -8,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import br.dev.deliveryintelligence.addresses.ImportGeocoding;
+import br.dev.deliveryintelligence.addresses.ImportGeocoding.Remembered;
 import br.dev.deliveryintelligence.addresses.ImportGeocoding.Outcome;
 import br.dev.deliveryintelligence.addresses.ImportGeocoding.PendingLine;
 import br.dev.deliveryintelligence.geocoding.GeocodeCandidate;
@@ -93,11 +95,13 @@ public class ImportGeocodingWorker {
 	}
 
 	private String process(PendingLine line) {
-		var memory = imports.remembered(line.userId(), line.addressKey());
-		if (memory.isPresent()) {
+		var memory = imports.remembered(line.userId(), line.addressKey(), line.complement(), line.postalCode() != null);
+		if (memory.isPresent() && memory.get().confirmed()) {
 			imports.recordMemory(line.lineId(), line.inputKey(), line.claimedAt(), memory.get());
 			return "MEMORY";
 		}
+		// memória que pode ser de outro lugar: entra como sugestão e a linha vai para revisão
+		Remembered suggestion = memory.orElse(null);
 		GeocodingResult result = geocoder.geocode(new GeocodingQuery(line.street(), line.number(), line.complement(),
 				line.district(), line.city(), line.state(), line.postalCode()));
 		String provider = result.provenance() == null ? null : result.provenance().provider();
@@ -106,32 +110,36 @@ public class ImportGeocodingWorker {
 			.toList();
 		switch (result.status()) {
 			case UNAVAILABLE, NOT_LOADED -> {
+				if (suggestion != null) {
+					record(line, suggestion, ImportGeocoding.Status.NEEDS_REVIEW, List.of(), null, null, null, List.of());
+					return "MEMORY_SUGGESTED";
+				}
 				imports.retryLater(line.lineId(), line.inputKey(), line.claimedAt(), "GEOCODER_" + result.status().name(),
 						props.maxAttempts());
 				return result.status().name();
 			}
-			case OUT_OF_COVERAGE -> record(line, ImportGeocoding.Status.OUT_OF_COVERAGE, List.of(), provider, dataset,
+			case OUT_OF_COVERAGE -> record(line, suggestion, ImportGeocoding.Status.OUT_OF_COVERAGE, List.of(), provider, dataset,
 					null, List.of());
-			case NOT_FOUND -> record(line, ImportGeocoding.Status.NOT_FOUND, List.of(), provider, dataset, null,
+			case NOT_FOUND -> record(line, suggestion, ImportGeocoding.Status.NOT_FOUND, List.of(), provider, dataset, null,
 					List.of());
-			case AMBIGUOUS -> record(line, ImportGeocoding.Status.AMBIGUOUS, candidates, provider, dataset, null,
+			case AMBIGUOUS -> record(line, suggestion, ImportGeocoding.Status.AMBIGUOUS, candidates, provider, dataset, null,
 					List.of());
-			case NEEDS_REVIEW -> record(line, ImportGeocoding.Status.NEEDS_REVIEW, candidates, provider, dataset, null,
+			case NEEDS_REVIEW -> record(line, suggestion, ImportGeocoding.Status.NEEDS_REVIEW, candidates, provider, dataset, null,
 					List.of());
 			case MATCHED -> {
 				GeocodeCandidate best = result.best();
 				try {
 					double d = snap.nearest(new Coordinate(best.latitude(), best.longitude())).distanceMeters();
 					if (d > geo.snapReviewMeters()) {
-						record(line, ImportGeocoding.Status.NEEDS_REVIEW, candidates, provider, dataset, d,
+						record(line, suggestion, ImportGeocoding.Status.NEEDS_REVIEW, candidates, provider, dataset, d,
 								List.of("SNAP_FAR"));
 						return "SNAP_FAR";
 					}
-					record(line, ImportGeocoding.Status.LOCATED, candidates, provider, dataset, d,
+					record(line, suggestion, ImportGeocoding.Status.LOCATED, candidates, provider, dataset, d,
 							d > geo.snapFlagMeters() ? List.of("SNAP_FLAG") : List.of());
 				}
 				catch (RoutingUnavailableException e) {
-					record(line, ImportGeocoding.Status.LOCATED, candidates, provider, dataset, null,
+					record(line, suggestion, ImportGeocoding.Status.LOCATED, candidates, provider, dataset, null,
 							List.of("SNAP_UNCHECKED"));
 				}
 			}
@@ -139,8 +147,22 @@ public class ImportGeocodingWorker {
 		return result.status().name();
 	}
 
-	private void record(PendingLine line, ImportGeocoding.Status status, List<ImportGeocoding.Candidate> candidates,
-			String provider, String dataset, Double snapM, List<String> reasons) {
+	private void record(PendingLine line, Remembered suggestion, ImportGeocoding.Status status,
+			List<ImportGeocoding.Candidate> candidates, String provider, String dataset, Double snapM, List<String> reasons) {
+		if (suggestion != null) {
+			List<String> why = new ArrayList<>(List.of("FROM_USER_MEMORY", "MEMORY_NEEDS_CONFIRMATION"));
+			why.addAll(suggestion.doubts());
+			List<ImportGeocoding.Candidate> all = new ArrayList<>();
+			all.add(new ImportGeocoding.Candidate(suggestion.lat(), suggestion.lng(), "USER_MEMORY", 0.5, null, null, null,
+					null, why, "USER_MEMORY"));
+			all.addAll(candidates);
+			List<String> lineReasons = new ArrayList<>(reasons);
+			lineReasons.add("MEMORY_NEEDS_CONFIRMATION");
+			status = ImportGeocoding.Status.NEEDS_REVIEW;
+			candidates = all;
+			reasons = lineReasons;
+			provider = provider == null ? "USER_MEMORY" : provider;
+		}
 		imports.record(line.lineId(), line.inputKey(), line.claimedAt(),
 				new Outcome(status, candidates, provider, dataset, snapM, reasons));
 	}

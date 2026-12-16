@@ -75,7 +75,7 @@ class ImportGeocodingService implements ImportGeocoding {
 				return new PendingLine(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
 						rs.getTimestamp("geo_claimed_at").toInstant(),
 						ImportLine.inputKeyOf(street, number, complement, district, city, state, cep),
-						ImportLine.addressKeyOf(street, number, city, cep), street, number, complement, district, city,
+						ImportLine.addressKeyOf(street, number, district, city, state, cep), street, number, complement, district, city,
 						state, cep);
 			})
 			.list();
@@ -135,11 +135,19 @@ class ImportGeocodingService implements ImportGeocoding {
 
 	@Override
 	@Transactional
-	public Optional<Remembered> remembered(UUID userId, String addressKey) {
+	public Optional<Remembered> remembered(UUID userId, String addressKey, String complement, boolean hasPostalCode) {
 		return memories.findByUserIdAndAddressKeyAndInvalidatedAtIsNull(userId, addressKey).map(m -> {
 			m.used(clock.instant());
 			memories.saveAndFlush(m);
-			return new Remembered(m.getLat().doubleValue(), m.getLng().doubleValue(), m.getEntrance());
+			// Só é aplicada sozinha quando não pode ser outro lugar (CTO REVIEW 006, Missão 3).
+			List<String> doubts = new ArrayList<>();
+			if (!hasPostalCode) {
+				doubts.add("NO_POSTAL_CODE");
+			}
+			if (!m.getComplementKey().equals(ImportLine.complementKeyOf(complement))) {
+				doubts.add("COMPLEMENT_DIFFERS");
+			}
+			return new Remembered(m.getLat().doubleValue(), m.getLng().doubleValue(), m.getEntrance(), doubts);
 		});
 	}
 
@@ -207,8 +215,9 @@ class ImportGeocodingService implements ImportGeocoding {
 			old.invalidate(now);
 			memories.saveAndFlush(old);
 		});
-		memories.saveAndFlush(AddressMemory.of(Uuid7.next(now), userId, key, line.getGeoLat(), line.getGeoLng(),
-				line.getGeoEntrance(), source, line.getGeoSnapM(), now));
+		memories.saveAndFlush(AddressMemory.of(Uuid7.next(now), userId, key,
+				line.complementKey(), line.getGeoLat(), line.getGeoLng(), line.getGeoEntrance(),
+				source, line.getGeoSnapM(), now));
 	}
 
 	private static LineLocation view(ImportBatch batch, ImportLine line, boolean remembered) {

@@ -231,14 +231,30 @@ public class ImportLine {
 		}
 	}
 
-	/** Chave da memória privada: logradouro + número + CEP (ou cidade). Complemento não entra (mesmo imóvel). */
+	/**
+	 * Chave da memória privada: logradouro + número (com sufixo) + bairro + cidade + UF + CEP (CTO REVIEW 006,
+	 * Missão 3). Antes era só logradouro + número + CEP (ou cidade): sem CEP juntava ruas homônimas de bairros
+	 * diferentes e cidades homônimas de UFs diferentes. O complemento fica fora da chave (mesmo imóvel) e é
+	 * comparado à parte ({@link #complementKeyOf}).
+	 */
 	public String addressKey() {
-		return addressKeyOf(street, number, city, postalCode);
+		return addressKeyOf(street, number, district, city, state, postalCode);
 	}
 
-	public static String addressKeyOf(String street, String number, String city, String postalCode) {
-		String place = postalCode != null ? postalCode : AddressText.fold(city);
-		return AddressText.streetKey(street) + "|" + AddressText.numberKey(number) + "|" + place;
+	public static String addressKeyOf(String street, String number, String district, String city, String state,
+			String postalCode) {
+		return String.join("|", AddressText.streetKey(street), AddressText.numberKey(number), AddressText.fold(district),
+				AddressText.fold(city), AddressText.fold(state), postalCode == null ? "" : postalCode);
+	}
+
+	/** Complemento normalizado (entrada, bloco, unidade) para comparar com o da memória. */
+	public static String complementKeyOf(String complement) {
+		return AddressText.fold(complement);
+	}
+
+	/** Complemento normalizado desta linha (para a memória privada). */
+	public String complementKey() {
+		return complementKeyOf(complement);
 	}
 
 	/** Endereço mudou: o resultado geográfico anterior caduca (candidatos, ponto, confirmação de grupo). */

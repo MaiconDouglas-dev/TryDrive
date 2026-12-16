@@ -249,14 +249,14 @@ class ImportGeocodingIT {
 
 	@Test
 	void rememberedLocationIsPrivateReusedAndDeletable() throws Exception {
-		String first = importText(token, "Rua Gama Ficticia, 10, Campinas - SP");
+		String first = importText(token, "Rua Gama Ficticia, 10, Vila Sul, Campinas - SP, 13000-020");
 		worker.drain();
 		call(token, "PUT", "/api/v1/imports/" + first + "/lines/1/location",
 				"{\"lat\":-22.8601,\"lng\":-47.0501,\"entrance\":\"Fundos\",\"remember\":true}")
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.location.remembered").value(true));
 
-		String second = importText(token, "Rua Gama Ficticia, 10, Campinas - SP");
+		String second = importText(token, "Rua Gama Ficticia, 10, Vila Sul, Campinas - SP, 13000-020");
 		worker.drain();
 		String b = batch(token, second);
 		assertThat(JsonPath.<String>read(b, "$.lines[0].geo.status")).isEqualTo("LOCATED");
@@ -265,9 +265,9 @@ class ImportGeocodingIT {
 
 		// outro usuário, mesmo endereço: não vê a memória de ninguém
 		String other = TestUsers.newUserToken(mvc);
-		String otherBatch = importText(other, "Rua Gama Ficticia, 10, Campinas - SP");
+		String otherBatch = importText(other, "Rua Gama Ficticia, 10, Vila Sul, Campinas - SP, 13000-020");
 		worker.drain();
-		assertThat(JsonPath.<String>read(batch(other, otherBatch), "$.lines[0].geo.status")).isEqualTo("AMBIGUOUS");
+		assertThat(batch(other, otherBatch)).doesNotContain("FROM_USER_MEMORY").doesNotContain("USER_MEMORY");
 		call(other, "GET", "/api/v1/address-memory", null).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
 
 		String memories = call(token, "GET", "/api/v1/address-memory", null).andExpect(status().isOk()).andReturn()
@@ -275,9 +275,44 @@ class ImportGeocodingIT {
 		String memoryId = JsonPath.read(memories, "$[0].id");
 		call(other, "DELETE", "/api/v1/address-memory/" + memoryId, null).andExpect(status().isNotFound());
 		call(token, "DELETE", "/api/v1/address-memory/" + memoryId, null).andExpect(status().isNoContent());
-		String third = importText(token, "Rua Gama Ficticia, 10, Campinas - SP");
+		String third = importText(token, "Rua Gama Ficticia, 10, Vila Sul, Campinas - SP, 13000-020");
 		worker.drain();
-		assertThat(JsonPath.<String>read(batch(token, third), "$.lines[0].geo.status")).isEqualTo("AMBIGUOUS");
+		assertThat(batch(token, third)).doesNotContain("FROM_USER_MEMORY");
+	}
+
+	/**
+	 * CTO REVIEW 006, Missão 3: memória que pode ser de outro lugar (sem CEP: rua homônima em outro bairro; entrada
+	 * diferente do mesmo imóvel) é só sugerida, nunca aplicada sozinha.
+	 */
+	@Test
+	void ambiguousMemoryIsOnlySuggested() throws Exception {
+		String noCep = "Rua Gama Ficticia, 10, Campinas - SP"; // existe na Vila Norte e na Vila Sul
+		String first = importText(token, noCep);
+		worker.drain();
+		call(token, "PUT", "/api/v1/imports/" + first + "/lines/1/location",
+				"{\"lat\":-22.8501,\"lng\":-47.0501,\"remember\":true}").andExpect(status().isOk());
+		String second = importText(token, noCep);
+		worker.drain();
+		String again = batch(token, second);
+		assertThat(JsonPath.<String>read(again, "$.lines[0].geo.status")).isEqualTo("NEEDS_REVIEW");
+		assertThat(JsonPath.<String>read(again, "$.lines[0].geo.candidates[0].provider")).isEqualTo("USER_MEMORY");
+		assertThat(JsonPath.<List<String>>read(again, "$.lines[0].geo.candidates[0].reasons"))
+			.contains("MEMORY_NEEDS_CONFIRMATION", "NO_POSTAL_CODE");
+
+		// mesmo prédio, outra entrada: sugerida; mesma entrada: aplicada
+		String blocoA = "Rua Gama Ficticia, 10 - Bloco A - Vila Sul, Campinas - SP, 13000-020";
+		String a = importText(token, blocoA);
+		worker.drain();
+		call(token, "PUT", "/api/v1/imports/" + a + "/lines/1/location",
+				"{\"lat\":-22.8771,\"lng\":-47.0501,\"entrance\":\"Portão 2\",\"remember\":true}").andExpect(status().isOk());
+		String b = importText(token, blocoA.replace("Bloco A", "Bloco B"));
+		worker.drain();
+		String bb = batch(token, b);
+		assertThat(JsonPath.<String>read(bb, "$.lines[0].geo.status")).isEqualTo("NEEDS_REVIEW");
+		assertThat(JsonPath.<List<String>>read(bb, "$.lines[0].geo.candidates[0].reasons")).contains("COMPLEMENT_DIFFERS");
+		String same = importText(token, blocoA);
+		worker.drain();
+		assertThat(JsonPath.<String>read(batch(token, same), "$.lines[0].geo.location.source")).isEqualTo("MEMORY");
 	}
 
 	@Test

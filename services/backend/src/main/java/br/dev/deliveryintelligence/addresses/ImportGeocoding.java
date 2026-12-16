@@ -41,8 +41,11 @@ public interface ImportGeocoding {
 	/** Nova tentativa pedida pelo usuário para as linhas do lote que falharam ou esperam. */
 	void retryFailed(UUID userId, UUID batchId);
 
-	/** Ponto da memória privada do usuário para este endereço, se houver (e conta o uso). Uso interno do worker. */
-	Optional<Remembered> remembered(UUID userId, String addressKey);
+	/**
+	 * Ponto da memória privada do usuário para este endereço, se houver (e conta o uso). {@link Remembered#doubts()}
+	 * vazio = pode ser aplicado sozinho; senão é só sugestão para o usuário confirmar. Uso interno do worker.
+	 */
+	Optional<Remembered> remembered(UUID userId, String addressKey, String complement, boolean hasPostalCode);
 
 	/** Grava a localização vinda da memória. Ignorado (false) se o endereço ou a reivindicação mudaram. */
 	boolean recordMemory(UUID lineId, String inputKey, Instant claimedAt, Remembered memory);
@@ -86,7 +89,13 @@ public interface ImportGeocoding {
 			Integer matchedNumber, String postalCode, String locality, List<String> reasons, String provider) {
 	}
 
-	record Remembered(double lat, double lng, String entrance) {
+	/** @param doubts por que pode ser outro lugar ({@code NO_POSTAL_CODE}, {@code COMPLEMENT_DIFFERS}) */
+	record Remembered(double lat, double lng, String entrance, List<String> doubts) {
+
+		public boolean confirmed() {
+			return doubts.isEmpty();
+		}
+
 
 		@Override
 		public String toString() {

@@ -35,6 +35,10 @@ public class AddressMemory {
 	@Column(name = "address_key", nullable = false, length = 400, updatable = false)
 	private String addressKey;
 
+	/** Complemento normalizado de quando foi lembrada; outro complemento = só sugestão (CTO REVIEW 006). */
+	@Column(name = "complement_key", nullable = false, length = 200, updatable = false)
+	private String complementKey = "";
+
 	@Column(nullable = false, precision = 9, scale = 6)
 	private BigDecimal lat;
 
@@ -66,12 +70,13 @@ public class AddressMemory {
 	protected AddressMemory() {
 	}
 
-	public static AddressMemory of(UUID id, UUID userId, String addressKey, BigDecimal lat, BigDecimal lng,
-			String entrance, Source source, BigDecimal snapM, Instant now) {
+	public static AddressMemory of(UUID id, UUID userId, String addressKey, String complementKey, BigDecimal lat,
+			BigDecimal lng, String entrance, Source source, BigDecimal snapM, Instant now) {
 		AddressMemory m = new AddressMemory();
 		m.id = id;
 		m.userId = userId;
 		m.addressKey = addressKey;
+		m.complementKey = complementKey == null ? "" : complementKey;
 		m.lat = lat;
 		m.lng = lng;
 		m.entrance = entrance;
@@ -112,6 +117,10 @@ public class AddressMemory {
 
 	public BigDecimal getLng() {
 		return lng;
+	}
+
+	public String getComplementKey() {
+		return complementKey;
 	}
 
 	public String getEntrance() {
