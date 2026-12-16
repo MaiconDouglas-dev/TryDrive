@@ -69,6 +69,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Execute testes pertinentes à alteração e validações adicionais quando necessárias; mantenha os testes obrigatórios e critérios de aceitação de cada ciclo.
 - Atualize os documentos de status e `docs/ROADMAP.md` ao concluir etapas relevantes. No TryDrive, as fontes de status são `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` (equivalentes a `PROJECT_STATUS.md`); não crie um documento duplicado.
 - Apresente resumos objetivos das alterações, validações, problemas e próximos passos.
+- Reutilize informações já disponíveis no contexto.
+- Evite executar repetidamente a suíte completa após pequenas alterações: testes direcionados durante o desenvolvimento e a suíte completa (`./mvnw verify`) antes de finalizar o ciclo.
 
 ### Instruções de compactação
 
