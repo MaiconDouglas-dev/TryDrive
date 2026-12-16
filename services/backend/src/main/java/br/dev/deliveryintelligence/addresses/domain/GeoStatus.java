@@ -16,6 +16,11 @@ public enum GeoStatus {
 	NOT_FOUND,
 	/** Fora da base geográfica carregada. */
 	OUT_OF_COVERAGE,
+	/**
+	 * O geocodificador ficou indisponível em todas as tentativas (CTO REVIEW 006, Missão 2). Estado final até o
+	 * usuário pedir nova tentativa, corrigir o endereço ou colocar o pino.
+	 */
+	FAILED,
 	/** Pino colocado à mão pelo usuário (validado: cobertura e acesso viário). */
 	MANUAL,
 	/** Linha ignorada na revisão. */

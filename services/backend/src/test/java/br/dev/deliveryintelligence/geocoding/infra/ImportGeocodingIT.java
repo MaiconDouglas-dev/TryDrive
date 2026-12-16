@@ -53,6 +53,9 @@ class ImportGeocodingIT {
 	@Autowired
 	CnefeGeocoder geocoder;
 
+	@Autowired
+	br.dev.deliveryintelligence.addresses.ImportGeocoding imports;
+
 	String token;
 
 	@BeforeEach
@@ -156,6 +159,63 @@ class ImportGeocodingIT {
 		assertThat(JsonPath.<String>read(b, "$.lines[0].geo.status")).isEqualTo("PENDING");
 		assertThat(JsonPath.<String>read(b, "$.lines[0].geo.error")).isIn("GEOCODER_NOT_LOADED");
 		assertThat(JsonPath.<Integer>read(b, "$.lines[0].geo.attempts")).isEqualTo(1);
+	}
+
+	/** CTO REVIEW 006, Missão 2: esgotadas as tentativas, a linha vai para FAILED (não fica PENDING para sempre). */
+	@Test
+	void exhaustedAttemptsEndInFailedAndCanBeRetriedOrResolvedManually() throws Exception {
+		jdbc.update("DELETE FROM geo.cnefe_load"); // base fora do ar
+		geocoder.refreshProvenance();
+		String id = importText(token, ALFA_438, ALFA_438.replace("438", "440"));
+		jdbc.update("UPDATE import_line SET geo_attempts = 9, geo_claimed_at = NULL"); // última tentativa (padrão 10)
+		worker.runOnce();
+		String b = batch(token, id);
+		assertThat(JsonPath.<String>read(b, "$.lines[0].geo.status")).isEqualTo("FAILED");
+		assertThat(JsonPath.<String>read(b, "$.lines[0].geo.error")).isEqualTo("GEOCODER_NOT_LOADED");
+		assertThat(JsonPath.<Integer>read(b, "$.lines[0].geo.attempts")).isEqualTo(10);
+		assertThat(JsonPath.<List<String>>read(b, "$.blockers")).contains("LOCATION_PENDING");
+
+		// base de volta: nova tentativa explícita do lote reabre só as que falharam
+		CnefeGeocoderIT.loadFixtures(jdbc);
+		geocoder.refreshProvenance();
+		call(token, "POST", "/api/v1/imports/" + id + "/geocoding/retry", null).andExpect(status().isOk())
+			.andExpect(jsonPath("$.lines[0].geo.status").value("PENDING"))
+			.andExpect(jsonPath("$.lines[0].geo.attempts").value(0));
+		worker.runOnce();
+		assertThat(JsonPath.<String>read(batch(token, id), "$.lines[0].geo.status")).isEqualTo("LOCATED");
+
+		// resolução manual direto de FAILED
+		jdbc.update("UPDATE import_line SET geo_status = 'FAILED', geo_lat = NULL, geo_lng = NULL WHERE line_no = 2");
+		call(token, "PUT", "/api/v1/imports/" + id + "/lines/2/location", "{\"lat\":-22.8801,\"lng\":-47.1101}")
+			.andExpect(status().isOk()).andExpect(jsonPath("$.location.geoStatus").value("MANUAL"));
+
+		// lote alheio: 404
+		call(TestUsers.newUserToken(mvc), "POST", "/api/v1/imports/" + id + "/geocoding/retry", null)
+			.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void linesAlreadyPastTheLimitAreMovedToFailed() throws Exception {
+		String id = importText(token, ALFA_438);
+		jdbc.update("UPDATE import_line SET geo_attempts = 10, geo_claimed_at = NULL, geo_error = 'GEOCODER_UNAVAILABLE'");
+		worker.runOnce();
+		assertThat(JsonPath.<String>read(batch(token, id), "$.lines[0].geo.status")).isEqualTo("FAILED");
+	}
+
+	/** Uma tentativa antiga (reivindicação vencida e retomada por outro worker) não sobrescreve a atual. */
+	@Test
+	void resultOfAnOldClaimIsDiscarded() throws Exception {
+		importText(token, ALFA_438);
+		var first = imports.claim(10, java.time.Duration.ofMinutes(2), 10).get(0);
+		jdbc.update("UPDATE import_line SET geo_claimed_at = now() - interval '1 hour'"); // worker 1 "morreu"
+		var second = imports.claim(10, java.time.Duration.ofMinutes(2), 10).get(0);
+		assertThat(second.lineId()).isEqualTo(first.lineId());
+		var outcome = new br.dev.deliveryintelligence.addresses.ImportGeocoding.Outcome(
+				br.dev.deliveryintelligence.addresses.ImportGeocoding.Status.NOT_FOUND, List.of(), "test", "v", null,
+				List.of());
+		assertThat(imports.record(first.lineId(), first.inputKey(), first.claimedAt(), outcome)).isFalse();
+		assertThat(imports.retryLater(first.lineId(), first.inputKey(), first.claimedAt(), "X", 10)).isFalse();
+		assertThat(imports.record(second.lineId(), second.inputKey(), second.claimedAt(), outcome)).isTrue();
 	}
 
 	@Test

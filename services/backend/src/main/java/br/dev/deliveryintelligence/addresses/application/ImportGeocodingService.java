@@ -59,7 +59,7 @@ class ImportGeocodingService implements ImportGeocoding {
 				  FOR UPDATE OF l SKIP LOCKED)
 				UPDATE import_line SET geo_status = 'PROCESSING', geo_claimed_at = :now
 				WHERE id IN (SELECT id FROM c)
-				RETURNING id, user_id, street, number, complement, district, city, state, postal_code""")
+				RETURNING id, user_id, geo_claimed_at, street, number, complement, district, city, state, postal_code""")
 			.param("max", max)
 			.param("maxAttempts", maxAttempts)
 			.param("stale", java.sql.Timestamp.from(now.minus(staleAfter)))
@@ -73,6 +73,7 @@ class ImportGeocodingService implements ImportGeocoding {
 				String state = rs.getString("state");
 				String cep = rs.getString("postal_code");
 				return new PendingLine(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
+						rs.getTimestamp("geo_claimed_at").toInstant(),
 						ImportLine.inputKeyOf(street, number, complement, district, city, state, cep),
 						ImportLine.addressKeyOf(street, number, city, cep), street, number, complement, district, city,
 						state, cep);
@@ -82,7 +83,7 @@ class ImportGeocodingService implements ImportGeocoding {
 
 	@Override
 	@Transactional
-	public boolean record(UUID lineId, String inputKey, Outcome outcome) {
+	public boolean record(UUID lineId, String inputKey, Instant claimedAt, Outcome outcome) {
 		return batches.findByLineId(lineId).map(batch -> {
 			UUID userId = batch.getUserId();
 			List<LineCandidate> candidates = new ArrayList<>();
@@ -91,7 +92,7 @@ class ImportGeocodingService implements ImportGeocoding {
 				candidates.add(new LineCandidate(userId, i, c.lat(), c.lng(), c.precision(), c.confidence(),
 						c.matchedStreet(), c.matchedNumber(), c.postalCode(), c.locality(), c.reasons(), c.provider()));
 			}
-			boolean recorded = batch.recordGeocoding(lineId, inputKey, GeoStatus.valueOf(outcome.status().name()),
+			boolean recorded = batch.recordGeocoding(lineId, inputKey, claimedAt, GeoStatus.valueOf(outcome.status().name()),
 					candidates, outcome.provider(), outcome.dataset(), outcome.snapM(), outcome.reasons(), clock.instant());
 			batches.saveAndFlush(batch);
 			return recorded;
@@ -100,12 +101,36 @@ class ImportGeocodingService implements ImportGeocoding {
 
 	@Override
 	@Transactional
-	public boolean retryLater(UUID lineId, String inputKey, String errorCode) {
+	public boolean retryLater(UUID lineId, String inputKey, Instant claimedAt, String errorCode, int maxAttempts) {
 		return batches.findByLineId(lineId).map(batch -> {
-			boolean done = batch.retryGeocodingLater(lineId, inputKey, errorCode, clock.instant());
+			boolean done = batch.retryGeocodingLater(lineId, inputKey, claimedAt, errorCode, maxAttempts, clock.instant());
 			batches.saveAndFlush(batch);
 			return done;
 		}).orElse(false);
+	}
+
+	@Override
+	@Transactional
+	public int failExhausted(int maxAttempts, Duration staleAfter) {
+		Instant now = clock.instant();
+		return jdbc.sql("""
+				UPDATE import_line l SET geo_status = 'FAILED', geo_claimed_at = NULL, geo_updated_at = :now
+				FROM import_batch b
+				WHERE b.id = l.batch_id AND b.committed_route_id IS NULL
+				  AND l.geo_status IN ('PENDING', 'PROCESSING') AND l.geo_attempts >= :maxAttempts
+				  AND (l.geo_claimed_at IS NULL OR l.geo_claimed_at < :stale)""")
+			.param("maxAttempts", maxAttempts)
+			.param("stale", java.sql.Timestamp.from(now.minus(staleAfter)))
+			.param("now", java.sql.Timestamp.from(now))
+			.update();
+	}
+
+	@Override
+	@Transactional
+	public void retryFailed(UUID userId, UUID batchId) {
+		ImportBatch batch = owned(userId, batchId);
+		batch.reopenFailedGeocoding(clock.instant());
+		batches.saveAndFlush(batch);
 	}
 
 	@Override
@@ -120,9 +145,9 @@ class ImportGeocodingService implements ImportGeocoding {
 
 	@Override
 	@Transactional
-	public boolean recordMemory(UUID lineId, String inputKey, Remembered memory) {
+	public boolean recordMemory(UUID lineId, String inputKey, Instant claimedAt, Remembered memory) {
 		return batches.findByLineId(lineId).map(batch -> {
-			boolean done = batch.recordMemory(lineId, inputKey, BigDecimal.valueOf(memory.lat()),
+			boolean done = batch.recordMemory(lineId, inputKey, claimedAt, BigDecimal.valueOf(memory.lat()),
 					BigDecimal.valueOf(memory.lng()), memory.entrance(), clock.instant());
 			batches.saveAndFlush(batch);
 			return done;

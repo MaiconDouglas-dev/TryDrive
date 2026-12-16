@@ -158,21 +158,38 @@ public class ImportBatch {
 	}
 
 	/** Resultado do worker. Não muda {@code updatedAt}/versão do lote: não disputa com a revisão do usuário. */
-	public boolean recordGeocoding(UUID lineId, String inputKey, GeoStatus status, List<LineCandidate> candidates,
-			String provider, String dataset, Double snapM, List<String> reasons, Instant now) {
+	public boolean recordGeocoding(UUID lineId, String inputKey, Instant claimedAt, GeoStatus status,
+			List<LineCandidate> candidates, String provider, String dataset, Double snapM, List<String> reasons,
+			Instant now) {
 		return committedRouteId == null && lineById(lineId)
-			.map(l -> l.recordGeocoding(inputKey, status, candidates, provider, dataset, snapM, reasons, now))
+			.map(l -> l.recordGeocoding(inputKey, claimedAt, status, candidates, provider, dataset, snapM, reasons, now))
 			.orElse(false);
 	}
 
-	public boolean recordMemory(UUID lineId, String inputKey, java.math.BigDecimal lat, java.math.BigDecimal lng,
-			String entrance, Instant now) {
-		return committedRouteId == null
-				&& lineById(lineId).map(l -> l.recordMemory(inputKey, lat, lng, entrance, now)).orElse(false);
+	public boolean recordMemory(UUID lineId, String inputKey, Instant claimedAt, java.math.BigDecimal lat,
+			java.math.BigDecimal lng, String entrance, Instant now) {
+		return committedRouteId == null && lineById(lineId)
+			.map(l -> l.recordMemory(inputKey, claimedAt, lat, lng, entrance, now)).orElse(false);
 	}
 
-	public boolean retryGeocodingLater(UUID lineId, String inputKey, String errorCode, Instant now) {
-		return lineById(lineId).map(l -> l.retryLater(inputKey, errorCode, now)).orElse(false);
+	public boolean retryGeocodingLater(UUID lineId, String inputKey, Instant claimedAt, String errorCode,
+			int maxAttempts, Instant now) {
+		return lineById(lineId).map(l -> l.retryLater(inputKey, claimedAt, errorCode, maxAttempts, now)).orElse(false);
+	}
+
+	/** Reabre a geocodificação das linhas que falharam (pedido explícito do usuário). Devolve quantas reabriu. */
+	public int reopenFailedGeocoding(Instant now) {
+		requireOpen();
+		int n = 0;
+		for (ImportLine l : lines) {
+			if (l.reopenGeocoding(now)) {
+				n++;
+			}
+		}
+		if (n > 0) {
+			updatedAt = now;
+		}
+		return n;
 	}
 
 	public void selectCandidate(int lineNo, int rank, Double snapM, Instant now) {

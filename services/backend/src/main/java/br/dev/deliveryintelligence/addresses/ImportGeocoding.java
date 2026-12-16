@@ -1,6 +1,7 @@
 package br.dev.deliveryintelligence.addresses;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,17 +20,32 @@ public interface ImportGeocoding {
 	 */
 	List<PendingLine> claim(int max, Duration staleAfter, int maxAttempts);
 
-	/** Grava o resultado. Ignorado (false) se o endereço mudou depois da reivindicação. Uso interno do worker. */
-	boolean record(UUID lineId, String inputKey, Outcome outcome);
+	/**
+	 * Grava o resultado. Ignorado (false) se o endereço mudou depois da reivindicação ou se a reivindicação
+	 * {@code claimedAt} não é mais a atual (fencing contra tentativas antigas). Uso interno do worker.
+	 */
+	boolean record(UUID lineId, String inputKey, Instant claimedAt, Outcome outcome);
 
-	/** Base indisponível: a linha volta à fila com o código do erro. Uso interno do worker. */
-	boolean retryLater(UUID lineId, String inputKey, String errorCode);
+	/**
+	 * Base indisponível: a linha volta à fila com o código do erro, ou vai para {@code FAILED} ao atingir
+	 * {@code maxAttempts}. Uso interno do worker.
+	 */
+	boolean retryLater(UUID lineId, String inputKey, Instant claimedAt, String errorCode, int maxAttempts);
+
+	/**
+	 * Linhas que já passaram do limite de tentativas e não estão em processamento ativo (ex.: limite reduzido na
+	 * configuração) vão para {@code FAILED}. Uso interno do worker. Devolve quantas.
+	 */
+	int failExhausted(int maxAttempts, Duration staleAfter);
+
+	/** Nova tentativa pedida pelo usuário para as linhas do lote que falharam ou esperam. */
+	void retryFailed(UUID userId, UUID batchId);
 
 	/** Ponto da memória privada do usuário para este endereço, se houver (e conta o uso). Uso interno do worker. */
 	Optional<Remembered> remembered(UUID userId, String addressKey);
 
-	/** Grava a localização vinda da memória. Ignorado (false) se o endereço mudou. Uso interno do worker. */
-	boolean recordMemory(UUID lineId, String inputKey, Remembered memory);
+	/** Grava a localização vinda da memória. Ignorado (false) se o endereço ou a reivindicação mudaram. */
+	boolean recordMemory(UUID lineId, String inputKey, Instant claimedAt, Remembered memory);
 
 	/** Garante que a linha existe e é do usuário (404 caso contrário), ANTES de qualquer outra validação. */
 	void requireLine(UUID userId, UUID batchId, int lineNo);
@@ -46,8 +62,8 @@ public interface ImportGeocoding {
 			boolean remember, Long expectedVersion);
 
 	/** Linha reivindicada: endereço a geocodificar. Contém dado pessoal: nunca logar. */
-	record PendingLine(UUID lineId, UUID userId, String inputKey, String addressKey, String street, String number,
-			String complement, String district, String city, String state, String postalCode) {
+	record PendingLine(UUID lineId, UUID userId, Instant claimedAt, String inputKey, String addressKey, String street,
+			String number, String complement, String district, String city, String state, String postalCode) {
 
 		@Override
 		public String toString() {

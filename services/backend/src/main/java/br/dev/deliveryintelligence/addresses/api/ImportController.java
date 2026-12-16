@@ -36,8 +36,11 @@ class ImportController {
 
 	private final ImportService service;
 
-	ImportController(ImportService service) {
+	private final br.dev.deliveryintelligence.addresses.ImportGeocoding geocoding;
+
+	ImportController(ImportService service, br.dev.deliveryintelligence.addresses.ImportGeocoding geocoding) {
 		this.service = service;
+		this.geocoding = geocoding;
 	}
 
 	@PostMapping
@@ -51,6 +54,16 @@ class ImportController {
 	@GetMapping("/{id}")
 	BatchResponse get(CurrentUser user, @PathVariable UUID id) {
 		return BatchResponse.from(service.get(user.id(), id), service.locationSettings());
+	}
+
+	/**
+	 * Nova tentativa de geocodificação para as linhas que falharam ({@code FAILED}) ou ainda esperam (CTO REVIEW 006,
+	 * Missão 2). O worker volta a processá-las; o lote é devolvido com as linhas em {@code PENDING}.
+	 */
+	@PostMapping("/{id}/geocoding/retry")
+	BatchResponse retryGeocoding(CurrentUser user, @PathVariable UUID id) {
+		geocoding.retryFailed(user.id(), id);
+		return get(user, id);
 	}
 
 	@PutMapping("/{id}/lines/{lineNo}")

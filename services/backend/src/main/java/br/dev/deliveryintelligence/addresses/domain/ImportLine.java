@@ -268,9 +268,9 @@ public class ImportLine {
 	}
 
 	/** Resultado do geocodificador. Ignorado se o endereço mudou desde a reivindicação ({@code inputKey} diferente). */
-	boolean recordGeocoding(String forInputKey, GeoStatus status, List<LineCandidate> found, String provider,
+	boolean recordGeocoding(String forInputKey, Instant claimedAt, GeoStatus status, List<LineCandidate> found, String provider,
 			String dataset, Double snapM, List<String> reasons, Instant now) {
-		if (geoStatus != GeoStatus.PROCESSING || !inputKey().equals(forInputKey)) {
+		if (!holdsClaim(forInputKey, claimedAt)) {
 			return false;
 		}
 		clearLocation(status, now);
@@ -288,8 +288,8 @@ public class ImportLine {
 	}
 
 	/** Ponto vindo da memória privada do usuário. */
-	boolean recordMemory(String forInputKey, BigDecimal lat, BigDecimal lng, String entrance, Instant now) {
-		if (geoStatus != GeoStatus.PROCESSING || !inputKey().equals(forInputKey)) {
+	boolean recordMemory(String forInputKey, Instant claimedAt, BigDecimal lat, BigDecimal lng, String entrance, Instant now) {
+		if (!holdsClaim(forInputKey, claimedAt)) {
 			return false;
 		}
 		clearLocation(GeoStatus.LOCATED, now);
@@ -300,15 +300,49 @@ public class ImportLine {
 		return true;
 	}
 
-	/** Base indisponível: volta para a fila com o código do erro (sem dado pessoal). */
-	boolean retryLater(String forInputKey, String errorCode, Instant now) {
-		if (geoStatus != GeoStatus.PROCESSING || !inputKey().equals(forInputKey)) {
+	/**
+	 * A reivindicação ainda é desta tentativa: linha em processamento, mesmo endereço e mesmo instante de reivindicação
+	 * (fencing). Uma tentativa vencida e retomada por outro worker, ou reaberta pelo usuário, não grava mais nada.
+	 */
+	private boolean holdsClaim(String forInputKey, Instant claimedAt) {
+		return geoStatus == GeoStatus.PROCESSING && inputKey().equals(forInputKey) && claimedAt != null
+				&& claimedAt.equals(geoClaimedAt);
+	}
+
+	/**
+	 * Base indisponível: volta para a fila com o código do erro (sem dado pessoal); na última tentativa vai para
+	 * {@link GeoStatus#FAILED} (CTO REVIEW 006, Missão 2) em vez de ficar pendente para sempre.
+	 */
+	boolean retryLater(String forInputKey, Instant claimedAt, String errorCode, int maxAttempts, Instant now) {
+		if (!holdsClaim(forInputKey, claimedAt)) {
+			return false;
+		}
+		geoAttempts++;
+		geoError = errorCode;
+		geoUpdatedAt = now;
+		if (geoAttempts >= maxAttempts) {
+			geoStatus = GeoStatus.FAILED;
+			geoClaimedAt = null;
+		}
+		else {
+			geoStatus = GeoStatus.PENDING;
+			geoClaimedAt = now; // espera {@code staleAfter} antes da próxima tentativa (sem laço apertado)
+		}
+		return true;
+	}
+
+	/**
+	 * Nova tentativa pedida pelo usuário (base de volta): só para linha que falhou ou ainda espera nova tentativa.
+	 * Zera as tentativas e a reivindicação, o que também invalida qualquer tentativa antiga em andamento.
+	 */
+	boolean reopenGeocoding(Instant now) {
+		if (resolution == LineResolution.IGNORED || (geoStatus != GeoStatus.FAILED && geoStatus != GeoStatus.PENDING)) {
 			return false;
 		}
 		geoStatus = GeoStatus.PENDING;
-		geoAttempts++;
-		geoError = errorCode;
-		geoClaimedAt = now; // espera {@code staleAfter} antes da próxima tentativa (sem laço apertado)
+		geoAttempts = 0;
+		geoError = null;
+		geoClaimedAt = null;
 		geoUpdatedAt = now;
 		return true;
 	}

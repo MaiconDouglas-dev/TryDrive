@@ -73,6 +73,7 @@ public class ImportGeocodingWorker {
 
 	/** Um lote. */
 	public int runOnce() {
+		imports.failExhausted(props.maxAttempts(), props.staleAfter());
 		List<PendingLine> lines = imports.claim(props.batchSize(), props.staleAfter(), props.maxAttempts());
 		for (PendingLine line : lines) {
 			Timer.Sample sample = Timer.start(meters);
@@ -83,7 +84,7 @@ public class ImportGeocodingWorker {
 			catch (RuntimeException e) {
 				// Não deixa a linha presa: volta à fila. Só a classe do erro no log (sem endereço).
 				log.warn("geocoding.line_failed line={} error={}", line.lineId(), e.getClass().getSimpleName());
-				imports.retryLater(line.lineId(), line.inputKey(), "INTERNAL_ERROR");
+				imports.retryLater(line.lineId(), line.inputKey(), line.claimedAt(), "INTERNAL_ERROR", props.maxAttempts());
 				outcome = "ERROR";
 			}
 			sample.stop(meters.timer("di.geocoding.line", "outcome", outcome));
@@ -94,7 +95,7 @@ public class ImportGeocodingWorker {
 	private String process(PendingLine line) {
 		var memory = imports.remembered(line.userId(), line.addressKey());
 		if (memory.isPresent()) {
-			imports.recordMemory(line.lineId(), line.inputKey(), memory.get());
+			imports.recordMemory(line.lineId(), line.inputKey(), line.claimedAt(), memory.get());
 			return "MEMORY";
 		}
 		GeocodingResult result = geocoder.geocode(new GeocodingQuery(line.street(), line.number(), line.complement(),
@@ -105,7 +106,8 @@ public class ImportGeocodingWorker {
 			.toList();
 		switch (result.status()) {
 			case UNAVAILABLE, NOT_LOADED -> {
-				imports.retryLater(line.lineId(), line.inputKey(), "GEOCODER_" + result.status().name());
+				imports.retryLater(line.lineId(), line.inputKey(), line.claimedAt(), "GEOCODER_" + result.status().name(),
+						props.maxAttempts());
 				return result.status().name();
 			}
 			case OUT_OF_COVERAGE -> record(line, ImportGeocoding.Status.OUT_OF_COVERAGE, List.of(), provider, dataset,
@@ -139,7 +141,7 @@ public class ImportGeocodingWorker {
 
 	private void record(PendingLine line, ImportGeocoding.Status status, List<ImportGeocoding.Candidate> candidates,
 			String provider, String dataset, Double snapM, List<String> reasons) {
-		imports.record(line.lineId(), line.inputKey(),
+		imports.record(line.lineId(), line.inputKey(), line.claimedAt(),
 				new Outcome(status, candidates, provider, dataset, snapM, reasons));
 	}
 
