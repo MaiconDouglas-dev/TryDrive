@@ -123,7 +123,14 @@ warnings[], createdAt, version}`.
 **Geocodificação na importação (ciclo 2.5 ✅).**
 - Cada linha tem `geo: {status, location, reasons, candidates, provider, dataset, attempts, error}`;
   `status`: `PENDING`, `PROCESSING`, `LOCATED`, `NEEDS_REVIEW`, `AMBIGUOUS`, `NOT_FOUND`, `OUT_OF_COVERAGE`, `MANUAL`,
-  `IGNORED`. Um worker geocodifica em segundo plano (o cliente consulta `GET /imports/{id}`).
+  `IGNORED`, `FAILED`. Um worker geocodifica em segundo plano (o cliente consulta `GET /imports/{id}`).
+- `FAILED` (ciclo 2.5.7) = tentativas esgotadas por falha da base/infra (`error` traz o código). É estado final: o app
+  para de consultar e oferece **tentar de novo** ou **pino manual** (`PUT …/location`, que funciona a partir de `FAILED`).
+- `POST /imports/{id}/geocoding/retry` ✅ → lote: volta as linhas `FAILED` (e `PENDING` paradas) a `PENDING` com
+  tentativas zeradas. Lote de outro usuário ⇒ 404; lote já confirmado ⇒ 409. Resultado de tentativa antiga é descartado.
+- Memória privada só é aplicada sozinha quando confere logradouro + número + bairro + cidade + UF + CEP **e** o
+  complemento. Sem CEP ou complemento diferente ela vira **sugestão**: linha `NEEDS_REVIEW` com o 1º candidato
+  `provider: USER_MEMORY`, `reasons` com `MEMORY_NEEDS_CONFIRMATION` e `NO_POSTAL_CODE`/`COMPLEMENT_DIFFERS`.
 - `location`: `{lat, lng, precision, confidence, source: GEOCODER|CANDIDATE|MANUAL|MEMORY, entrance, snapM}`.
 - `PUT /imports/{id}/lines/{lineNo}/location` ✅: `{candidateRank}` **ou** `{lat, lng, entrance?}` + `remember?`,
   `version?` → `{location:{lineNo, geoStatus, source, precision, snapM, remembered, batchVersion}, warnings}`.
@@ -166,7 +173,7 @@ agrupamento → commit → **otimização** → aplicação.
 |---|---|---|
 | POST ✅ | `/routes/{routeId}/optimizations` | `{kind?: OPTIMIZE\|REOPTIMIZE, objective?: DURATION\|DISTANCE, departureTime?: "HH:mm", currentPosition?: {lat,lng}, approvals?: [{stopId, constraint, routeRevision}]}` + `Idempotency-Key` opcional → **202** `Run` + `Location` + `Retry-After` |
 | GET ✅ | `/routes/{routeId}/optimizations/{id}` | → `Run` (consultar até estado final) |
-| DELETE ✅ | `/routes/{routeId}/optimizations/{id}` | cancela se `QUEUED`/`RUNNING` → `Run`; senão 409 `OPTIMIZATION_NOT_CANCELLABLE` |
+| DELETE ✅ | `/routes/{routeId}/optimizations/{id}` | cancela se `QUEUED`/`RUNNING` → `Run`; senão 409 `OPTIMIZATION_NOT_CANCELLABLE`. Em `RUNNING`, o OR-Tools para em até ~250 ms (ciclo 2.5.7); uma chamada à matriz ou à geometria já em curso termina antes |
 | POST ✅ | `/routes/{routeId}/optimizations/{id}/apply` | cria versão `OPTIMIZED`/`REOPTIMIZED` imutável → `Route` |
 
 **Estados (`Run.status`):** `QUEUED` → `RUNNING` → `SUCCEEDED` | `FAILED` | `CANCELLED` | `STALE`. Nunca aplicar
@@ -198,6 +205,9 @@ automaticamente: o usuário chama `apply`.
 | 409 | `CURRENT_POSITION_REQUIRED` | `REOPTIMIZE` sem `currentPosition` |
 | 409 | `CONSTRAINT_DECISION_REQUIRED` (+ `conflicts:[{stopId, constraint}]`, `routeRevision`) | janela obrigatória vencida ou trava impossível sem aprovação |
 | 409 | `RELAXATION_OUTDATED` (+ `routeRevision`) | aprovação dada sobre outra revisão da rota |
+| 503 | `OPTIMIZATION_QUEUE_FULL` | teto global da fila atingido (vale também com pedidos simultâneos, ciclo 2.5.7) |
+| 400 | `currentPosition` | latitude fora de −90..90 ou longitude fora de −180..180 (ciclo 2.5.7; antes 500) |
+| 400 | `approvals` | `constraint` desconhecida ou que não exige decisão; `stopId` inválido (ciclo 2.5.7; antes 500) |
 | 409 | `OPTIMIZATION_ALREADY_ACTIVE` | já há uma ativa nesta rota |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | mesma chave com pedido diferente |
 | 429 | `OPTIMIZATION_ACTIVE_LIMIT` / `OPTIMIZATION_DAILY_LIMIT` (+ `limit`) | entitlements `optimization.max_active` / `optimization.daily_runs` |
@@ -214,7 +224,9 @@ volta a `QUEUED` com `errorCode` informativo (`ROUTING_UNAVAILABLE`, `WORKER_LOS
 
 **Aplicar:** 409 `OPTIMIZATION_STALE` (+ `routeRevision`; a execução vira `STALE`), `OPTIMIZATION_NOT_APPLICABLE`
 (+ `status`), `OPTIMIZATION_ALREADY_APPLIED`, `RESULT_INFEASIBLE`. Proteção contra obsoleto: `route.revision` (mantida
-por triggers do banco em paradas, encomendas, eventos e versões).
+por triggers do banco em paradas, encomendas, eventos e versões; desde o ciclo 2.5.7 também em mudanças do PLANO:
+partida, destino, `endMode`, veículo, data e arquivamento — nome e rótulos não contam). Toda resposta de planejamento
+(`PUT /routes/{id}`, reordenar, editar parada, confirmar importação) devolve a `revision` já atualizada.
 
 ## Execução
 | POST ✅ | `/parcels/{id}/transitions` | `{to, reason?, deviceTime?, location?:{lat,lng}}` + `Idempotency-Key` opcional → `{parcel, event, replayed}` |
@@ -229,11 +241,19 @@ mesmo conteúdo (encomenda, destino, motivo, `deviceTime`, local — impressão 
 resultado original e `replayed: true`, **inclusive com tentativas simultâneas**; mesma chave com conteúdo diferente ⇒
 409 `IDEMPOTENCY_KEY_REUSED`. `/sync` (lote offline) fica para a Fase 3.
 
+**Offline e sincronização — NÃO implementados (Fase 3).** Hoje só existe o que serve de base: `Idempotency-Key` nas
+transições e na otimização, `deviceTime` com tolerância, eventos imutáveis e `route.revision` para detectar conflito.
+Faltam: `POST /sync` e `GET /sync/changes` (linhas acima, sem ✅), cursor de alterações, fila local no app, regra de
+conflito quando a rota mudou no servidor enquanto o app estava offline e reenvio após falha. O app não deve prometer
+funcionamento offline além de consultar a rota já baixada até essas peças existirem.
+
 ## Memória de endereços (ciclo 2.5 ✅ — privada por usuário)
 | Método | Caminho | Contrato |
 |---|---|---|
 | GET ✅ | `/address-memory` | `[{id, addressKey, lat, lng, entrance, source: CANDIDATE\|MANUAL, snapM, uses, createdAt, updatedAt}]` |
 | DELETE ✅ | `/address-memory/{id}` | 204; apaga de vez (LGPD). Memória de outro usuário ⇒ 404 |
 
-Gravada com `remember: true` em `PUT /imports/{id}/lines/{n}/location`. Reaproveitada automaticamente em importações
-futuras do MESMO usuário para o mesmo logradouro + número + CEP/cidade. Nunca compartilhada.
+Gravada com `remember: true` em `PUT /imports/{id}/lines/{n}/location`. Reaproveitada em importações futuras do MESMO
+usuário. Chave (ciclo 2.5.7): logradouro + número com sufixo + bairro + cidade + UF + CEP, mais o complemento à parte.
+Aplicada sozinha só com tudo igual e CEP presente; senão vira sugestão para revisão. Memórias gravadas antes do 2.5.7
+(chave antiga) não são mais aplicadas sozinhas. Nunca compartilhada.
