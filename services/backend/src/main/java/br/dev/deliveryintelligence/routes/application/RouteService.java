@@ -101,7 +101,7 @@ public class RouteService {
 		checkVehicle(userId, plan);
 		route.replacePlan(plan, clock.instant());
 		routes.saveAndFlush(route);
-		return RouteDetails.of(route, current(route));
+		return RouteDetails.of(route, current(route), routes.revisionOf(route.getId()));
 	}
 
 	@Transactional
@@ -145,7 +145,7 @@ public class RouteService {
 		}
 		routes.saveAndFlush(route);
 		return new CommitResult(result.stopsCreated(), result.parcelsCreated(), result.mergedIntoExisting(), duplicated,
-				RouteDetails.of(route, current));
+				RouteDetails.of(route, current, routes.revisionOf(route.getId())));
 	}
 
 	/** Ordem manual (US-502): cria uma versão nova; a anterior fica no histórico. */
@@ -160,7 +160,7 @@ public class RouteService {
 			current = newVersion(route, current, RouteVersion.Kind.MANUAL, stopIds, now);
 			routes.saveAndFlush(route);
 		}
-		return RouteDetails.of(route, current);
+		return RouteDetails.of(route, current, routes.revisionOf(route.getId()));
 	}
 
 	@Transactional
@@ -173,7 +173,7 @@ public class RouteService {
 		route.planStop(stopId, priority, locked, windowStart, windowEnd, serviceTimeS, notes,
 				current == null ? List.of() : current.getStopIds(), clock.instant());
 		routes.saveAndFlush(route);
-		return RouteDetails.of(route, current);
+		return RouteDetails.of(route, current, routes.revisionOf(route.getId()));
 	}
 
 	@Transactional(readOnly = true)

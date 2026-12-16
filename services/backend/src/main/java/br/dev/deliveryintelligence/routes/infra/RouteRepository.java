@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 import br.dev.deliveryintelligence.routes.domain.Route;
@@ -20,5 +21,9 @@ public interface RouteRepository extends Repository<Route, UUID> {
 			LocalDate from, LocalDate to);
 
 	Route saveAndFlush(Route route);
+
+	/** Revisão atual no banco (mantida por triggers; a entidade carregada pode estar defasada). */
+	@Query("select r.revision from Route r where r.id = :id")
+	long revisionOf(UUID id);
 
 }

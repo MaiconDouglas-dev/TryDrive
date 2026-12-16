@@ -76,6 +76,11 @@ public final class RouteViews {
 			VersionView currentVersion, List<StopView> stops, Long version, long revision) {
 
 		static RouteDetails of(Route r, RouteVersion current) {
+			return of(r, current, r.getRevision());
+		}
+
+		/** {@code revision} lido do banco depois do flush: os triggers mudam a revisão sem atualizar a entidade. */
+		static RouteDetails of(Route r, RouteVersion current, long revision) {
 			List<UUID> sequence = current == null ? List.of() : current.getStopIds();
 			List<StopView> stops = new java.util.ArrayList<>();
 			for (int i = 0; i < sequence.size(); i++) {
@@ -89,7 +94,7 @@ public final class RouteViews {
 					(int) parcels.stream().filter(p -> p.getStatus().isOpen()).count());
 			return new RouteDetails(r.getId(), r.getServiceDate(), r.getName(), r.getVehicleId(), r.getStart(),
 					r.getEndMode(), r.getEnd(), r.status(), progress, r.nextStop(sequence).orElse(null),
-					VersionView.of(current), stops, r.getVersion(), r.getRevision());
+					VersionView.of(current), stops, r.getVersion(), revision);
 		}
 
 		private static int count(List<Parcel> parcels, ParcelStatus status) {

@@ -306,6 +306,107 @@ class OptimizationIT {
 		assertThat(JsonPath.<String>read(run(token, route, after), "$.status")).isEqualTo("STALE");
 	}
 
+	long revisionOf(String tk, String route) throws Exception {
+		return ((Number) JsonPath.read(body(call(tk, "GET", "/api/v1/routes/" + route, null, null)), "$.revision")).longValue();
+	}
+
+	String replaceRoute(String tk, String route, String plan) throws Exception {
+		String r = body(call(tk, "GET", "/api/v1/routes/" + route, null, null));
+		long version = ((Number) JsonPath.read(r, "$.version")).longValue();
+		return body(call(tk, "PUT", "/api/v1/routes/" + route, plan.replace("}$", ",\"version\":" + version + "}"), null)
+			.andExpect(status().isOk()));
+	}
+
+	static final String PLAN_A = "{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-22.905,\"lng\":-47.065,\"label\":\"Base\"},\"endMode\":\"RETURN_TO_START\"}$";
+
+	static final String PLAN_NEW_START = "{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-22.910,\"lng\":-47.060,\"label\":\"Base\"},\"endMode\":\"RETURN_TO_START\"}$";
+
+	static final String PLAN_OPEN = "{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-22.910,\"lng\":-47.060,\"label\":\"Base\"},\"endMode\":\"OPEN\"}$";
+
+	static final String PLAN_FIXED = "{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-22.910,\"lng\":-47.060,\"label\":\"Base\"},\"endMode\":\"FIXED_END\",\"end\":{\"lat\":-22.900,\"lng\":-47.070,\"label\":\"Fim\"}}$";
+
+	static final String PLAN_FIXED_MOVED = "{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-22.910,\"lng\":-47.060,\"label\":\"Base\"},\"endMode\":\"FIXED_END\",\"end\":{\"lat\":-22.898,\"lng\":-47.072,\"label\":\"Fim\"}}$";
+
+	/** CTO REVIEW 006, Missão 1: origem, destino e modo de encerramento mudam a revisão e invalidam propostas. */
+	@Test
+	void routePlanChangesInvalidateProposalsAndResponsesCarryTheNewRevision() throws Exception {
+		String route = routeWithStops(token, 5, "RETURN_TO_START");
+		long r0 = revisionOf(token, route);
+
+		// depois do resultado: mudar a ORIGEM torna a proposta obsoleta
+		String after = optimize(token, route, "{}");
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, after), "$.status")).isEqualTo("SUCCEEDED");
+		String changed = replaceRoute(token, route, PLAN_NEW_START);
+		long r1 = ((Number) JsonPath.read(changed, "$.revision")).longValue();
+		assertThat(r1).as("a resposta do PUT já traz a revisão nova").isGreaterThan(r0).isEqualTo(revisionOf(token, route));
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + after + "/apply", null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPTIMIZATION_STALE"));
+
+		// antes de o worker começar: mudar o MODO DE ENCERRAMENTO
+		String before = optimize(token, route, "{}");
+		replaceRoute(token, route, PLAN_OPEN);
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, before), "$.status")).isEqualTo("STALE");
+
+		// destino fixo: mover o DESTINO invalida
+		replaceRoute(token, route, PLAN_FIXED);
+		String fixed = optimize(token, route, "{}");
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, fixed), "$.status")).isEqualTo("SUCCEEDED");
+		replaceRoute(token, route, PLAN_FIXED_MOVED);
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations/" + fixed + "/apply", null, null)
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("OPTIMIZATION_STALE"));
+
+		// aprovação dada sobre uma revisão anterior à mudança do plano não vale
+		String stop = JsonPath.read(body(call(token, "GET", "/api/v1/routes/" + route, null, null)), "$.stops[0].id");
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", """
+				{"approvals":[{"stopId":"%s","constraint":"WINDOW_ALREADY_CLOSED","routeRevision":%d}]}"""
+			.formatted(stop, r1), null).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("RELAXATION_OUTDATED"));
+
+		// mudar só o rótulo não muda a otimização: não invalida
+		long r2 = revisionOf(token, route);
+		replaceRoute(token, route, PLAN_FIXED_MOVED.replace("\"Fim\"", "\"Fim novo\""));
+		assertThat(revisionOf(token, route)).isEqualTo(r2);
+	}
+
+	@Test
+	void routePlanChangedWhileTheWorkerRunsMakesTheResultStale() throws Exception {
+		String route = routeWithStops(token, 5, "RETURN_TO_START");
+		String id = optimize(token, route, "{}");
+		Control.matrixDelayMs = 1500;
+		Thread t = new Thread(() -> worker.processNext());
+		t.start();
+		for (int i = 0; i < 50 && !"RUNNING".equals(JsonPath.read(run(token, route, id), "$.status")); i++) {
+			Thread.sleep(50);
+		}
+		replaceRoute(token, route, PLAN_NEW_START);
+		t.join(30_000);
+		assertThat(JsonPath.<String>read(run(token, route, id), "$.status")).isEqualTo("STALE");
+	}
+
+	@Test
+	void everyPlanningResponseReturnsTheCurrentRevision() throws Exception {
+		String route = routeWithStops(token, 3, "OPEN");
+		String r = body(call(token, "GET", "/api/v1/routes/" + route, null, null));
+		String stop = JsonPath.read(r, "$.stops[0].id");
+		long stopVersion = ((Number) JsonPath.read(r, "$.stops[0].version")).longValue();
+		String planned = body(call(token, "PUT", "/api/v1/routes/" + route + "/stops/" + stop,
+				"{\"priority\":\"HIGH\",\"locked\":false,\"version\":" + stopVersion + "}", null).andExpect(status().isOk()));
+		assertThat(((Number) JsonPath.read(planned, "$.revision")).longValue()).isEqualTo(revisionOf(token, route));
+		List<String> ids = JsonPath.read(body(call(token, "GET", "/api/v1/routes/" + route, null, null)),
+				"$.stops[*].id");
+		List<String> reversed = new ArrayList<>(ids);
+		java.util.Collections.reverse(reversed);
+		long version = ((Number) JsonPath.read(body(call(token, "GET", "/api/v1/routes/" + route, null, null)), "$.version"))
+			.longValue();
+		String reordered = body(call(token, "PUT", "/api/v1/routes/" + route + "/sequence",
+				"{\"stopIds\":" + new tools.jackson.databind.json.JsonMapper().writeValueAsString(reversed) + ",\"version\":"
+						+ version + "}", null).andExpect(status().isOk()));
+		assertThat(((Number) JsonPath.read(reordered, "$.revision")).longValue()).isEqualTo(revisionOf(token, route));
+	}
+
 	@Test
 	void routingEngineFailureRetriesThenFails() throws Exception {
 		String route = routeWithStops(token, 4, "OPEN");
