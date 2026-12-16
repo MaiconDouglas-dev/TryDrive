@@ -11,7 +11,7 @@ Mudanças arquiteturais, de regra de negócio, despesas e ações externas exige
 
 ## Estado atual
 **Fase 1 concluída.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine): ciclos 2.1–2.5.6 implementados** (motor completo: geocodificação CNEFE na importação, memória privada, agrupamento seguro, fila/API assíncrona de otimização, reotimização, versões imutáveis, ponta a ponta real); **aguarda revisão do CTO e aprovação do PO para encerrar** — resumo em `docs/handoff/PHASE2_REVIEW.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Fase 3 (app) NÃO iniciada. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
-Leia primeiro: `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md`.
+No início da sessão ou ciclo, leia `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` se ainda não estiverem no contexto atualizado; não os releia sem necessidade.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
 - Monólito modular: Java 21 LTS + Spring Boot (linha 4.x, versão fixada no scaffold) + PostgreSQL/PostGIS + Flyway + Maven Wrapper.
@@ -56,12 +56,41 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Downloads (dados de mapa, imagens, ferramentas) só com autorização do PO; dados geográficos ficam fora do git.
 - Consultar Context7 antes de usar API de biblioteca. Não inventar APIs, versões ou benchmarks.
 
+## Eficiência de contexto e consumo de tokens (obrigatório)
+
+- Explore somente os arquivos relevantes para a tarefa atual; utilize buscas direcionadas antes de realizar leituras extensas.
+- Evite reler arquivos que não sofreram alterações e não analise todo o repositório a cada solicitação.
+- Não reproduza arquivos completos nas respostas.
+- Priorize ferramentas nativas e utilize MCPs somente quando necessário ou exigido pelas regras do projeto (por exemplo, Context7 para APIs de bibliotecas).
+- Carregue skills sob demanda.
+- Evite agentes paralelos para tarefas simples.
+- Limite saídas extensas de logs, testes e comandos; preserve informações diagnósticas necessárias.
+- Não realize refatorações fora do escopo solicitado; preserve os padrões arquiteturais existentes.
+- Execute testes pertinentes à alteração e validações adicionais quando necessárias; mantenha os testes obrigatórios e critérios de aceitação de cada ciclo.
+- Atualize os documentos de status e `docs/ROADMAP.md` ao concluir etapas relevantes. No TryDrive, as fontes de status são `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` (equivalentes a `PROJECT_STATUS.md`); não crie um documento duplicado.
+- Apresente resumos objetivos das alterações, validações, problemas e próximos passos.
+
+### Instruções de compactação
+
+Ao compactar o contexto, preserve:
+
+- Objetivo da tarefa atual.
+- Decisões arquiteturais.
+- Arquivos modificados.
+- Erros ainda não resolvidos.
+- Resultados dos testes.
+- Próxima ação necessária.
+
+Descarte logs antigos, leituras redundantes e informações que já estejam documentadas no repositório. Preserve referências aos documentos pertinentes em vez de repetir seu conteúdo.
+
+**A eficiência de tokens não deve comprometer a segurança, a qualidade do código ou a confiabilidade da implementação.** Estas regras se aplicam a todos os ciclos, inclusive revisões e correções, e não dispensam validações, segurança, autorizações nem critérios de aceite obrigatórios.
+
 ## Git
 Conventional Commits; branches `feat/…`, `fix/…`, `docs/…`. Nunca push/force-push sem autorização.
 
 ## Processo por ciclo
 Ler contexto → tarefa aprovada → investigar → critérios de aceitação → plano → implementar →
-testes/build → revisar → atualizar docs, `docs/BACKLOG.md`, `docs/handoff/LAST_SESSION.md` → relatório HANDOFF (formato em `docs/handoff/HANDOFF_TEMPLATE.md`).
+testes/build → revisar → atualizar docs, `docs/ROADMAP.md`, `docs/BACKLOG.md`, `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` quando pertinente → relatório HANDOFF (formato em `docs/handoff/HANDOFF_TEMPLATE.md`).
 
 ## Referências
 Produto: `docs/product/` · Arquitetura/dados/custos: `docs/architecture/` · API: `docs/api/` ·
