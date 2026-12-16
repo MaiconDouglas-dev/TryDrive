@@ -80,3 +80,13 @@ Regressões escritas antes das correções; todas falharam contra o código ante
 | R2-7 | banco aceitava mistura de donos | FKs compostas com `user_id` (V7) entre lote, linha, rota, veículo, parada, encomenda e evento | item7 | DONE |
 | R2-8 | concorrência com mesma chave ⇒ 7 de 8 recebiam 409; payload divergente era aceito | impressão do pedido + reavaliação em transação nova | item8 (2) | DONE |
 
+## EPIC-R6 Final Backend Hardening (CTO REVIEW 006, ciclo 2.5.7, 2026-12-16)
+Cada item foi reproduzido antes da correção (teste falhando ou leitura do código registrada no handoff).
+| Item | Problema | Correção | Teste | Status |
+|---|---|---|---|---|
+| R6-1 (P0) | mudar partida/destino/`endMode` não mudava `route.revision`: proposta antiga continuava aplicável; respostas traziam revisão antiga | trigger V12 nas colunas do plano; respostas leem a revisão do banco após o flush | `OptimizationIT` (+3) | DONE |
+| R6-2 (P1) | linha ficava `PENDING` para sempre após `maxAttempts`; resultado de tentativa antiga podia sobrescrever | estado `FAILED` (V13), `POST /imports/{id}/geocoding/retry`, pino manual a partir de `FAILED`, fencing por `geo_claimed_at` | `ImportGeocodingIT` (+3), `ApiSecuritySweepIT` | DONE |
+| R6-3 (P1) | chave da memória sem bairro/UF e sem complemento: homônimos e entradas diferentes colidiam | chave com bairro + UF + CEP, complemento à parte (V14); sem CEP ou complemento diferente ⇒ só sugestão | `AddressMemoryKeyTest` (4), `ImportGeocodingIT` (+1) | DONE |
+| R6-4 (P1) | tentativa antiga da mesma instância gravava resultado/heartbeat; cancelamento esperava o limite do OR-Tools; teto global furado com usuários simultâneos (8 de 8 com teto 2); posição/aprovação inválidas ⇒ 500 | fencing por worker + nº da tentativa; `Solver.makeCustomLimit`; advisory lock da fila; validação ⇒ 400 | `OptimizationIT` (+4), `OptimizationQueueLimitIT` | DONE |
+| R6-5 | contratos desatualizados | `API_CONTRACTS.md` + `openapi.json` regenerado; offline/sync documentado como não implementado | `OpenApiExportIT` | DONE |
+

@@ -80,3 +80,24 @@ Precisão do melhor candidato (todos): {ROOFTOP=9725, ROOFTOP_ESTIMATED=21, STRE
 **Leitura:** 99% encontrados; nos pontos de imóvel, discordância mediana de **17 m** e p95 de ~95 m; só **1,9%** dos
 `MATCHED` a mais de 150 m. Mas **42% caem em revisão** (endereços comerciais têm muito sufixo de número, CEP próprio de
 grande usuário e número fora da base) — custo de usabilidade a acompanhar no beta.
+
+## Regressão do ciclo 2.5.7 (2026-12-16)
+Mesmo comando, mesmos dados, depois das correções da CTO REVIEW 006. Rodado com `caffeinate -i` (ver a ressalva).
+
+| Endereços | Revisão manual | Encomendas | km (2.5 → 2.5.7) | Ponta a ponta ms (2.5 → 2.5.7) |
+|---|---|---|---|---|
+| 10 | 0 → 0 | 11 → 11 | 19,1 → 19,1 | 8.315 → 16.622 (carga fria da biblioteca nativa: 13,4 s; na rodada anterior do mesmo dia, 4,3 s) |
+| 20 | 2 → 2 | 21 → 21 | 31,7 → 31,7 | 4.912 → 4.946 |
+| 50 | 4 → 4 | 51 → 51 | 48,0 → 48,0 | 11.567 → 11.731 |
+| 100 | 7 → 7 | 100 → 100 | 73,3 → 74,0 | 22.590 → 23.292 |
+| 200 | 11 → 11 | 199 → 199 | 105,0 → 105,5 | 45.229 → 46.002 |
+
+- Nenhuma encomenda perdida; revisão manual idêntica.
+- km +1,0% (100) e +0,5% (200): variação normal do OR-Tools com limite de tempo. Medido à parte (100 e 139 paradas,
+  3 rodadas cada, com e sem o limite de cancelamento): mesma pontuação, exceto uma rodada com 0,08% de diferença. O
+  limite de cancelamento não piora a solução.
+- **Ressalva de medição:** a primeira rodada do dia (sem `caffeinate`) mostrou a reotimização de 200 em 10,8 s em vez de
+  ~20 s. A causa foi o Mac dormindo: o limite do OR-Tools conta tempo de relógio (inclusive o sono) e o benchmark mede
+  tempo monotônico. O banco registrou 8,5 min de relógio para 10,5 s medidos. Rodar benchmarks longos com
+  `caffeinate -i`.
+

@@ -1,7 +1,8 @@
 # Revisão da Fase 2 — Routing Engine
 
-_2026-12-15 · ciclos 2.1 a 2.5.6 · CTO REVIEWs 002–005 · Branch `feat/cycle-2-5` (commits locais, **sem push**:
-aguarda aprovação do PO). Encerramento da fase depende da revisão do CTO e da aprovação do PO._
+_2026-12-15, atualizado em 2026-12-16 · ciclos 2.1 a 2.5.7 · CTO REVIEWs 002–006 · 2.1–2.5.6 na `main` (`324daca`);
+2.5.7 no branch `fix/backend-hardening` (commits locais, **sem push**). Encerramento da fase depende da revisão do CTO
+e da aprovação do PO._
 
 ## 1. O que a Fase 2 entrega (funcional e testado)
 | Área | Entrega | Evidência |
@@ -19,8 +20,8 @@ aguarda aprovação do PO). Encerramento da fase depende da revisão do CTO e da
 | Ponta a ponta real | 10–200 endereços, CNEFE + OSRM + OR-Tools, importação → reotimização | `END_TO_END_BENCHMARK.md` |
 | Contratos | `API_CONTRACTS.md` + `openapi.json` gerado do código | `OpenApiExportIT` |
 
-**Build:** `./mvnw verify` — 283 testes unitários + 144 de integração, 0 falhas (4 do OSRM real pulados no CI; rodam com
-`OSRM_URL`). Ver números finais no handoff.
+**Build (2026-12-16, após o 2.5.7):** `./mvnw verify` — 287 testes unitários + 156 de integração, 0 falhas (4 do OSRM
+real pulados no CI; rodaram à parte com `OSRM_URL`: 4/4). Ver números finais no handoff.
 
 ## 2. Critérios de encerramento (CTO REVIEW 005 §14)
 | Critério | Situação |
@@ -65,6 +66,19 @@ aguarda aprovação do PO). Encerramento da fase depende da revisão do CTO e da
   `di.optimization.*`, `di.geocoding.*`).
 - Decisões do §3.
 
-## 6. Commits da fase (locais, sem push)
-`5d4892f` 2.5.1 · `e75ba1f` 2.5.2–2.5.3 · `9f542cb` 2.5.4–2.5.5 · 2.5.6 (este encerramento). Anteriores já na `main`
-remota: 2.1 `5ac9257`, 2.2 `6e719dc`, 2.3 `cb41cac`, CTO REVIEW 004 `e0842c0`, 2.4 `891e5f9`.
+## 6. Commits da fase
+Na `main` remota: 2.1 `5ac9257`, 2.2 `6e719dc`, 2.3 `cb41cac`, CTO REVIEW 004 `e0842c0`, 2.4 `891e5f9`, 2.5.1 `5d4892f`,
+2.5.2–2.5.3 `e75ba1f`, 2.5.4–2.5.5 `9f542cb`, 2.5.6 `324daca`, regras de eficiência `2e94a30`.
+Locais (branch `fix/backend-hardening`, sem push): ver §7.
+
+## 7. Ciclo 2.5.7 — Final Backend Hardening (CTO REVIEW 006)
+Problemas reproduzidos e corrigidos antes de abrir a Fase 3 (detalhes em `LAST_SESSION.md` e `BACKLOG.md` EPIC-R6):
+- **P0:** proposta de otimização continuava aplicável depois de mudar partida, destino ou `endMode` (a revisão da rota
+  ignorava o plano). Corrigido com trigger (V12); respostas devolvem a revisão atual.
+- **P1:** geocodificação podia ficar `PENDING` para sempre; agora termina em `FAILED`, com nova tentativa e pino manual.
+- **P1:** memória privada colidia entre homônimos e entradas diferentes; agora só é aplicada sozinha com tudo igual.
+- **P1:** fila: tentativa antiga da mesma instância interferia na nova; cancelamento esperava o limite do OR-Tools; teto
+  global furava com usuários simultâneos; entradas inválidas davam 500.
+
+Ressalvas que continuam: o cancelamento não interrompe uma chamada ao OSRM já em curso; memórias gravadas antes do
+2.5.7 deixam de ser aplicadas sozinhas (viram sugestão ou nada); offline/sincronização não implementados.

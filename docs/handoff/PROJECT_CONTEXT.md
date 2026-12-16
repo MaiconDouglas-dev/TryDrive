@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-15 · Fase atual: **2 — Routing Engine, ciclos 2.1–2.5.6 implementados; encerramento aguarda revisão do CTO e aprovação do PO** (`docs/handoff/PHASE2_REVIEW.md`). Fase 3 não iniciada._
+_Atualizado: 2026-12-16 · Fase atual: **2 — Routing Engine, ciclos 2.1–2.5.7 implementados; encerramento aguarda revisão do CTO e aprovação do PO** (`docs/handoff/PHASE2_REVIEW.md`). Fase 3 não iniciada._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -12,7 +12,7 @@ executa com estados auditáveis e (depois) otimiza, funciona offline, lembra end
 (`backend-ci`, `./mvnw verify`) verde em todos os merges. Fluxo: branch `feat/…` → merge fast-forward na `main` quando o
 PO pede → CI → branch apagada.
 
-**Estado (2026-12-15):**
+**Estado (2026-12-16):**
 - **Fase 1 concluída** (7 ciclos): identity, users, vehicles, addresses (parser BR + importação), routes (rotas,
   paradas, encomendas, versões, estados), subscriptions (planos/entitlements), varredura automática de BOLA, logs sem
   PII. Resumo: `docs/handoff/PHASE1_REVIEW.md`.
@@ -32,12 +32,18 @@ PO pede → CI → branch apagada.
   geografia ou pelo usuário; 2.5.4–2.5.5 fila PostgreSQL + API assíncrona (`/routes/{id}/optimizations`), limites,
   idempotência, cancelamento, recuperação, reotimização, versões imutáveis, explicação estruturada; 2.5.6 ponta a ponta
   real 10–200 endereços (`docs/research/END_TO_END_BENCHMARK.md`), OpenAPI (`docs/api/openapi.json`), plano mobile
-  (`docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md`).
+  (`docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md`). Na `main` remota desde 2026-12-16 (`324daca`).
+- **Ciclo 2.5.7 — Final Backend Hardening (CTO REVIEW 006, 2026-12-16, branch `fix/backend-hardening`, sem push):**
+  revisão da rota também muda com o plano (V12) e as respostas trazem a revisão atual; geocodificação com estado final
+  `FAILED`, nova tentativa (`POST /imports/{id}/geocoding/retry`) e fencing das tentativas antigas (V13); chave da
+  memória com bairro/UF e complemento à parte, memória ambígua só sugerida (V14); fila de otimização com fencing por
+  tentativa, cancelamento que interrompe o OR-Tools, teto global sob concorrência e 400 para entradas inválidas.
+  Detalhes e números: `docs/handoff/LAST_SESSION.md`.
 - 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
-  `optimization`, `geocoding`), 11 migrações Flyway (V9–V11 no ciclo 2.5), fronteiras verificadas pelo Spring Modulith.
+  `optimization`, `geocoding`), 14 migrações Flyway (V9–V11 no ciclo 2.5, V12–V14 no 2.5.7), fronteiras verificadas pelo Spring Modulith.
 - Geocodificação (2.4): CNEFE de São Paulo + Campinas carregado localmente (fora do Git; `infrastructure/geocoding/`),
-  `CnefeGeocoder` com candidatos, precisão e confiança; medido em `docs/research/GEOCODING_RESEARCH.md` §8. Ainda sem
-  API e sem ligação com a importação/paradas. Licença comercial do CNEFE a confirmar.
+  `CnefeGeocoder` com candidatos, precisão e confiança; medido em `docs/research/GEOCODING_RESEARCH.md` §8. Ligado à
+  importação e às paradas no ciclo 2.5. Licença comercial do CNEFE a confirmar.
 - Sem app mobile ainda (Fase 3).
 
 **Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito

@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Fixed (ciclo 2.5.7 — CTO REVIEW 006, 2026-12-16)
+- Revisão da rota passa a mudar com o plano (partida, destino, `endMode`, veículo, data, arquivamento; V12): proposta
+  antiga não é aplicada; respostas de planejamento devolvem a revisão atual.
+- Geocodificação: estado final `FAILED` (V13), `POST /imports/{id}/geocoding/retry`, pino manual a partir de `FAILED`,
+  resultado de tentativa antiga descartado.
+- Memória de endereços: chave com bairro e UF, complemento à parte (V14); memória ambígua vira sugestão
+  (`USER_MEMORY`, `MEMORY_NEEDS_CONFIRMATION`).
+- Fila de otimização: fencing por tentativa, cancelamento interrompe o OR-Tools (`Solver.makeCustomLimit`), teto global
+  respeitado com pedidos simultâneos, 400 para `currentPosition` fora de faixa e `constraint` desconhecida.
 ### Added (ciclo 2.5 — CTO REVIEW 005, 2026-12-15)
 - 2.5.1: grupos espaciais por número (V9), consulta com UF/bairro/complemento, sufixo/KM/lote, `MATCHED` estrito,
   ordem determinística, `NOT_LOADED`/`UNAVAILABLE`, proveniência, limiares configuráveis.
