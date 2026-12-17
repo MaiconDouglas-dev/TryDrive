@@ -35,12 +35,16 @@ configurados; largura máxima de 440 pt em telas largas; mensagens de erro inlin
 | success | `#34C759` | `#1E7F35` ¹ | |
 | warning | `#FF9F0A` | `#A35100` ¹ | |
 | error | `#FF453A` | `#C8102E` ¹ | |
-| outline | `#8E8E93` ² | `#8A8A90` | borda de campos e botões secundários |
+| outline | `#8E8E93` ² | `#8A8A90` | setas, borda de botões secundários |
+| fieldOutline ³ | `#6C6C70` | `#929296` | borda de campos em repouso (foco: 2 px no destaque) |
 | separator | `#38383A` | `#E3E3E8` | divisórias (decorativas) |
 
 ¹ **Ajuste de contraste** (a revisão pediu): no claro, os valores pedidos (`#34C759`, `#FF9F0A`, `#FF453A`) dão 2,2; 2,1
 e 3,4 contra o fundo e não servem como texto. Os ajustados passam de 4,5:1. O verde-limão sobre branco dá 1,28, por
 isso o texto de destaque no claro é oliva (`#4A6B00`, 5,7:1). ² `#636366` dava 2,8:1 contra o fundo escuro.
+³ **3.1.4 (CTO REVIEW 010, M2 — "menor peso visual das bordas"):** borda de campo mais leve, ainda ≥ 3:1 com a
+superfície do campo: escuro 3,25:1 sobre `#1C1C1E`, claro 3,10:1 sobre branco (WCAG 1.4.11). Nenhuma imagem de
+referência foi fornecida para `docs/design/references/`; os ajustes seguem o texto da revisão.
 
 ### Contraste (WCAG, calculado)
 | Par | Razão | Mínimo |
@@ -48,7 +52,7 @@ isso o texto de destaque no claro é oliva (`#4A6B00`, 5,7:1). ² `#636366` dava
 | texto escuro sobre botão verde-limão | 14,7 | 4,5 |
 | textos dos dois temas sobre fundo e superfície | ≥ 4,5 | 4,5 |
 | sucesso/aviso/erro/destaque (claro, ajustados) | 4,7 / 5,2 / 5,4 / 5,7 | 4,5 |
-| borda de campo (claro sobre branco / escuro sobre fundo) | 3,4 / 6,0 | 3 (componente) |
+| borda de campo `fieldOutline` (claro sobre branco / escuro sobre superfície) | 3,1 / 3,25 | 3 (componente) |
 
 O teste `textContrastGuideline` do Flutter roda sobre o catálogo inteiro nos dois temas.
 
@@ -74,15 +78,22 @@ preditivo no Android). Não usamos um tema Cupertino separado: o mesmo visual na
 | Componente | Estados cobertos |
 |---|---|
 | `TdPrimaryButton` | normal, pressionado, desabilitado, carregando (com rótulo para leitor de tela), vibração leve ao tocar |
-| `TdSecondaryButton`, `TdTextButton`, `TdIconButton` | idem; ícone exige rótulo acessível |
+| `TdSecondaryButton`, `TdTextButton`, `TdIconButton` | idem; ícone exige rótulo acessível; `TdSecondaryButton(destructive:)` usa a cor de erro (nunca o verde-limão) para ações irreversíveis |
 | `TdTextField`, `TdPasswordField` | foco (borda de destaque 2 px), erro abaixo do campo, desabilitado; senha sem sugestões e com mostrar/ocultar |
-| `TdGroupedSection`, `TdSettingsTile` | cabeçalho anunciado como título, valor à direita (até 45% da largura), destrutivo |
+| `TdGroupedSection`, `TdSettingsTile` | cabeçalho anunciado como título, valor à direita (até 45% da largura), destrutivo; sem `onTap` = informativo, sem seta |
+| `TdChoiceTile` (3.1.4) | escolha única com marca à direita; anunciado como selecionado/não selecionado |
+| `TdSwitchTile` (3.1.4) | interruptor nativo de cada plataforma |
+| `TdHapticsScope` (3.1.4) | liga/desliga a vibração dos componentes (Ajustes → Sons e vibrações) |
 | `TdScreenHeader` | título grande como cabeçalho |
 | `TdLoadingIndicator`, `TdInlineMessage`, `TdErrorView` | carregando, sucesso, aviso, erro, tentar de novo; anunciados ao aparecer |
 | `showTdConfirmDialog`, `showTdBottomSheet` | diálogo adaptativo; painel com alça, safe area e teclado |
 | `TdBrandMark` | marca provisória; a mesma geometria gera as splashes nativas |
 
-**Catálogo:** `Ferramentas de desenvolvimento → Catálogo de componentes`, só em `dev` e fora de builds de release
+**Ações em linhas de lista** (3.1.4): o botão de ação vai **abaixo** do texto, não à direita — à direita não cabia
+em 320 pt com texto 2,0× (o teste de responsividade de Ajustes pegou isso).
+
+**Catálogo:** `Ajustes → Desenvolvimento → Ferramentas de desenvolvimento → Catálogo de componentes` (saiu da tela de
+entrar no 3.1.4), só em `dev` e fora de builds de release
 (a rota nem existe nos outros ambientes). Os golden tests (`test/design/goldens/`) fixam o catálogo nos dois temas.
 
 ## 5. Splash e marca

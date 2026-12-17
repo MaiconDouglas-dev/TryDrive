@@ -103,13 +103,17 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1116 | Resposta de sessão antiga não chega à nova | 200/4xx/5xx de A depois do login de B é descartado; pedidos de A cancelados no logout; providers por geração | P0 | ✅ 3.1.3 |
 | US-1117 | Recuperação de senha segura | resposta uniforme, token com hash, uso único, 30 min, limite, revoga sessões; 503 sem provedor de e-mail | P0 | ✅ 3.1.3 (envio real depende de provedor) |
 | US-1118 | Login social validado no servidor | assinatura/emissor/audiência/validade, uso único, nonce Apple, sem vínculo automático por e-mail | P0 | ✅ 3.1.3 (ADR-0009 proposta) |
-| US-1119 | Vincular Google/Apple a uma conta existente provando a posse | login com senha antes de vincular; desvincular | P1 | ⏳ 3.1.4 |
+| US-1119 | Vincular Google/Apple a uma conta existente provando a posse | login com senha antes de vincular; desvincular | P1 | ✅ 3.1.4 (código pronto; Google/Apple aguardam credenciais) |
 | US-1120 | Credenciais reais Google/Apple, provedor de e-mail e domínio para links | ver MOBILE_IMPLEMENTATION_PLAN §10.3 | P0 | ⏳ PO |
 | US-1107 | Design system provisório | tokens, temas claro/escuro, componentes com estados, contraste ≥ 4,5, larguras 320–430 | P0 | ✅ 3.1.2 |
 | US-1109 | Sessão encerrada não volta e não vaza para outra conta | refresh antigo não grava após logout nem apaga sessão nova; pedido de A nunca repetido com B | P0 | ✅ 3.1.2 |
 | US-1110 | Splash nativa e estados de abertura | sem flash branco, sem atraso, sem rede; falha de leitura com "Tentar de novo" | P0 | ✅ 3.1.2 |
 | US-1111 | Navegação declarativa protegida | sem laços; logout limpa histórico; voltar do Android e gesto do iOS; dev só em dev | P0 | ✅ 3.1.2 |
 | US-1112 | Privacy by Design documentado | inventário, retenção proposta, exclusão/exportação, pontos jurídicos | P1 | ✅ 3.1.2 |
-| US-1113 | Configurações, privacidade e exclusão de conta | exportar/excluir dados; sessões | P1 | ⏳ 3.1.4 |
+| US-1113 | Configurações, privacidade e exclusão de conta | exportar/excluir dados; sessões | P1 | ✅ 3.1.4 |
+| US-1130 | Logout que não "volta" quando o armazenamento seguro falha | reabrir o app depois de falha não restaura a sessão | P0 | ✅ 3.1.4 |
+| US-1131 | Encerrar sessão derruba o acesso na hora (sem esperar o token expirar) | logout, todos os aparelhos, troca/redefinição de senha, exclusão | P0 | ✅ 3.1.4 (ADR-0010) |
+| US-1132 | Preferências: tema, aplicativo de navegação, vibração | tema aplicado na hora; navegação salva na conta | P1 | ✅ 3.1.4 (abrir o app de navegação: 3.4) |
+| US-1133 | Textos legais (termos, política) e decisões de retenção | links em Ajustes → Sobre; prazos aprovados | P1 | ⏳ PO + jurídico |
 | US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | ⏳ 3.2.2–3.2.3 |
 | US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |

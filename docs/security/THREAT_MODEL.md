@@ -59,3 +59,18 @@ impacto LGPD → comunicação à ANPD e titulares quando aplicável (prazo a co
 
 Pendências: limites por IP para `/optimizations` dependem do rate limit global; métricas (`di.optimization.*`,
 `di.geocoding.*`) não expostas publicamente (`management.endpoints` só `health,info`).
+
+## 7. Ciclo 3.1.4 — conta, sessões e privacidade (CTO REVIEW 010, ADR-0010)
+| Ameaça | Controle | Evidência |
+|---|---|---|
+| Access token roubado continua valendo após logout/troca de senha/exclusão | claim `sid` + validação da sessão e do status da conta a cada requisição | `AccountIT.logout…Immediately`, `logoutAll…`, `PasswordResetIT`, `tokenWithoutSessionClaimIsRejected` |
+| Encerrar sessão de outro usuário (BOLA) | busca por `(id, user_id)`; alheia ou inexistente = 404; a sessão da vítima segue ativa | `AccountIT.anotherAccountsSessionIsNotFound…`, `ApiSecuritySweepIT` |
+| Celular desbloqueado nas mãos de outra pessoa: exportar, excluir, vincular | identidade confirmada há ≤ 5 min (senha ou provedor vinculado); tentativas de senha limitadas por conta | `AccountIT.sensitiveOperationsRequireRecentAuthentication`, `deletionRequires…` |
+| Tomada de conta por e-mail igual no provedor | vínculo só com sessão ativa + token novo; identidade de outra conta = 409 `IDENTITY_IN_USE` | `AccountIT.linksAndUnlinks…` |
+| Ficar sem como entrar | último método não pode ser removido (409 `LAST_SIGN_IN_METHOD`) | `AccountIT.theLastSignInMethodCannotBeRemoved` |
+| Exportação vazar segredos ou dados de terceiros | SPI por módulo com campos escolhidos; destinatários só como contagem; `no-store` | `AccountIT.exportHasTheHoldersData…` |
+| Exclusão parcial deixa dados | remoção por cascata em uma transação; recibo sem e-mail; job repete falhas | `AccountIT.deletionRemovesEveryRow…`, `AccountDeletionGraceIT` |
+| Sessão reaparece no aparelho após logout com falha no Keychain/Keystore | registro "saiu" + marca em armazenamento comum bloqueiam a restauração; limpeza concluída no próximo início | `logout_persistence_test.dart` |
+
+Custo: +1 consulta por PK por requisição autenticada (ADR-0010). Pendências: rate limit de `/account/*` por IP
+herdado do limite global; medir o custo do validador em carga antes do beta.

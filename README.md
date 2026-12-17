@@ -14,7 +14,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 3 — Mobile MVP**: 3.1.1 ✅ · 3.1.2 ✅ · **3.1.3 (autenticação: e-mail/senha, recuperação, Google e Apple) implementado, aguarda revisão do CTO** · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Fase atual** | **Fase 3 — Mobile MVP**: 3.1.1 ✅ · 3.1.2 ✅ · 3.1.3 ✅ · **3.1.4 (Ajustes, sessões, privacidade, exportação e exclusão de conta) implementado, aguarda revisão do CTO** · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
 | **Última atualização deste README** | 2026-12-17 — ver [Histórico de alterações](#histórico-de-alterações) |
 
 > ⚠️ **Estado real (2026-12-17):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
@@ -22,6 +22,8 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 > OR-Tools), reotimização, versões e execução das entregas. O **app** (`apps/mobile`) tem a fundação técnica, o
 > design system (temas claro/escuro), a splash, a navegação protegida e a conta: entrar, criar conta e recuperar a senha
 > funcionam contra o backend local; Google e Apple estão prontos, mas só aparecem com as credenciais (pendência do PO).
+> Em **Ajustes** dá para ver a conta, trocar a senha, encerrar sessões de outros aparelhos, escolher tema e app de
+> navegação, exportar os próprios dados e excluir a conta de verdade (ciclo 3.1.4, aguarda revisão do CTO).
 > Recuperação de senha em produção depende de um provedor de e-mail (hoje responde "indisponível"). Telas de produto começam no 3.2.1.
 > Não há produção: a licença comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
 
@@ -64,6 +66,13 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
+| 2026-12-17 | 3.1.4 | Documentação: ADR-0010, contratos, modelo de dados, ameaças, privacidade (exclusão e exportação), design system, plano mobile, capturas reais em `docs/handoff/evidence/ciclo-3.1.4/` e handoff da CTO REVIEW 010 | `docs: ciclo 3.1.4…` (o hash muda no próprio commit) |
+| 2026-12-17 | 3.1.4 | Correção no app: um campo vazio (`null`) vindo do servidor derrubava telas como a de sessões; achado por um teste do app contra o backend real | `3a78209` |
+| 2026-12-17 | 3.1.4 | **Tela de Ajustes no app**: conta, troca de senha, sessões por aparelho, métodos de acesso, tema, app de navegação, vibração, privacidade, exportar dados e excluir conta | `805b604` |
+| 2026-12-17 | 3.1.4 | Design: bordas de campo mais leves, botão de ação destrutiva, opções e interruptores de lista; em tela estreita o valor desce para baixo do título | `1d202aa` |
+| 2026-12-17 | 3.1.4 | Correção de segurança: sair da conta não "volta" na reabertura mesmo se o armazenamento do aparelho falhar | `188400f` |
+| 2026-12-17 | 3.1.4 | Contrato da API e cliente do app atualizados para conta e sessões | `7e91249` |
+| 2026-12-17 | 3.1.4 | **Conta no backend**: encerrar sessão derruba o acesso na hora, exportação dos dados do titular (sem segredos nem dados de destinatários) e exclusão real da conta com recibo sem e-mail | `3839eef` |
 | 2026-12-17 | 3.1.3 | Documentação: contratos, privacidade do login social, configuração pendente (Google, Apple, e-mail, domínio), capturas reais em `docs/handoff/evidence/ciclo-3.1.3/` e handoff da CTO REVIEW 009 | `docs: ciclo 3.1.3…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.1.3 | O início provisório mostra o plano da conta (primeira chamada protegida), o que permite testar a "sessão expirada" de ponta a ponta | `ae8fa6c` |
 | 2026-12-17 | 3.1.3 | **Telas de conta no app**: entrar, criar conta (já entra sozinha), esqueci a senha e nova senha; botões Google/Apple só com configuração | `195c263` |
@@ -180,7 +189,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
 | **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | ✅ Concluída |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | 🟡 Em andamento — 2.1 a 2.3 ✅ |
-| 3 — Mobile MVP | App Flutter offline-first | 🟡 3.1.1 ✅ · 3.1.2 ✅ · 3.1.3 em revisão |
+| 3 — Mobile MVP | App Flutter offline-first | 🟡 3.1.1 ✅ · 3.1.2 ✅ · 3.1.3 ✅ · 3.1.4 em revisão |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
 | 5 — Monetização | Pagamentos, publicação, landing page | ⏳ |
 | 6 — Inteligência | Address/Predictive/Parking/Package/Financial Intelligence, Copiloto IA | ⏳ |

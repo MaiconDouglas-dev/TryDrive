@@ -47,15 +47,38 @@ armazenamento e no transporte · isolamento entre usuários · transparência.
   excluir conta criada com Apple, revogar o token na Apple (`/auth/revoke`, exigência da App Store); informar na
   política de privacidade o uso de Google/Apple como meio de login.
 
-## 4. Exclusão e exportação
-- Exclusão de conta: apagar perfil, veículos, rotas, lotes, memórias e sessões; revogar todos os refresh tokens.
-  Backend já revoga todas as sessões (`/auth/logout-all`); a exclusão completa é tarefa do ciclo 3.1.4 + backend.
-- Exportação: rotas e endereços em formato legível (CSV/JSON) — a especificar no 3.1.4.
+## 4. Exclusão e exportação (✅ ciclo 3.1.4 — ADR-0010)
+- **Exclusão de conta** (Ajustes → Excluir conta): consequências → digitar EXCLUIR → confirmar → identidade recente →
+  acesso bloqueado e todas as sessões revogadas na hora → remoção física de tudo que pertence à conta → limpeza do
+  aparelho → resultado real na tela (`COMPLETED`, ou `PENDING` se houver carência — nunca diz "apagado" antes).
+
+  | Categoria (tabela) | Tratamento | Por quê |
+  |---|---|---|
+  | `app_user`, `user_profile`, `vehicle`, `subscription` | **apagados** (cascata a partir de `app_user`) | dados do titular |
+  | `route`, `stop`, `parcel`, `route_version(_stop)`, `delivery_event`, `optimization_run` | **apagados** | operação do titular; contêm dados de destinatários |
+  | `import_batch`, `import_line`, `import_line_candidate`, `address_memory` | **apagados** | texto colado e endereços (terceiros) |
+  | `auth_session`, `refresh_token`, `password_reset_token`, `external_identity` | **apagados** (revogados antes) | credenciais e vínculos |
+  | `federated_nonce`, `federated_token_use` | sem dado do titular; expiram sozinhos | anti-replay |
+  | `account_deletion` | **retido** (id aleatório da conta, datas, status, resultado da Apple; sem e-mail, sem FK) | comprovar o atendimento ao pedido; prazo de guarda = decisão jurídica |
+  | Logs da aplicação | não contêm e-mail/endereço (`LogPrivacyIT`); podem conter o id da conta até expirarem | política de retenção de logs pendente |
+  | Backups do banco | contêm a conta até o backup expirar | política de backup pendente (não há backup de produção ainda) |
+
+  Carência (`di.identity.account-deletion.grace`): padrão técnico **0** (remoção imediata). Se o PO/jurídico definir
+  carência, a conta fica bloqueada e a resposta é `PENDING`, e o job (`purge-interval`, 5 min) remove no prazo;
+  falhas de remoção são repetidas pelo mesmo job (idempotente, transacional, isolado por conta).
+  Apple: revogação no servidor via `authorizationCode` novo (TN3194), sem guardar token; sem chave `.p8`, o app explica
+  a revogação manual. A exclusão nunca é bloqueada por isso.
+- **Exportação** (Ajustes → Exportar meus dados): JSON gerado na hora (nada guardado no servidor), entregue pela folha
+  de compartilhamento do sistema (o share_plus grava uma cópia temporária no cache do app só para a entrega). Inclui
+  conta, perfil, veículos, plano, rotas (com contagens) e metadados de importações. **Não inclui** senha/hash, tokens,
+  credenciais de provedor nem conteúdo de destinatários (só contagens) — exportar dados de terceiros depende de
+  avaliação jurídica (§7). Exige identidade confirmada há ≤ 5 min.
 - Logout no aparelho: apaga tokens do armazenamento seguro **antes** de qualquer rede (✅ 3.1.2) e, a partir do 3.4,
   o banco local criptografado.
 
 ## 5. Fluxo de atendimento ao titular (proposta)
-Pedido pelo app (Configurações → Privacidade, 3.1.4) ou e-mail do encarregado → confirmação de identidade pela própria
+Implementado no app (3.1.4): Ajustes → Privacidade explica dados e finalidades em linguagem simples, sem citar base
+legal nem afirmar conformidade com a LGPD. Pedido pelo app (Ajustes → Privacidade) ou e-mail do encarregado → confirmação de identidade pela própria
 sessão → execução automatizada (exportar/apagar) → registro mínimo do atendimento sem conteúdo dos dados. Prazo e canal
 definidos pelo jurídico.
 
@@ -67,3 +90,6 @@ nome nem telefone no MVP; o OCR extrai só endereço e identificador da encomend
 Base legal para endereços de destinatários; papéis (controlador/operador) entre entregador, plataforma de origem e
 TryDrive; prazos de retenção da §3; termos de uso e política de privacidade; encarregado (DPO); transferência
 internacional (se houver nuvem fora do Brasil); licença comercial do CNEFE (bloqueia produção).
+Novos no 3.1.4: carência da exclusão (hoje 0); prazo de guarda do recibo `account_deletion`; retenção de logs e
+backups com o id da conta excluída; incluir ou não, na exportação, dados de destinatários e eventos de entrega com
+posição; textos legais (termos, política) para os links de Ajustes → Sobre (ocultos até existirem).

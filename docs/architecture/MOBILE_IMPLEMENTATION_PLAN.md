@@ -124,9 +124,9 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 | Ciclo | Entrega |
 |---|---|
 | 3.1.1 ✅ | Fundação: config por ambiente, Dio, sessão com refresh único, erros, log seguro, pt-BR, cliente gerado, CI |
-| 3.1.2 🟡 | Design system (`DESIGN_SYSTEM.md`), splash nativa, estados de sessão, go_router, correções de sessão |
-| 3.1.3 | Auth: cadastro, login, recuperação, Apple e Google |
-| 3.1.4 | Configurações, segurança e privacidade |
+| 3.1.2 ✅ | Design system (`DESIGN_SYSTEM.md`), splash nativa, estados de sessão, go_router, correções de sessão |
+| 3.1.3 ✅ | Auth: cadastro, login, recuperação, Apple e Google |
+| 3.1.4 ✅ (revisão do CTO pendente) | Configurações, segurança e privacidade |
 | 3.2.1–3.2.4 | Home e inserção manual · câmera e OCR · leitura contínua · revisão das paradas |
 | 3.3 | Mapas e otimização |
 | 3.4 | Execução, navegação externa e offline (Drift + fila idempotente) |
@@ -166,7 +166,28 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 | E-mail | Contratar provedor transacional (SES, Postmark, Resend…) e implementar o adaptador da porta `PasswordResetMailer` | backend: `PASSWORD_RESET_MAIL_ADAPTER`; hoje `dev-outbox` (arquivo em `target/dev-mail`) e `none` em produção (503) |
 | Domínio | Domínio próprio para App Links/Universal Links do link de recuperação | `PASSWORD_RESET_LINK_BASE` |
 
+| Apple (revogação, 3.1.4) | Key *Sign in with Apple* (`.p8`), Team ID e Key ID para o servidor gerar o client secret e chamar `/auth/token` + `/auth/revoke` (TN3194). **Adaptador ainda não implementado**: a porta `AppleCredentialRevoker` responde `NOT_CONFIGURED` e o app orienta a revogação manual | backend (segredo só por variável de ambiente / cofre) |
+
 Nenhum segredo vai para o repositório: client IDs são públicos; chaves do provedor de e-mail, só por variável de ambiente.
+
+### 10.4 Ajustes, segurança e privacidade (implementado no 3.1.4)
+- **Ajustes** (engrenagem no início provisório): Conta (Minha conta, Métodos de acesso, Segurança e sessões),
+  Preferências (Aparência, Aplicativo de navegação, Sons e vibrações), Privacidade (Centro de privacidade, Exportar,
+  Excluir conta, Permissões — informativo: nenhuma em uso), Sobre (versão; termos/política ocultos até existirem),
+  Desenvolvimento (só `dev`) e Sair da conta.
+- **Preferências do aparelho** (`core/preferences`, shared_preferences): tema (sistema/claro/escuro, lido antes do
+  primeiro quadro) e vibração (`TdHapticsScope`). Sons: o app ainda não emite, então não há controle.
+  **Preferências da conta** (`/me`): nome de exibição e app de navegação (Apple Maps só no iOS). `profile.theme` existe
+  no servidor e não é usado pelo app (tema é do aparelho).
+- **Identidade recente**: `withRecentAuthentication` repete uma vez a ação depois de pedir a senha (ou o provedor
+  vinculado) quando o servidor responde 403 `REAUTHENTICATION_REQUIRED`.
+- **Exportação**: share_plus (folha de compartilhamento do sistema; cópia temporária no cache do app). Dependência
+  nova justificada: é o único jeito de entregar o arquivo ao usuário nos dois sistemas sem pedir permissão de
+  armazenamento.
+- **Exclusão**: sai da conta pelo caminho seguro de logout (`endedRemotely`) e mostra o resultado real na tela de
+  entrar (excluída ou pendente; revogação manual da Apple quando o servidor não pôde revogar).
+- **Logout com falha no armazenamento seguro** (CTO REVIEW 010, 1.1): registro "saiu" + marca em armazenamento comum
+  impedem a sessão de reaparecer; a limpeza termina no próximo início; o app avisa quando não pôde garantir.
 
 ## 11. Riscos e decisões pendentes
 - Provedor de tiles do mapa (custo e licença) — decisão do PO.

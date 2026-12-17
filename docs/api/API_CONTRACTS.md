@@ -23,6 +23,7 @@ O arquivo é gerado do código (`OpenApiExportIT`) e consumido pelo cliente Dart
 - Erros: `application/problem+json` com o schema `Problem` (`status` e `code` obrigatórios). Toda operação protegida
   declara 401; 403/422/429/503 só onde os serviços os produzem; 429/503 com `Retry-After`.
 - Campo não obrigatório é **opcional e anulável** (`type: [X, "null"]`): o servidor envia `null` explícito.
+  O cliente Dart trata `null` em enum como ausente (pós-processamento em `tool/generate_api.sh`, ciclo 3.1.4).
   Obrigatórios de entrada (Bean Validation) continuam obrigatórios.
 - `operationId` = funcionalidade + método (`optimizationCreate`), uma tag por controller (`Import` → `AddressImport`).
 
@@ -30,10 +31,10 @@ O arquivo é gerado do código (`OpenApiExportIT`) e consumido pelo cliente Dart
 | Método | Caminho | Corpo → Resposta |
 |---|---|---|
 | POST | `/auth/register` ✅ | `{email,password}` → 201 `{userId}` |
-| POST | `/auth/login` ✅ | `{email,password,deviceLabel?}` → 200 `TokenResponse` |
+| POST | `/auth/login` ✅ | `{email,password,deviceLabel?,platform?}` → 200 `TokenResponse` (`platform`: `ANDROID`/`IOS`/`OTHER`, 3.1.4) |
 | POST | `/auth/refresh` ✅ | `{refreshToken}` → 200 `TokenResponse` (rotação) |
 | POST | `/auth/logout` ✅ | `{refreshToken}` → 204 (idempotente) |
-| POST | `/auth/logout-all` ✅ | Bearer → 204 (revoga todos os refresh do usuário) |
+| POST | `/auth/logout-all` ✅ | Bearer → 204 (revoga todas as sessões do usuário; access tokens param de valer na hora, 3.1.4) |
 | POST | `/auth/password/forgot` ✅ 3.1.3 | `{email}` → 202 igual para qualquer e-mail; 429 por IP; **503 `PASSWORD_RESET_UNAVAILABLE`** sem provedor de e-mail (produção hoje) |
 | POST | `/auth/password/reset` ✅ 3.1.3 | `{token,newPassword}` → 204; 400 `RESET_TOKEN_INVALID` (inválido/usado) ou `RESET_TOKEN_EXPIRED`; 400 `WEAK_PASSWORD` (não gasta o token); revoga todas as sessões |
 | POST | `/auth/federated/nonce` ✅ 3.1.3 | → 201 `{nonce, expiresAt}` (uso único, 10 min) |
@@ -47,11 +48,14 @@ pelo login social não tem senha: login por senha responde `INVALID_CREDENTIALS`
 verificação depende do provedor de e-mail).
 
 `TokenResponse`: `{tokenType:"Bearer", accessToken, expiresIn (s), refreshToken, refreshTokenExpiresAt}`.
-- **Access token:** JWT RS256, 15 min, header `kid`, claims `iss, sub (userId), iat, exp, jti`. Sem e-mail ou outro dado pessoal.
+- **Access token:** JWT RS256, 15 min, header `kid`, claims `iss, sub (userId), sid (sessão), iat, exp, jti`. Sem
+  e-mail ou outro dado pessoal. Desde o ciclo 3.1.4 (ADR-0010) cada requisição confere se a sessão `sid` está ativa e
+  a conta `ACTIVE`; token sem `sid` é recusado (401).
 - **Refresh token:** opaco (32 bytes aleatórios, base64url, 43 caracteres), 30 dias; o banco guarda só o SHA-256.
   Cada uso gera um novo e invalida o anterior. Reapresentar um token já trocado revoga a família inteira (todas as
   sessões daquele login), e o usuário precisa entrar de novo.
-- **Logout:** o access token já emitido continua válido até expirar (≤ 15 min). Aceito pela ADR-0007.
+- **Logout, sair de todos, redefinir/trocar senha, encerrar aparelho, conta desativada ou excluída:** o access token
+  já emitido para de valer **na próxima requisição** (ADR-0010; substitui a janela de 15 min da ADR-0007).
 
 | Erro | HTTP | `code` |
 |---|---|---|
@@ -63,6 +67,35 @@ verificação depende do provedor de e-mail).
 | Refresh inválido, expirado, revogado ou reutilizado | 401 | `INVALID_REFRESH_TOKEN` |
 | Sem Bearer / Bearer inválido | 401 + `WWW-Authenticate: Bearer` | — |
 | 5 falhas de login na conta em 15 min, ou 30 req/min por IP em `/auth/*` | 429 + `Retry-After` | `RATE_LIMITED` |
+
+## Conta, sessões e privacidade (ciclo 3.1.4 ✅ — ADR-0010)
+Todos com Bearer e escopo do próprio usuário (`ApiSecuritySweepIT`). 🔒 = exige identidade confirmada há ≤ 5 min
+(`di.identity.recent-auth-window`); sem isso, **403 `REAUTHENTICATION_REQUIRED`**.
+
+| Método | Caminho | Corpo → Resposta |
+|---|---|---|
+| GET | `/account` | → `{id, email, createdAt, emailVerified, hasPassword}` |
+| POST | `/account/reauthenticate` | `{password}` → 204; 401 `INVALID_CREDENTIALS`; 429 por conta |
+| POST | `/account/reauthenticate/{google\|apple}` | `{idToken, nonce?}` (provedor **vinculado**) → 204 |
+| POST | `/account/password` | `{currentPassword, newPassword}` → 204, encerra as **outras** sessões; 401 senha atual errada; 400 `WEAK_PASSWORD`; 409 `PASSWORD_NOT_SET` / `PASSWORD_UNCHANGED` |
+| GET | `/account/sessions` | → `[{id, deviceLabel, platform, createdAt, lastSeenAt, current}]` (sem tokens) |
+| DELETE | `/account/sessions/{id}` | → 204 (idempotente se já encerrada); 404 inexistente **ou de outro usuário** |
+| POST | `/account/sessions/revoke-others` | → 200 `{revoked}`; a sessão atual continua |
+| GET | `/account/sign-in-methods` | → `{password, linked:[{provider, linkedAt, lastLoginAt, privateRelayEmail}], available:[GOOGLE\|APPLE]}` |
+| POST | `/account/sign-in-methods/{provider}` 🔒 | `{idToken, nonce?}` → 204 (idempotente se já desta conta); 409 `IDENTITY_IN_USE` (de outra conta) / `PROVIDER_ALREADY_LINKED`; **nunca** vincula por e-mail igual |
+| POST | `/account/sign-in-methods/{provider}/unlink` 🔒 | `{appleAuthorizationCode?}` → 200 `{appleRevocation}`; 404 não vinculado; 409 `LAST_SIGN_IN_METHOD` |
+| POST | `/account/export` 🔒 | → 200 JSON (`Content-Disposition: attachment; filename="trydrive-meus-dados.json"`, `Cache-Control: no-store`) |
+| POST | `/account/deletion` 🔒 | `{confirmation:"EXCLUIR", appleAuthorizationCode?}` → 202 `{status: COMPLETED\|PENDING, requestedAt, purgeAfter, completedAt?, appleRevocation}`; 400 confirmação errada |
+
+`appleRevocation`: `NOT_APPLICABLE` (sem Apple), `REVOKED`, `NOT_CONFIGURED` (sem chave `.p8` no servidor — o app
+orienta a revogação manual), `FAILED`. A exclusão **nunca** é bloqueada por isso.
+
+**Exportação** (`format: "trydrive.personal-data-export"`, `formatVersion: 1`, `generatedAt`): `account` (id, e-mail,
+criação, e-mail verificado, tem senha, métodos de acesso sem identificador do provedor, sessões ativas sem tokens), `data.profile`, `data.vehicles`, `data.subscriptions`, `data.routes` (rotas com
+contagens de paradas/encomendas/entregues), `data.imports` (metadados dos lotes), `notIncluded` (o que ficou de fora e
+`thirdPartyRecordCounts`: paradas, encomendas, eventos de entrega, linhas de importação, memórias de endereço).
+Nunca inclui senha/hash, tokens, credenciais de provedor, segredos, dados de outros usuários nem conteúdo de
+destinatários.
 
 ## Usuário e veículos
 | Método | Caminho | Corpo → Resposta |

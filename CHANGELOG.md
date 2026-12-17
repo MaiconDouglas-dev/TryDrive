@@ -4,6 +4,21 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 3.1.4 — Settings, Security & Privacy, CTO REVIEW 010, 2026-12-17)
+- Tela de Ajustes (Conta, Preferências, Privacidade, Sobre, Sair) com Minha conta, troca de senha com
+  reautenticação, Segurança e sessões (encerrar uma, as outras ou todas), Métodos de acesso (Google/Apple prontos,
+  desligados sem credenciais), Aparência, Aplicativo de navegação, Sons e vibrações, Centro de privacidade,
+  Exportar meus dados (JSON pela folha de compartilhamento) e Excluir conta.
+- Backend: `/api/v1/account` (12 endpoints), sessões revogáveis `auth_session` + claim `sid` (ADR-0010), autenticação
+  recente (403 `REAUTHENTICATION_REQUIRED`), SPI `PersonalDataContributor`, exclusão idempotente com recibo sem
+  e-mail e purga agendada. Migration V17.
+- Componentes: botão destrutivo, `TdChoiceTile`, `TdSwitchTile`, feedback tátil; token `fieldOutline`.
+### Fixed (ciclo 3.1.4)
+- Logout podia ser revertido na reabertura quando o armazenamento seguro falhava ao apagar.
+- Access token continuava válido até expirar depois de logout, troca de senha ou exclusão.
+- Cliente Dart quebrava ao receber `null` num enum (47 pontos; pós-processamento `tool/patch_nullable_enums.dart`).
+- Seleção de opção não era anunciada a leitores de tela; títulos quebravam no meio da palavra em 320 pt.
+- Textos de recuperação de senha prometiam e-mail e prazo fixo.
 ### Added (ciclo 3.1.3 — Authentication & Account Foundation, CTO REVIEW 009, 2026-12-17)
 - Telas de entrar, criar conta (entra sozinha depois), esqueci a senha e nova senha; aviso de sessão expirada.
 - Backend: `POST /auth/password/forgot|reset` (token de uso único com hash, 30 min, revoga sessões; adaptador de

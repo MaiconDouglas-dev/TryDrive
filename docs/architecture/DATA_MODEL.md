@@ -134,3 +134,14 @@ erDiagram
 Restrições: uma otimização ativa por rota (índice único parcial em `QUEUED/RUNNING`); `(user_id, idempotency_key)`
 único; FK composta `(route_id, user_id)` → `route`; ponto obrigatório quando `geo_status` ∈ {LOCATED, MANUAL}.
 Dados públicos (`geo`) sem FK para dados de usuário.
+
+## 8. Ciclo 3.1.4 — sessões e exclusão de conta (V17, ADR-0010)
+| Tabela | Colunas principais | Notas |
+|---|---|---|
+| `auth_session` | id (= `family_id` do refresh), user_id → `app_user` ON DELETE CASCADE, device_label, platform (`ANDROID`/`IOS`/`OTHER`), created_at, last_seen_at, reauthenticated_at, revoked_at, revoke_reason, version | uma linha por login; o access token leva `sid`; índice `ix_auth_session_user_active` (sessões ativas por usuário); backfill das famílias de refresh ativas |
+| `account_deletion` | id, user_id (**sem FK**, único), status (`PENDING`/`COMPLETED`), requested_at, purge_after, completed_at, attempts, apple_revocation | recibo mínimo do pedido; sem e-mail; índice `ix_account_deletion_due` para o job |
+
+Mudanças em restrições: `app_user.status` ganha `DELETION_PENDING` (`ck_app_user_status`); `refresh_token.revoke_reason`
+ganha `PASSWORD_CHANGED`, `REVOKED_BY_USER`, `ACCOUNT_DELETION`. Migrações anteriores não foram alteradas.
+Exclusão: todas as tabelas com dado do titular já tinham `ON DELETE CASCADE` até `app_user` (conferido no banco,
+inclusive `optimization_run` via `route`); a remoção é um `DELETE` em `app_user` filtrado por `DELETION_PENDING`.

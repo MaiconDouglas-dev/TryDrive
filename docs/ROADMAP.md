@@ -7,7 +7,7 @@ _Atualizado 2026-12-17 · Não avançar de fase sem aprovação do PO. Estimativ
 | **0 Discovery** ✅ | Fundação | Docs, ADRs propostas, custos, MCPs | — | Aprovação do PO/CTO |
 | **1 Core Backend** ✅ (aguardando aprovação; ver handoff/PHASE1_REVIEW.md) | API básica segura | Scaffold Spring Boot + Compose (PostGIS) + Flyway + CI; identity, users, vehicles, addresses (parser BR + dedupe), deliveries (estados), routes (versões manuais), subscriptions (entitlements); testes BOLA; PostgreSQL MCP read-only | ADRs 0001/0002/0007/0008 aceitas; Docker ativo | Fluxo "importar colagem → paradas → ordem manual" via API, testes verdes no CI |
 | **2 Routing Engine** ✅ (aprovada pelo CTO, REVIEW 007) | Otimização confiável | OSRM regional em Compose; portas + adapter OSRM; geocoding (benchmark de 2–3 provedores com dados sintéticos); OR-Tools + validador + baseline; reotimização; benchmarks 10/20/50/100/200 | Fase 1; ADRs 0003/0004/0005 | Relatório de benchmark reproduzível; nenhuma rota inválida marcada ótima |
-| **3 Mobile MVP** 🟡 (3.1.1 ✅, 3.1.2 ✅, 3.1.3 em revisão) | App utilizável | Flutter, design system, auth (e-mail, Apple, Google), home, inserção manual, câmera + OCR local, leitura contínua de etiquetas, revisão de paradas, mapa, execução offline, navegação externa, reotimização | Fases 1–2; ADR-0006 | Rota completa executada offline em emulador e aparelho real |
+| **3 Mobile MVP** 🟡 (3.1.1 ✅, 3.1.2 ✅, 3.1.3 ✅, 3.1.4 em revisão) | App utilizável | Flutter, design system, auth (e-mail, Apple, Google), home, inserção manual, câmera + OCR local, leitura contínua de etiquetas, revisão de paradas, mapa, execução offline, navegação externa, reotimização | Fases 1–2; ADR-0006 | Rota completa executada offline em emulador e aparelho real |
 | **4 Beta** | Campo | 5–20 entregadores, métricas, correções, financeiro básico, auditoria do APK com REA, revisão LGPD | Fase 3; parecer jurídico | Métricas de sucesso coletadas; crash-free > meta |
 | **5 Monetização** | Receita | Pagamentos (lojas/Stripe/Mercado Pago a avaliar), planos ativos, publicação, observabilidade, suporte, landing page | Fase 4 | Primeiros assinantes pagantes |
 | **6 Inteligência** | Diferenciais | Address Intelligence, Predictive (regras + estatística), Smart Parking, Package Intelligence, Financial Intelligence, Copiloto IA | Dados reais | Ganho mensurável vs. baseline |
@@ -33,7 +33,8 @@ _Atualizado 2026-12-17 · Não avançar de fase sem aprovação do PO. Estimativ
 | 2.5.7 | Final Backend Hardening (CTO REVIEW 006): revisão da rota cobre o plano, geocodificação com `FAILED` + nova tentativa + fencing, chave da memória sem colisões, fila com fencing por tentativa, cancelamento real do OR-Tools, teto global sob concorrência, 4xx para entradas inválidas, contratos e OpenAPI | EPIC-R6 | ✅ (2026-12-16; na `main` `3c7c2b1`; aprovado na CTO REVIEW 007) |
 | 3.1.1 | Mobile Foundation (CTO REVIEW 007): OpenAPI fiel (usuário fora dos parâmetros, 201/202/204, Bearer, Problem, opcionais anuláveis), replay idempotente com aprovações, fundação Flutter (config, Dio, sessão com refresh único, erros, log seguro, pt-BR), cliente Dart gerado, CI mobile | EPIC-11 | ✅ Android (emulador) e iOS (simulador) (2026-12-17; na `main`) |
 | 3.1.2 | Design system, splash, estados de sessão e navegação | EPIC-11 | ✅ (na `main`, `e5e4f25`) |
-| 3.1.3 | Autenticação: e-mail/senha, recuperação de senha, Google e Apple validados no servidor | EPIC-11 | 🟡 implementado, aguarda revisão do CTO (credenciais Google/Apple e provedor de e-mail com o PO) |
+| 3.1.3 | Autenticação: e-mail/senha, recuperação de senha, Google e Apple validados no servidor | EPIC-11 | ✅ revisado pelo CTO (REVIEW 010; na `main`, `81a8b8e`); login social e e-mail real aguardam credenciais do PO |
+| 3.1.4 | Ajustes, preferências, sessões revogáveis, métodos de acesso, exportação e exclusão de conta (ADR-0010) | EPIC-11 | 🟡 implementado, aguarda revisão do CTO |
 
 
 ## Detalhamento Fase 3 (reorganizado pelo PO em 2026-12-17, CTO REVIEW 008)
@@ -43,8 +44,8 @@ OCR saiu da Fase 4 e entrou na Fase 3. Login com Google e com Apple entram no MV
 |---|---|---|
 | 3.1.1 | Fundação Flutter (config, rede, sessão, erros, log seguro, pt-BR, cliente gerado, CI) | ✅ |
 | 3.1.2 | Design system, splash, estados de sessão e navegação; correções de sessão (logout/troca de conta) | ✅ |
-| 3.1.3 | Autenticação: cadastro, login, recuperação; Sign in with Apple e Google | 🟡 em revisão (login social aguarda credenciais) |
-| 3.1.4 | Configurações, segurança e privacidade (exportar/excluir dados, sessões) | ⏳ |
+| 3.1.3 | Autenticação: cadastro, login, recuperação; Sign in with Apple e Google | ✅ (login social aguarda credenciais) |
+| 3.1.4 | Configurações, segurança e privacidade (exportar/excluir dados, sessões) | 🟡 em revisão |
 | 3.2.1 | Home e inserção manual de endereços | ⏳ |
 | 3.2.2 | Câmera e reconhecimento OCR (no aparelho) | ⏳ |
 | 3.2.3 | Leitura contínua de etiquetas | ⏳ |

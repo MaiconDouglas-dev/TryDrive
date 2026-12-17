@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.3 (autenticação e conta) implementado; aguarda revisão do CTO**. 3.1.1 e 3.1.2 na `main` (`e5e4f25`). Fase 2 aprovada pelo CTO (REVIEW 007)._
+_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.4 (Ajustes, segurança e privacidade) implementado; aguarda revisão do CTO**. 3.1.1–3.1.3 na `main` (`81a8b8e`, 3.1.3 revisado pelo CTO na REVIEW 010). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -26,14 +26,14 @@ PO pede → CI → branch apagada.
   obrigatória sem decisão, `delete()` dos objetos nativos (RSS crescia 174 → 763 MB), janelas obrigatórias achando
   rota viável conhecida, limite de concorrência, workflow `osrm-real` endurecido, viabilidade do CNEFE (§6 de
   GEOCODING_RESEARCH.md). Download do CNEFE aguarda autorização do PO; licença comercial a confirmar.
-- **Ciclo 2.5 (CTO REVIEW 005, 2026-12-15, commits locais sem push):** 2.5.1 geocodificador (grupos espaciais,
+- **Ciclo 2.5 (CTO REVIEW 005, 2026-12-15; na `main`):** 2.5.1 geocodificador (grupos espaciais,
   UF/bairro/complemento, sufixo/KM/lote, MATCHED estrito, proveniência, limiares configuráveis); 2.5.2–2.5.3
   geocodificação na importação (worker), candidatos, pino manual validado, memória privada, agrupamento confirmado pela
   geografia ou pelo usuário; 2.5.4–2.5.5 fila PostgreSQL + API assíncrona (`/routes/{id}/optimizations`), limites,
   idempotência, cancelamento, recuperação, reotimização, versões imutáveis, explicação estruturada; 2.5.6 ponta a ponta
   real 10–200 endereços (`docs/research/END_TO_END_BENCHMARK.md`), OpenAPI (`docs/api/openapi.json`), plano mobile
   (`docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md`). Na `main` remota desde 2026-12-16 (`324daca`).
-- **Ciclo 2.5.7 — Final Backend Hardening (CTO REVIEW 006, 2026-12-16, branch `fix/backend-hardening`, sem push):**
+- **Ciclo 2.5.7 — Final Backend Hardening (CTO REVIEW 006, 2026-12-16, na `main`):**
   revisão da rota também muda com o plano (V12) e as respostas trazem a revisão atual; geocodificação com estado final
   `FAILED`, nova tentativa (`POST /imports/{id}/geocoding/retry`) e fencing das tentativas antigas (V13); chave da
   memória com bairro/UF e complemento à parte, memória ambígua só sugerida (V14); fila de otimização com fencing por
@@ -45,23 +45,29 @@ PO pede → CI → branch apagada.
   `CnefeGeocoder` com candidatos, precisão e confiança; medido em `docs/research/GEOCODING_RESEARCH.md` §8. Ligado à
   importação e às paradas no ciclo 2.5. Licença comercial do CNEFE a confirmar.
 - **Fase 2 encerrada tecnicamente** (CTO REVIEW 007, sobre `3c7c2b1`).
-- **Ciclo 3.1.1 — Mobile Foundation (2026-12-17, branch `feat/mobile-foundation`, sem push):** contrato OpenAPI fiel
+- **Ciclo 3.1.1 — Mobile Foundation (2026-12-17, na `main`):** contrato OpenAPI fiel
   (usuário fora dos parâmetros, 201/202/204, Bearer, Problem, opcionais anuláveis), replay idempotente com aprovações
   corrigido, app Flutter em `apps/mobile` (config por ambiente, Dio, sessão com refresh único, erros RFC 9457, log
   seguro, pt-BR, cliente gerado por swagger_parser, tela técnica), CI `mobile-ci`. Roda no emulador Android 17;
   roda também no simulador iOS 27.3 (sem exceção de ATS). Na `main`.
 - **Ciclo 3.1.2 — Design System, Initialization & Navigation (CTO REVIEW 008, 2026-12-17, branch
-  `feat/design-system-navigation`, sem push):** correção de sessão (geração no `TokenStore`: logout e troca de conta),
+  `feat/design-system-navigation`, na `main`):** correção de sessão (geração no `TokenStore`: logout e troca de conta),
   design system (`docs/architecture/DESIGN_SYSTEM.md`), splash nativa, `AppSession` + go_router, Privacy by Design
   (`docs/security/PRIVACY_BY_DESIGN.md`), cronograma novo da Fase 3 (OCR e Apple/Google no MVP; `docs/ROADMAP.md`).
   Na `main` (`e5e4f25`).
-- **Ciclo 3.1.3 — Authentication & Account Foundation (CTO REVIEW 009, 2026-12-17, branch `feat/auth-account`, sem
-  push):** par de tokens em registro único e respostas de sessão antiga barradas; recuperação de senha (V15) e login
+- **Ciclo 3.1.3 — Authentication & Account Foundation (CTO REVIEW 009, 2026-12-17; na `main`,
+  `81a8b8e`, revisado na CTO REVIEW 010):** par de tokens em registro único e respostas de sessão antiga barradas; recuperação de senha (V15) e login
   Google/Apple validado no servidor (V16, ADR-0009 proposta); telas de entrar, criar conta, esqueci a senha e nova
-  senha. Pendências do PO: credenciais Google/Apple, provedor de e-mail, domínio para links. Detalhes:
-  `docs/handoff/LAST_SESSION.md`.
+  senha. Pendências do PO: credenciais Google/Apple, provedor de e-mail, domínio para links. Handoff:
+  `docs/handoff/SESSION_2026-12-17_FASE3_CICLO3_1_3.md`.
+- **Ciclo 3.1.4 — Settings, Security & Privacy (CTO REVIEW 010, 2026-12-17, branch `feat/settings-privacy`, sem
+  push):** logout que não "volta" após falha do armazenamento; sessões revogáveis com efeito imediato (`auth_session`
+  + claim `sid`, V17, ADR-0010 proposta); Ajustes, preferências (tema, navegação, vibração), conta, sessões por
+  aparelho, métodos de acesso (Google/Apple prontos, desligados sem credenciais), Centro de privacidade, exportação
+  JSON e exclusão real de conta; cliente Dart protegido contra enum `null` (`tool/patch_nullable_enums.dart`). Pendências jurídicas em
+  `docs/security/PRIVACY_BY_DESIGN.md` §7. Detalhes: `docs/handoff/LAST_SESSION.md`.
 
-**Stack (ADRs 0001–0008 aceitas; 0009 proposta):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
+**Stack (ADRs 0001–0009 aceitas; 0010 proposta):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).
 
 **Descoberta mais importante:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google).
