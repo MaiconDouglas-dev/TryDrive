@@ -55,7 +55,7 @@ void main() {
 
     expect(responses.map((r) => r.statusCode), everyElement(200));
     expect(refreshCalls, 1);
-    expect((await store.read())!.refreshToken, 'refresh-new'); // rotação persistida
+    expect((await store.read())!.tokens.refreshToken, 'refresh-new'); // rotação persistida
     expect(adapter.sentAuthorization.where((a) => a == 'Bearer access-old'), hasLength(5));
     expect(adapter.sentAuthorization.where((a) => a == 'Bearer access-new'), hasLength(5)); // cada uma repetida 1 vez
   });

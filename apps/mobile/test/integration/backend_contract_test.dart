@@ -58,7 +58,7 @@ void main() {
 
     final mine = await api.entitlement.entitlementMine();
     expect(mine.plan, isNotNull);
-    final renewed = (await store.read())!;
+    final renewed = (await store.read())!.tokens;
     expect(renewed.refreshToken, isNot(login.refreshToken)); // rotação
 
     // O refresh antigo não vale mais (servidor detecta reuso).
