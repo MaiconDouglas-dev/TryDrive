@@ -1,12 +1,26 @@
 {
   "@@locale": "pt",
   "appTitle": "Delivery Intelligence",
-  "@appTitle": {"description": "Nome interno provisório; sem branding definitivo."},
+  "@appTitle": {
+    "description": "Nome interno provisório; sem branding definitivo."
+  },
   "diagnosticsTitle": "Diagnóstico técnico",
   "diagnosticsEnvironment": "Ambiente: {environment}",
-  "@diagnosticsEnvironment": {"placeholders": {"environment": {"type": "String"}}},
+  "@diagnosticsEnvironment": {
+    "placeholders": {
+      "environment": {
+        "type": "String"
+      }
+    }
+  },
   "diagnosticsServer": "Servidor: {host}",
-  "@diagnosticsServer": {"placeholders": {"host": {"type": "String"}}},
+  "@diagnosticsServer": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "diagnosticsCheck": "Verificar conexão",
   "diagnosticsChecking": "Verificando…",
   "diagnosticsServerUp": "Servidor disponível.",
@@ -17,5 +31,28 @@
   "errorRateLimited": "Muitas tentativas. Aguarde um pouco e tente de novo.",
   "errorSessionExpired": "Sua sessão expirou. Entre de novo.",
   "errorInsecure": "Conexão insegura recusada.",
-  "errorGeneric": "Algo deu errado. Tente de novo."
+  "errorGeneric": "Algo deu errado. Tente de novo.",
+  "brandName": "TryDrive",
+  "@brandName": {
+    "description": "Nome provisório exibido na entrada; centralizado aqui para troca única."
+  },
+  "brandTagline": "Mais entregas. Menos quilômetros. Mais dinheiro no seu bolso.",
+  "commonLoading": "Carregando…",
+  "commonRetry": "Tentar de novo",
+  "commonCancel": "Cancelar",
+  "commonErrorTitle": "Algo deu errado",
+  "commonShowPassword": "Mostrar senha",
+  "commonHidePassword": "Ocultar senha",
+  "startFailed": "Não foi possível abrir sua sessão neste aparelho.",
+  "welcomeSessionExpired": "Sua sessão expirou. Entre novamente para continuar.",
+  "devToolsTitle": "Ferramentas de desenvolvimento",
+  "devComponentsTitle": "Catálogo de componentes",
+  "homeSignedInTitle": "Sessão ativa",
+  "homeSignedInBody": "Você está conectado neste aparelho.",
+  "logout": "Sair da conta",
+  "logoutConfirmTitle": "Sair da conta?",
+  "logoutConfirmMessage": "Sua sessão será encerrada e removida deste aparelho.",
+  "notFoundTitle": "Página não encontrada",
+  "notFoundBody": "O endereço aberto não existe no app.",
+  "notFoundAction": "Voltar ao início"
 }

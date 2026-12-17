@@ -2,3 +2,7 @@ tags:
   backend:
     # Testes contra o backend local real; rodam só com --tags backend e --dart-define=BACKEND_URL=...
     skip: false
+  golden:
+    # Imagens de referência dos componentes: geradas e comparadas no macOS (a renderização de texto muda entre
+    # sistemas). Atualizar: flutter test --tags golden --update-goldens. O CI (Linux) exclui esta tag.
+    skip: false

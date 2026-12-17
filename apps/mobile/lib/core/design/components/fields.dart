@@ -1,0 +1,98 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../l10n/app_localizations.dart';
+
+/// Campo de texto com rótulo visível (não só placeholder) e erro abaixo, anunciado por leitores de tela.
+class TdTextField extends StatelessWidget {
+  const TdTextField({
+    required this.label,
+    this.controller,
+    this.hint,
+    this.errorText,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints,
+    this.onSubmitted,
+    this.enabled = true,
+    this.focusNode,
+    super.key,
+  });
+
+  final String label;
+  final TextEditingController? controller;
+  final String? hint;
+  final String? errorText;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
+  final ValueChanged<String>? onSubmitted;
+  final bool enabled;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    focusNode: focusNode,
+    enabled: enabled,
+    keyboardType: keyboardType,
+    textInputAction: textInputAction,
+    autofillHints: autofillHints,
+    onSubmitted: onSubmitted,
+    decoration: InputDecoration(labelText: label, hintText: hint, errorText: errorText, errorMaxLines: 3),
+  );
+}
+
+/// Senha: oculta por padrão, botão de mostrar/ocultar com rótulo acessível, sem sugestões nem correção automática.
+class TdPasswordField extends StatefulWidget {
+  const TdPasswordField({
+    required this.label,
+    this.controller,
+    this.errorText,
+    this.textInputAction,
+    this.autofillHints = const [AutofillHints.password],
+    this.onSubmitted,
+    this.enabled = true,
+    super.key,
+  });
+
+  final String label;
+  final TextEditingController? controller;
+  final String? errorText;
+  final TextInputAction? textInputAction;
+  final Iterable<String> autofillHints;
+  final ValueChanged<String>? onSubmitted;
+  final bool enabled;
+
+  @override
+  State<TdPasswordField> createState() => _TdPasswordFieldState();
+}
+
+class _TdPasswordFieldState extends State<TdPasswordField> {
+  bool _visible = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return TextField(
+      controller: widget.controller,
+      enabled: widget.enabled,
+      obscureText: !_visible,
+      enableSuggestions: false,
+      autocorrect: false,
+      keyboardType: TextInputType.visiblePassword,
+      textInputAction: widget.textInputAction,
+      autofillHints: widget.autofillHints,
+      onSubmitted: widget.onSubmitted,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: widget.errorText,
+        errorMaxLines: 3,
+        suffixIcon: IconButton(
+          tooltip: _visible ? l10n.commonHidePassword : l10n.commonShowPassword,
+          icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+          onPressed: widget.enabled ? () => setState(() => _visible = !_visible) : null,
+        ),
+      ),
+    );
+  }
+}
