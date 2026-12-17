@@ -1,0 +1,21 @@
+{
+  "@@locale": "pt",
+  "appTitle": "Delivery Intelligence",
+  "@appTitle": {"description": "Nome interno provisório; sem branding definitivo."},
+  "diagnosticsTitle": "Diagnóstico técnico",
+  "diagnosticsEnvironment": "Ambiente: {environment}",
+  "@diagnosticsEnvironment": {"placeholders": {"environment": {"type": "String"}}},
+  "diagnosticsServer": "Servidor: {host}",
+  "@diagnosticsServer": {"placeholders": {"host": {"type": "String"}}},
+  "diagnosticsCheck": "Verificar conexão",
+  "diagnosticsChecking": "Verificando…",
+  "diagnosticsServerUp": "Servidor disponível.",
+  "diagnosticsServerDown": "O servidor respondeu, mas não está pronto.",
+  "errorNetwork": "Sem conexão com o servidor. Verifique a internet e tente de novo.",
+  "errorTimeout": "O servidor demorou para responder. Tente de novo.",
+  "errorUnavailable": "Serviço temporariamente indisponível. Tente de novo em instantes.",
+  "errorRateLimited": "Muitas tentativas. Aguarde um pouco e tente de novo.",
+  "errorSessionExpired": "Sua sessão expirou. Entre de novo.",
+  "errorInsecure": "Conexão insegura recusada.",
+  "errorGeneric": "Algo deu errado. Tente de novo."
+}

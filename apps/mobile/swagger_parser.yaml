@@ -1,0 +1,12 @@
+# Cliente Dart gerado de docs/api/openapi.json (contrato gerado pelo backend).
+# Regenerar: tool/generate_api.sh. Nunca editar lib/core/api/generated à mão.
+swagger_parser:
+  schema_path: ../../docs/api/openapi.json
+  output_directory: lib/core/api/generated
+  generation:
+    root_api_class_name: DeliveryApi
+    http_client: dio
+    serializer: plain
+    response_mode: first_success
+    unknown_enum_values: preserve
+    generate_docs: true

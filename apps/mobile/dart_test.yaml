@@ -1,0 +1,4 @@
+tags:
+  backend:
+    # Testes contra o backend local real; rodam só com --tags backend e --dart-define=BACKEND_URL=...
+    skip: false

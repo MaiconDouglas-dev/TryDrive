@@ -1,0 +1,82 @@
+@Tags(['backend'])
+library;
+
+import 'dart:math';
+
+import 'package:delivery_intelligence/core/api/generated/delivery_api.dart';
+import 'package:delivery_intelligence/core/api/api_providers.dart' show refreshTokens;
+import 'package:delivery_intelligence/core/network/api_failure.dart';
+import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
+import 'package:delivery_intelligence/core/session/token_store.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Chamadas REAIS do cliente gerado contra o backend local (não roda por padrão).
+///
+///   BACKEND_URL=http://localhost:8080 flutter test --tags backend --dart-define=BACKEND_URL=http://localhost:8080
+///
+/// Usa um usuário sintético novo a cada execução (e-mail @example.test, senha aleatória); nenhum dado real.
+const backendUrl = String.fromEnvironment('BACKEND_URL');
+
+void main() {
+  final skip = backendUrl.isEmpty ? 'defina --dart-define=BACKEND_URL para rodar contra o backend local' : null;
+
+  Dio bare() => Dio(BaseOptions(baseUrl: backendUrl, connectTimeout: const Duration(seconds: 5)));
+
+  String randomSecret() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#%';
+    final random = Random.secure();
+    return List.generate(24, (_) => chars[random.nextInt(chars.length)]).join();
+  }
+
+  test('cadastro, login, chamada protegida e refresh rotativo pelo interceptor', () async {
+    final email = 'mobile-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+
+    await publicApi.auth.authRegister(body: RegisterRequest(email: email, password: password)); // 201
+    final login = await publicApi.auth.authLogin(body: LoginRequest(email: email, password: password));
+    expect(login.accessToken, isNotEmpty);
+
+    // Access token inválido de propósito: o interceptor precisa renovar e repetir sozinho.
+    final store = InMemoryTokenStore(SessionTokens(accessToken: 'expired', refreshToken: login.refreshToken!));
+    var expired = 0;
+    final dio = bare();
+    dio.interceptors.add(AuthInterceptor(
+      store: store,
+      retryClient: dio,
+      refresh: (token) => refreshTokens(DeliveryApi(bare()), token),
+      onSessionExpired: () => expired++,
+    ));
+    final api = DeliveryApi(dio);
+
+    final mine = await api.entitlement.entitlementMine();
+    expect(mine.plan, isNotNull);
+    final renewed = (await store.read())!;
+    expect(renewed.refreshToken, isNot(login.refreshToken)); // rotação
+
+    // O refresh antigo não vale mais (servidor detecta reuso).
+    final reused = await publicApi.auth
+        .authRefresh(body: RefreshRequest(refreshToken: login.refreshToken!))
+        .then<ApiFailure?>((_) => null, onError: ApiFailure.from);
+    expect(reused, isA<UnauthorizedFailure>());
+    expect(expired, 0);
+  }, skip: skip);
+
+  test('usuário autenticado não é parâmetro: /me responde só com o token', () async {
+    final email = 'mobile-me-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(body: RegisterRequest(email: email, password: password));
+    final login = await publicApi.auth.authLogin(body: LoginRequest(email: email, password: password));
+    final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer ${login.accessToken}');
+    final profile = await api.profile.profileGet();
+    expect(profile.additionalProperties.containsKey('user'), isFalse);
+  }, skip: skip);
+
+  test('servidor fora do ar vira NetworkFailure compreensível', () async {
+    final api = DeliveryApi(Dio(BaseOptions(baseUrl: 'http://127.0.0.1:9', connectTimeout: const Duration(seconds: 2))));
+    final failure = await api.entitlement.entitlementPlans().then<ApiFailure?>((_) => null, onError: ApiFailure.from);
+    expect(failure, anyOf(isA<NetworkFailure>(), isA<TimeoutFailure>()));
+  }, skip: skip);
+}
