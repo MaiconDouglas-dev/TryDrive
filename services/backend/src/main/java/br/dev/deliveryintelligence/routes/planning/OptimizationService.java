@@ -127,10 +127,6 @@ public class OptimizationService {
 			InvalidInputException.check(java.util.Arrays.stream(br.dev.deliveryintelligence.optimization.ConstraintConflict.Type.values())
 				.anyMatch(t -> t.name().equals(a.constraint()) && t.requiresDecision()), "approvals",
 					"constraint deve ser uma restrição que exige decisão.");
-			if (a.routeRevision() != route.getRevision()) {
-				// aprovação dada sobre outra versão da rota: não vale (CTO REVIEW 005, Missão 7)
-				throw new ConflictException(RELAXATION_OUTDATED, Map.of("routeRevision", route.getRevision()));
-			}
 		}
 		StoredRequest stored = new StoredRequest(kind, objective, departure(route, request.departureTime()),
 				request.currentPosition(), approvals, route.getRevision());
@@ -145,6 +141,13 @@ public class OptimizationService {
 					throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
 				}
 				return new Accepted(view(existing.get()), false);
+			}
+		}
+		// Só depois do replay: o reenvio idêntico de um pedido já aceito devolve o original (que fica STALE) mesmo
+		// que a rota tenha mudado. Para um pedido NOVO, aprovação dada sobre outra revisão não vale (CTO REVIEW 005/007).
+		for (var a : approvals) {
+			if (a.routeRevision() != route.getRevision()) {
+				throw new ConflictException(RELAXATION_OUTDATED, Map.of("routeRevision", route.getRevision()));
 			}
 		}
 

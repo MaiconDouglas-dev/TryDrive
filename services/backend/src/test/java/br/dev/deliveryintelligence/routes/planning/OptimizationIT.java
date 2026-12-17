@@ -499,6 +499,46 @@ class OptimizationIT {
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM optimization_run", Integer.class)).isEqualTo(1);
 	}
 
+	/**
+	 * CTO REVIEW 007, Missão 3: o replay idêntico de um pedido COM aprovação, depois de a rota mudar, devolve o pedido
+	 * original (que fica STALE) em vez de 409 RELAXATION_OUTDATED. A aprovação velha continua sem valer para um pedido
+	 * novo, e a mesma chave com corpo diferente continua 409.
+	 */
+	@Test
+	void replayOfAnAcceptedRequestWithApprovalsSurvivesARouteRevisionChange() throws Exception {
+		String route = routeWithStops(token, 3, "RETURN_TO_START");
+		String r = body(call(token, "GET", "/api/v1/routes/" + route, null, null));
+		String stop = JsonPath.read(r, "$.stops[1].id");
+		long version = ((Number) JsonPath.read(r, "$.stops[1].version")).longValue();
+		call(token, "PUT", "/api/v1/routes/" + route + "/stops/" + stop,
+				"{\"priority\":\"NORMAL\",\"locked\":false,\"windowStart\":\"06:00\",\"windowEnd\":\"07:00\",\"version\":" + version + "}",
+				null).andExpect(status().isOk());
+		long revision = ((Number) JsonPath.read(body(call(token, "GET", "/api/v1/routes/" + route, null, null)),
+				"$.revision")).longValue();
+		String approved = """
+				{"departureTime":"08:00","approvals":[{"stopId":"%s","constraint":"WINDOW_ALREADY_CLOSED","routeRevision":%d}]}"""
+			.formatted(stop, revision);
+		String first = JsonPath.read(body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", approved,
+				"key-approval-1").andExpect(status().isAccepted())), "$.id");
+
+		replaceRoute(token, route, PLAN_NEW_START); // revisão muda
+
+		String again = JsonPath.read(body(call(token, "POST", "/api/v1/routes/" + route + "/optimizations", approved,
+				"key-approval-1").andExpect(status().isAccepted())), "$.id");
+		assertThat(again).isEqualTo(first);
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations",
+				approved.replace("08:00", "09:00"), "key-approval-1").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+		call(token, "POST", "/api/v1/routes/" + route + "/optimizations", approved, "key-approval-2")
+			.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RELAXATION_OUTDATED"));
+		call(TestUsers.newUserToken(mvc), "POST", "/api/v1/routes/" + route + "/optimizations", approved, "key-approval-1")
+			.andExpect(status().isNotFound());
+
+		worker.processNext();
+		assertThat(JsonPath.<String>read(run(token, route, first), "$.status")).isEqualTo("STALE");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM optimization_run", Integer.class)).isEqualTo(1);
+	}
+
 	@Test
 	void routingEngineFailureRetriesThenFails() throws Exception {
 		String route = routeWithStops(token, 4, "OPEN");
