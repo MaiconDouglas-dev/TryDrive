@@ -48,7 +48,11 @@ sealed class ApiFailure implements Exception {
     final field = problem['field'] is String ? problem['field'] as String : null;
     final retryAfter = _retryAfter(headers.value('retry-after'));
     return switch (status) {
-      400 => ValidationFailure(code: code, field: field),
+      400 => ValidationFailure(
+        code: code,
+        field: field,
+        reason: problem['reason'] is String ? problem['reason'] as String : null,
+      ),
       401 => UnauthorizedFailure(code: code),
       403 => ForbiddenFailure(code: code, limit: problem['limit'] is int ? problem['limit'] as int : null),
       404 => NotFoundFailure(code: code),
@@ -92,8 +96,11 @@ final class InsecureConnectionFailure extends ApiFailure {
 }
 
 final class ValidationFailure extends ApiFailure {
-  const ValidationFailure({super.code, this.field}) : super(status: 400);
+  const ValidationFailure({super.code, this.field, this.reason}) : super(status: 400);
   final String? field;
+
+  /// Motivo estável quando o backend informa (ex.: `WEAK_PASSWORD` → `TOO_COMMON`).
+  final String? reason;
 }
 
 /// Sessão inválida mesmo depois da renovação automática: o usuário precisa entrar de novo.

@@ -1,6 +1,8 @@
+import 'package:delivery_intelligence/app/routes.dart';
 import 'package:delivery_intelligence/core/design/design.dart';
 import 'package:delivery_intelligence/features/dev_tools/component_catalog_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/app_harness.dart';
@@ -22,6 +24,18 @@ void main() {
     });
   }
 
+  for (final brightness in Brightness.values) {
+    testWidgets('tela de entrar atende às diretrizes de acessibilidade (${brightness.name})', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, brightness: brightness);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      semantics.dispose();
+    });
+  }
+
   for (final width in widths) {
     for (final scale in [1.0, 2.0]) {
       testWidgets('catálogo sem overflow em ${width.toInt()} pt, texto ${scale}x', (tester) async {
@@ -31,10 +45,15 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('entrada sem overflow em ${width.toInt()} pt, texto ${scale}x', (tester) async {
+      testWidgets('telas de conta sem overflow em ${width.toInt()} pt, texto ${scale}x', (tester) async {
         await pumpApp(tester, size: Size(width, 640), textScale: scale);
         expect(tester.takeException(), isNull);
-        expect(find.text('TryDrive'), findsOneWidget);
+        expect(find.text('Esqueci minha senha'), findsOneWidget);
+        for (final route in [AppRoutes.register, AppRoutes.forgotPassword, AppRoutes.resetPassword]) {
+          GoRouter.of(tester.element(find.byType(Scaffold).last)).go(route);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: route);
+        }
       });
     }
   }

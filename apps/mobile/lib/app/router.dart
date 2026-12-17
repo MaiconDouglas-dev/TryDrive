@@ -10,7 +10,10 @@ import '../features/dev_tools/component_catalog_screen.dart';
 import '../features/dev_tools/dev_tools_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
 import '../features/start/start_screen.dart';
-import '../features/welcome/welcome_screen.dart';
+import '../features/auth/presentation/forgot_password_screen.dart';
+import '../features/auth/presentation/login_screen.dart';
+import '../features/auth/presentation/register_screen.dart';
+import '../features/auth/presentation/reset_password_screen.dart';
 import '../l10n/app_localizations.dart';
 import 'routes.dart';
 
@@ -24,9 +27,9 @@ String? redirectFor(SessionStatus status, String location, {required bool devToo
       return location == AppRoutes.start ? null : AppRoutes.start;
     case SessionStatus.unauthenticated:
     case SessionStatus.expired:
-      return location == AppRoutes.welcome || isDev ? null : AppRoutes.welcome;
+      return AppRoutes.signedOut.contains(location) || isDev ? null : AppRoutes.login;
     case SessionStatus.authenticated:
-      return location == AppRoutes.start || location == AppRoutes.welcome ? AppRoutes.home : null;
+      return location == AppRoutes.start || AppRoutes.signedOut.contains(location) ? AppRoutes.home : null;
   }
 }
 
@@ -41,7 +44,17 @@ final routerProvider = Provider<GoRouter>((ref) {
     errorBuilder: (context, state) => const _NotFoundScreen(),
     routes: [
       GoRoute(path: AppRoutes.start, pageBuilder: (context, state) => _page(context, state, const StartScreen())),
-      GoRoute(path: AppRoutes.welcome, pageBuilder: (context, state) => _page(context, state, const WelcomeScreen())),
+      GoRoute(path: AppRoutes.login, pageBuilder: (context, state) => _page(context, state, const LoginScreen())),
+      GoRoute(path: AppRoutes.register, pageBuilder: (context, state) => _page(context, state, const RegisterScreen())),
+      GoRoute(
+        path: AppRoutes.forgotPassword,
+        pageBuilder: (context, state) => _page(context, state, const ForgotPasswordScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.resetPassword,
+        pageBuilder: (context, state) =>
+            _page(context, state, ResetPasswordScreen(token: state.uri.queryParameters['token'])),
+      ),
       GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const SessionHomeScreen())),
       if (devTools)
         GoRoute(

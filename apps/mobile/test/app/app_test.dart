@@ -23,7 +23,7 @@ void main() {
 
   testWidgets('abre em português, na entrada, sem sessão', (tester) async {
     await pumpApp(tester);
-    expect(find.text('TryDrive'), findsOneWidget);
+    expect(find.text('Esqueci minha senha'), findsOneWidget);
     final context = tester.element(find.byType(Scaffold).first);
     expect(MaterialLocalizations.of(context).okButtonLabel, 'OK'); // workaround de flutter/flutter#191072
     expect(Localizations.localeOf(context).languageCode, 'pt');

@@ -1,4 +1,5 @@
 import 'package:delivery_intelligence/app/app.dart';
+import 'package:dio/dio.dart';
 import 'package:delivery_intelligence/core/api/api_providers.dart';
 import 'package:delivery_intelligence/core/config/app_config.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
@@ -38,8 +39,9 @@ Future<FakeAdapter> pumpApp(
   Size size = const Size(390, 844),
   double textScale = 1,
   Brightness brightness = Brightness.light,
+  Future<ResponseBody> Function(RequestOptions request)? server,
 }) async {
-  final adapter = FakeAdapter((_) async => empty(204));
+  final adapter = FakeAdapter(server ?? (_) async => empty(204));
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;

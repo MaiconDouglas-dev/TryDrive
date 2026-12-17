@@ -44,7 +44,6 @@
   "commonShowPassword": "Mostrar senha",
   "commonHidePassword": "Ocultar senha",
   "startFailed": "Não foi possível abrir sua sessão neste aparelho.",
-  "welcomeSessionExpired": "Sua sessão expirou. Entre novamente para continuar.",
   "devToolsTitle": "Ferramentas de desenvolvimento",
   "devComponentsTitle": "Catálogo de componentes",
   "homeSignedInTitle": "Sessão ativa",
@@ -54,5 +53,75 @@
   "logoutConfirmMessage": "Sua sessão será encerrada e removida deste aparelho.",
   "notFoundTitle": "Página não encontrada",
   "notFoundBody": "O endereço aberto não existe no app.",
-  "notFoundAction": "Voltar ao início"
+  "notFoundAction": "Voltar ao início",
+  "authSessionExpired": "Sua sessão expirou. Entre novamente para continuar.",
+  "authLoginTitle": "Entrar",
+  "authEmailLabel": "E-mail",
+  "authPasswordLabel": "Senha",
+  "authForgotPassword": "Esqueci minha senha",
+  "authLoginAction": "Entrar",
+  "authOr": "ou",
+  "authContinueWithApple": "Continuar com Apple",
+  "authContinueWithGoogle": "Continuar com Google",
+  "authNoAccount": "Ainda não tem conta?",
+  "authCreateAccount": "Criar conta",
+  "authRegisterTitle": "Criar conta",
+  "authRegisterSubtitle": "Só e-mail e senha. Nada além do necessário.",
+  "authConfirmPasswordLabel": "Confirmar senha",
+  "authPasswordHint": "Pelo menos 8 caracteres",
+  "authRegisterAction": "Criar conta",
+  "authHaveAccount": "Já tenho conta",
+  "authEmailInvalid": "Informe um e-mail válido.",
+  "authPasswordRequired": "Informe a senha.",
+  "authPasswordTooShort": "Use pelo menos 8 caracteres.",
+  "authPasswordTooLong": "Use no máximo 128 caracteres.",
+  "authPasswordTooCommon": "Essa senha é muito comum. Escolha outra.",
+  "authPasswordSameAsEmail": "A senha não pode ser igual ao e-mail.",
+  "authPasswordMismatch": "As senhas não são iguais.",
+  "authInvalidCredentials": "E-mail ou senha incorretos.",
+  "authEmailUnavailable": "Não foi possível criar a conta com este e-mail. Se ela já é sua, entre ou redefina a senha.",
+  "authAccountCreated": "Conta criada. Entre para continuar.",
+  "authSessionSaveFailed": "Não foi possível salvar sua sessão neste aparelho. Tente de novo.",
+  "authForgotTitle": "Redefinir senha",
+  "authForgotBody": "Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.",
+  "authForgotAction": "Enviar link",
+  "authForgotSent": "Se houver uma conta com este e-mail, o link chega em instantes. Ele vale por 30 minutos.",
+  "authForgotUnavailable": "A recuperação de senha está indisponível no momento. Tente mais tarde.",
+  "authHaveCode": "Já tenho o código do e-mail",
+  "authResetTitle": "Nova senha",
+  "authResetBody": "Cole o código que chegou no e-mail e escolha a nova senha. Você vai precisar entrar de novo em todos os aparelhos.",
+  "authResetCodeLabel": "Código do e-mail",
+  "authResetCodeInvalid": "Cole o código completo que chegou no e-mail.",
+  "authResetNewPassword": "Nova senha",
+  "authResetAction": "Salvar nova senha",
+  "authResetDone": "Senha redefinida. Entre com a nova senha.",
+  "authResetExpired": "Este link expirou. Peça um novo.",
+  "authResetInvalid": "Este link é inválido ou já foi usado.",
+  "authRequestNewLink": "Pedir novo link",
+  "authBackToLogin": "Voltar para entrar",
+  "authFederatedAccountExists": "Já existe uma conta com este e-mail. Entre com e-mail e senha.",
+  "authFederatedFailed": "Não foi possível entrar com {provider}. Tente de novo.",
+  "@authFederatedFailed": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "authFederatedEmailRequired": "{provider} não informou um e-mail verificado.",
+  "@authFederatedEmailRequired": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "authFederatedUnavailable": "Entrar com {provider} está indisponível no momento.",
+  "@authFederatedUnavailable": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  }
 }

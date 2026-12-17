@@ -15,6 +15,8 @@ class AppConfig {
     this.connectTimeout = const Duration(seconds: 10),
     this.receiveTimeout = const Duration(seconds: 20),
     this.sendTimeout = const Duration(seconds: 20),
+    this.googleServerClientId,
+    this.appleSignInEnabled = false,
   }) {
     _validate();
   }
@@ -27,7 +29,14 @@ class AppConfig {
     if (environment == null) {
       throw StateError('APP_ENV inválido: use dev, staging ou prod.');
     }
-    return AppConfig(environment: environment, apiBaseUrl: Uri.parse(url));
+    const google = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
+    const apple = bool.fromEnvironment('APPLE_SIGN_IN');
+    return AppConfig(
+      environment: environment,
+      apiBaseUrl: Uri.parse(url),
+      googleServerClientId: google.isEmpty ? null : google,
+      appleSignInEnabled: apple,
+    );
   }
 
   static const localHosts = {'localhost', '127.0.0.1', '10.0.2.2', '::1'};
@@ -37,6 +46,13 @@ class AppConfig {
   final Duration connectTimeout;
   final Duration receiveTimeout;
   final Duration sendTimeout;
+
+  /// Client ID "Web" do Google (público, não é segredo): o ID token sai com ele como audiência, que o backend confere.
+  /// Sem ele o botão do Google não aparece.
+  final String? googleServerClientId;
+
+  /// Sign in with Apple só com a capability configurada na conta Apple Developer (pendência do PO). Sem isso, oculto.
+  final bool appleSignInEnabled;
 
   bool get isProduction => environment == AppEnvironment.prod;
 

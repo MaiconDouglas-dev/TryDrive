@@ -13,7 +13,7 @@ void main() {
   group('redirectFor', () {
     const locations = [
       AppRoutes.start,
-      AppRoutes.welcome,
+      AppRoutes.login,
       AppRoutes.home,
       AppRoutes.devTools,
       AppRoutes.devComponents,
@@ -33,11 +33,11 @@ void main() {
     }
 
     test('rotas protegidas exigem sessão; dev só com ferramentas ligadas', () {
-      expect(redirectFor(SessionStatus.unauthenticated, AppRoutes.home, devTools: true), AppRoutes.welcome);
-      expect(redirectFor(SessionStatus.expired, AppRoutes.home, devTools: true), AppRoutes.welcome);
+      expect(redirectFor(SessionStatus.unauthenticated, AppRoutes.home, devTools: true), AppRoutes.login);
+      expect(redirectFor(SessionStatus.expired, AppRoutes.home, devTools: true), AppRoutes.login);
       expect(redirectFor(SessionStatus.unauthenticated, AppRoutes.devComponents, devTools: true), isNull);
-      expect(redirectFor(SessionStatus.unauthenticated, AppRoutes.devComponents, devTools: false), AppRoutes.welcome);
-      expect(redirectFor(SessionStatus.authenticated, AppRoutes.welcome, devTools: false), AppRoutes.home);
+      expect(redirectFor(SessionStatus.unauthenticated, AppRoutes.devComponents, devTools: false), AppRoutes.login);
+      expect(redirectFor(SessionStatus.authenticated, AppRoutes.login, devTools: false), AppRoutes.home);
       expect(redirectFor(SessionStatus.initializing, AppRoutes.home, devTools: false), AppRoutes.start);
     });
   });
@@ -52,7 +52,7 @@ void main() {
 
   testWidgets('sem sessão guardada: abre na entrada, sem chamada de rede', (tester) async {
     final adapter = await pumpApp(tester);
-    expect(location(tester), AppRoutes.welcome);
+    expect(location(tester), AppRoutes.login);
     expect(adapter.requests, isEmpty);
   });
 
@@ -79,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(await store.read(), isNull);
-    expect(location(tester), AppRoutes.welcome);
+    expect(location(tester), AppRoutes.login);
     expect(container(tester).read(routerProvider).canPop(), isFalse); // não volta para a área logada
     expect(adapter.requests.single.path, '/api/v1/auth/logout');
     expect(adapter.sentAuthorization.single, isNull); // logout é público: só o refresh no corpo
@@ -100,7 +100,7 @@ void main() {
     await pumpApp(tester, store: InMemoryTokenStore(testTokens));
     container(tester).read(appSessionProvider.notifier).expired();
     await tester.pumpAndSettle();
-    expect(location(tester), AppRoutes.welcome);
+    expect(location(tester), AppRoutes.login);
     expect(find.text('Sua sessão expirou. Entre novamente para continuar.'), findsOneWidget);
   });
 
@@ -112,7 +112,7 @@ void main() {
     store.fail = false;
     await tester.tap(find.text('Tentar de novo'));
     await tester.pumpAndSettle();
-    expect(location(tester), AppRoutes.welcome);
+    expect(location(tester), AppRoutes.login);
     expect(store.reads, 2);
   });
 
@@ -121,7 +121,7 @@ void main() {
     expect(find.text('Ferramentas de desenvolvimento'), findsNothing);
     container(tester).read(routerProvider).go(AppRoutes.devComponents);
     await tester.pumpAndSettle();
-    expect(location(tester), AppRoutes.welcome);
+    expect(location(tester), AppRoutes.login);
   });
 
   testWidgets('rota desconhecida com sessão: página não encontrada com volta ao início', (tester) async {

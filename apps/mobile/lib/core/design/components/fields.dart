@@ -35,6 +35,9 @@ class TdTextField extends StatelessWidget {
     focusNode: focusNode,
     enabled: enabled,
     keyboardType: keyboardType,
+    // E-mail: sem correção nem sugestões (o corretor trocaria letras do endereço).
+    autocorrect: keyboardType != TextInputType.emailAddress,
+    enableSuggestions: keyboardType != TextInputType.emailAddress,
     textInputAction: textInputAction,
     autofillHints: autofillHints,
     onSubmitted: onSubmitted,
@@ -52,6 +55,8 @@ class TdPasswordField extends StatefulWidget {
     this.autofillHints = const [AutofillHints.password],
     this.onSubmitted,
     this.enabled = true,
+    this.focusNode,
+    this.helperText,
     super.key,
   });
 
@@ -62,6 +67,8 @@ class TdPasswordField extends StatefulWidget {
   final Iterable<String> autofillHints;
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
+  final FocusNode? focusNode;
+  final String? helperText;
 
   @override
   State<TdPasswordField> createState() => _TdPasswordFieldState();
@@ -75,6 +82,7 @@ class _TdPasswordFieldState extends State<TdPasswordField> {
     final l10n = AppLocalizations.of(context);
     return TextField(
       controller: widget.controller,
+      focusNode: widget.focusNode,
       enabled: widget.enabled,
       obscureText: !_visible,
       enableSuggestions: false,
@@ -85,6 +93,7 @@ class _TdPasswordFieldState extends State<TdPasswordField> {
       onSubmitted: widget.onSubmitted,
       decoration: InputDecoration(
         labelText: widget.label,
+        helperText: widget.helperText,
         errorText: widget.errorText,
         errorMaxLines: 3,
         suffixIcon: IconButton(
