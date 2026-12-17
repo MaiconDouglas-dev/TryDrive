@@ -1,6 +1,7 @@
 @Tags(['backend'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -140,5 +141,47 @@ void main() {
       await repository.loginWithGoogle('a.b.c').then<ApiFailure?>((_) => null, onError: ApiFailure.from),
       isA<UnavailableFailure>().having((f) => f.code, 'code', 'FEDERATED_PROVIDER_UNAVAILABLE'),
     );
+  }, skip: skip);
+  test('conta (3.1.4): sessões por aparelho, revogação imediata, exportação sem segredos e exclusão real', () async {
+    final email = 'conta-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    Future<String> login(String device) async => (await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password, deviceLabel: device),
+    )).accessToken!;
+    DeliveryApi as(String token) => DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token');
+    Future<ApiFailure?> failureOf(Future<Object?> call) =>
+        call.then<ApiFailure?>((_) => null, onError: ApiFailure.from);
+
+    final a = as(await login('Aparelho A'));
+    final bToken = await login('Aparelho B');
+    final b = as(bToken);
+
+    final sessions = await a.account.accountSessions();
+    expect(sessions, hasLength(2));
+    expect(sessions.where((s) => s.current == true), hasLength(1));
+    final other = sessions.firstWhere((s) => s.current != true);
+    expect(other.deviceLabel, 'Aparelho B');
+
+    // Encerrar o aparelho B derruba o access token dele na hora, sem esperar expirar.
+    await a.account.accountRevokeSession(sessionId: other.id!);
+    expect(await failureOf(b.account.accountAccount()), isA<UnauthorizedFailure>());
+
+    // Exportação: dados da própria conta, nenhum segredo no arquivo.
+    await a.account.accountReauthenticate(body: ReauthenticateRequest(password: password));
+    final export = jsonEncode(await a.account.accountExport());
+    expect(export, contains(email));
+    for (final secret in [password, bToken, 'password_hash', 'refresh']) {
+      expect(export.contains(secret), isFalse, reason: 'exportação não pode conter $secret');
+    }
+
+    // Exclusão: confirmação explícita, conta apagada, token e login recusados.
+    final deletion = await a.account.accountRequestDeletion(body: DeletionRequest(confirmation: 'EXCLUIR'));
+    expect(deletion.status, DeletionResponseStatus.completed);
+    expect(await failureOf(a.account.accountAccount()), isA<UnauthorizedFailure>());
+    expect(await failureOf(login('Aparelho A')), isA<UnauthorizedFailure>());
   }, skip: skip);
 }

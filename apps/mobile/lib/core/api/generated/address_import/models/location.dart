@@ -24,7 +24,7 @@ class Location {
         ? json["confidence"] as num?
         : null,
     source: json.containsKey("source")
-        ? LocationSource.fromJson(json["source"])
+        ? json["source"] == null ? null : LocationSource.fromJson(json["source"])
         : null,
     entrance: json.containsKey("entrance") ? json["entrance"] as String? : null,
     snapM: json.containsKey("snapM") ? json["snapM"] as num? : null,

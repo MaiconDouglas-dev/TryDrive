@@ -17,7 +17,7 @@ class StopPlanRequest {
   factory StopPlanRequest.fromJson(Map<String, Object?> json) =>
       StopPlanRequest(
         priority: json.containsKey("priority")
-            ? StopPlanRequestPriority.fromJson(json["priority"])
+            ? json["priority"] == null ? null : StopPlanRequestPriority.fromJson(json["priority"])
             : null,
         locked: json.containsKey("locked") ? json["locked"] as bool? : null,
         windowStart: json.containsKey("windowStart")

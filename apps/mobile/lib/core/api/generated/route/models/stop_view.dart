@@ -30,7 +30,7 @@ class StopView {
     id: json.containsKey("id") ? json["id"] as String? : null,
     seq: json.containsKey("seq") ? json["seq"] as int? : null,
     status: json.containsKey("status")
-        ? StopViewStatus.fromJson(json["status"])
+        ? json["status"] == null ? null : StopViewStatus.fromJson(json["status"])
         : null,
     address: json.containsKey("address")
         ? json["address"] == null
@@ -38,10 +38,10 @@ class StopView {
               : StopAddress.fromJson(json["address"] as Map<String, Object?>)
         : null,
     groupingBasis: json.containsKey("groupingBasis")
-        ? StopViewGroupingBasis.fromJson(json["groupingBasis"])
+        ? json["groupingBasis"] == null ? null : StopViewGroupingBasis.fromJson(json["groupingBasis"])
         : null,
     priority: json.containsKey("priority")
-        ? StopViewPriority.fromJson(json["priority"])
+        ? json["priority"] == null ? null : StopViewPriority.fromJson(json["priority"])
         : null,
     locked: json.containsKey("locked") ? json["locked"] as bool? : null,
     windowStart: json.containsKey("windowStart")

@@ -19,11 +19,11 @@ class VehicleRequest {
 
   factory VehicleRequest.fromJson(Map<String, Object?> json) => VehicleRequest(
     type: json.containsKey("type")
-        ? VehicleRequestType.fromJson(json["type"])
+        ? json["type"] == null ? null : VehicleRequestType.fromJson(json["type"])
         : null,
     name: json.containsKey("name") ? json["name"] as String? : null,
     fuelType: json.containsKey("fuelType")
-        ? VehicleRequestFuelType.fromJson(json["fuelType"])
+        ? json["fuelType"] == null ? null : VehicleRequestFuelType.fromJson(json["fuelType"])
         : null,
     consumptionKmPerUnit: json.containsKey("consumptionKmPerUnit")
         ? json["consumptionKmPerUnit"] as num?

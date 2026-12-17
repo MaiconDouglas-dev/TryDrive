@@ -16,7 +16,7 @@ class DeletionResponse {
   factory DeletionResponse.fromJson(Map<String, Object?> json) =>
       DeletionResponse(
         status: json.containsKey("status")
-            ? DeletionResponseStatus.fromJson(json["status"])
+            ? json["status"] == null ? null : DeletionResponseStatus.fromJson(json["status"])
             : null,
         requestedAt: json.containsKey("requestedAt")
             ? json["requestedAt"] == null
@@ -34,7 +34,7 @@ class DeletionResponse {
                   : DateTime.parse(json["completedAt"] as String).toUtc()
             : null,
         appleRevocation: json.containsKey("appleRevocation")
-            ? DeletionResponseAppleRevocation.fromJson(json["appleRevocation"])
+            ? json["appleRevocation"] == null ? null : DeletionResponseAppleRevocation.fromJson(json["appleRevocation"])
             : null,
         additionalProperties: {
           for (final entry in json.entries)

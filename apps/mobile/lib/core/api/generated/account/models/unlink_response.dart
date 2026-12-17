@@ -10,7 +10,7 @@ class UnlinkResponse {
 
   factory UnlinkResponse.fromJson(Map<String, Object?> json) => UnlinkResponse(
     appleRevocation: json.containsKey("appleRevocation")
-        ? UnlinkResponseAppleRevocation.fromJson(json["appleRevocation"])
+        ? json["appleRevocation"] == null ? null : UnlinkResponseAppleRevocation.fromJson(json["appleRevocation"])
         : null,
     additionalProperties: {
       for (final entry in json.entries)

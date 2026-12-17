@@ -29,14 +29,14 @@ class VehicleResponse {
       VehicleResponse(
         id: json.containsKey("id") ? json["id"] as String? : null,
         type: json.containsKey("type")
-            ? VehicleResponseType.fromJson(json["type"])
+            ? json["type"] == null ? null : VehicleResponseType.fromJson(json["type"])
             : null,
         name: json.containsKey("name") ? json["name"] as String? : null,
         fuelType: json.containsKey("fuelType")
-            ? VehicleResponseFuelType.fromJson(json["fuelType"])
+            ? json["fuelType"] == null ? null : VehicleResponseFuelType.fromJson(json["fuelType"])
             : null,
         energyUnit: json.containsKey("energyUnit")
-            ? VehicleResponseEnergyUnit.fromJson(json["energyUnit"])
+            ? json["energyUnit"] == null ? null : VehicleResponseEnergyUnit.fromJson(json["energyUnit"])
             : null,
         consumptionKmPerUnit: json.containsKey("consumptionKmPerUnit")
             ? json["consumptionKmPerUnit"] as num?

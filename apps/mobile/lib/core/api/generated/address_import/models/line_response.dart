@@ -43,10 +43,10 @@ class LineResponse {
                     .toList()
         : null,
     status: json.containsKey("status")
-        ? LineResponseStatus.fromJson(json["status"])
+        ? json["status"] == null ? null : LineResponseStatus.fromJson(json["status"])
         : null,
     resolution: json.containsKey("resolution")
-        ? LineResponseResolution.fromJson(json["resolution"])
+        ? json["resolution"] == null ? null : LineResponseResolution.fromJson(json["resolution"])
         : null,
     standalone: json.containsKey("standalone")
         ? json["standalone"] as bool?

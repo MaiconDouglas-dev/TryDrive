@@ -15,7 +15,7 @@ class Request {
   });
 
   factory Request.fromJson(Map<String, Object?> json) => Request(
-    kind: json.containsKey("kind") ? RequestKind.fromJson(json["kind"]) : null,
+    kind: json.containsKey("kind") ? json["kind"] == null ? null : RequestKind.fromJson(json["kind"]) : null,
     objective: json.containsKey("objective")
         ? json["objective"] as String?
         : null,

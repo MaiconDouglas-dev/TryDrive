@@ -23,10 +23,10 @@ class ParcelView {
         ? json["complement"] as String?
         : null,
     status: json.containsKey("status")
-        ? ParcelViewStatus.fromJson(json["status"])
+        ? json["status"] == null ? null : ParcelViewStatus.fromJson(json["status"])
         : null,
     failureReason: json.containsKey("failureReason")
-        ? ParcelViewFailureReason.fromJson(json["failureReason"])
+        ? json["failureReason"] == null ? null : ParcelViewFailureReason.fromJson(json["failureReason"])
         : null,
     version: json.containsKey("version") ? json["version"] as int? : null,
     additionalProperties: {

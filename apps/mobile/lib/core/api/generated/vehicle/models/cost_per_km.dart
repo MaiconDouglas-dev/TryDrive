@@ -12,7 +12,7 @@ class CostPerKm {
   factory CostPerKm.fromJson(Map<String, Object?> json) => CostPerKm(
     cents: json.containsKey("cents") ? json["cents"] as num? : null,
     source: json.containsKey("source")
-        ? CostPerKmSource.fromJson(json["source"])
+        ? json["source"] == null ? null : CostPerKmSource.fromJson(json["source"])
         : null,
     additionalProperties: {
       for (final entry in json.entries)

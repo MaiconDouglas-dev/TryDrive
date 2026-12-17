@@ -18,7 +18,7 @@ class LoginRequest {
         ? json["deviceLabel"] as String?
         : null,
     platform: json.containsKey("platform")
-        ? LoginRequestPlatform.fromJson(json["platform"])
+        ? json["platform"] == null ? null : LoginRequestPlatform.fromJson(json["platform"])
         : null,
     additionalProperties: {
       for (final entry in json.entries)

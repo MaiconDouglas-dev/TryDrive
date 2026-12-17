@@ -16,10 +16,10 @@ class VersionView {
   factory VersionView.fromJson(Map<String, Object?> json) => VersionView(
     number: json.containsKey("number") ? json["number"] as int? : null,
     kind: json.containsKey("kind")
-        ? VersionViewKind.fromJson(json["kind"])
+        ? json["kind"] == null ? null : VersionViewKind.fromJson(json["kind"])
         : null,
     quality: json.containsKey("quality")
-        ? VersionViewQuality.fromJson(json["quality"])
+        ? json["quality"] == null ? null : VersionViewQuality.fromJson(json["quality"])
         : null,
     stopCount: json.containsKey("stopCount") ? json["stopCount"] as int? : null,
     createdAt: json.containsKey("createdAt")

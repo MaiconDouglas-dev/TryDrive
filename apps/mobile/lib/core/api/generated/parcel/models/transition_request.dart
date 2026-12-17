@@ -16,10 +16,10 @@ class TransitionRequest {
   factory TransitionRequest.fromJson(Map<String, Object?> json) =>
       TransitionRequest(
         to: json.containsKey("to")
-            ? TransitionRequestTo.fromJson(json["to"])
+            ? json["to"] == null ? null : TransitionRequestTo.fromJson(json["to"])
             : null,
         reason: json.containsKey("reason")
-            ? TransitionRequestReason.fromJson(json["reason"])
+            ? json["reason"] == null ? null : TransitionRequestReason.fromJson(json["reason"])
             : null,
         deviceTime: json.containsKey("deviceTime")
             ? json["deviceTime"] == null

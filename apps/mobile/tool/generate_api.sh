@@ -8,4 +8,6 @@ cd "$(dirname "$0")/.."
 rm -rf lib/core/api/generated
 flutter pub get >/dev/null
 dart run swagger_parser
+# O gerador não checa null antes de ler enum; o backend envia null explícito (ver o script).
+dart run tool/patch_nullable_enums.dart
 echo "Cliente regenerado. Rode: flutter analyze && flutter test"

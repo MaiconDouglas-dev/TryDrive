@@ -19,7 +19,7 @@ class Geo {
 
   factory Geo.fromJson(Map<String, Object?> json) => Geo(
     status: json.containsKey("status")
-        ? GeoStatus.fromJson(json["status"])
+        ? json["status"] == null ? null : GeoStatus.fromJson(json["status"])
         : null,
     location: json.containsKey("location")
         ? json["location"] == null

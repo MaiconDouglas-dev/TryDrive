@@ -41,7 +41,7 @@ class RouteDetails {
               : GeoPoint.fromJson(json["start"] as Map<String, Object?>)
         : null,
     endMode: json.containsKey("endMode")
-        ? RouteDetailsEndMode.fromJson(json["endMode"])
+        ? json["endMode"] == null ? null : RouteDetailsEndMode.fromJson(json["endMode"])
         : null,
     end: json.containsKey("end")
         ? json["end"] == null
@@ -49,7 +49,7 @@ class RouteDetails {
               : GeoPoint.fromJson(json["end"] as Map<String, Object?>)
         : null,
     status: json.containsKey("status")
-        ? RouteDetailsStatus.fromJson(json["status"])
+        ? json["status"] == null ? null : RouteDetailsStatus.fromJson(json["status"])
         : null,
     progress: json.containsKey("progress")
         ? json["progress"] == null

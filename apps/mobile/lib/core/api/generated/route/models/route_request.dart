@@ -29,7 +29,7 @@ class RouteRequest {
               : Point.fromJson(json["start"] as Map<String, Object?>)
         : null,
     endMode: json.containsKey("endMode")
-        ? RouteRequestEndMode.fromJson(json["endMode"])
+        ? json["endMode"] == null ? null : RouteRequestEndMode.fromJson(json["endMode"])
         : null,
     end: json.containsKey("end")
         ? json["end"] == null

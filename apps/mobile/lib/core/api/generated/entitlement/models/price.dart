@@ -14,7 +14,7 @@ class Price {
     cents: json.containsKey("cents") ? json["cents"] as int? : null,
     currency: json.containsKey("currency") ? json["currency"] as String? : null,
     period: json.containsKey("period")
-        ? PricePeriod.fromJson(json["period"])
+        ? json["period"] == null ? null : PricePeriod.fromJson(json["period"])
         : null,
     additionalProperties: {
       for (final entry in json.entries)

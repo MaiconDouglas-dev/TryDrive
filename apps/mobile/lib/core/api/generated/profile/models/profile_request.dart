@@ -30,11 +30,11 @@ class ProfileRequest {
                     .toList()
         : null,
     navApp: json.containsKey("navApp")
-        ? ProfileRequestNavApp.fromJson(json["navApp"])
+        ? json["navApp"] == null ? null : ProfileRequestNavApp.fromJson(json["navApp"])
         : null,
     locale: json.containsKey("locale") ? json["locale"] as String? : null,
     theme: json.containsKey("theme")
-        ? ProfileRequestTheme.fromJson(json["theme"])
+        ? json["theme"] == null ? null : ProfileRequestTheme.fromJson(json["theme"])
         : null,
     defaultServiceTimeS: json.containsKey("defaultServiceTimeS")
         ? json["defaultServiceTimeS"] as int?

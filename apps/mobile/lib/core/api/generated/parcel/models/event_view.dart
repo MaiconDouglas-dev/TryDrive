@@ -18,11 +18,11 @@ class EventView {
   factory EventView.fromJson(Map<String, Object?> json) => EventView(
     id: json.containsKey("id") ? json["id"] as String? : null,
     from: json.containsKey("from")
-        ? EventViewFrom.fromJson(json["from"])
+        ? json["from"] == null ? null : EventViewFrom.fromJson(json["from"])
         : null,
-    to: json.containsKey("to") ? EventViewTo.fromJson(json["to"]) : null,
+    to: json.containsKey("to") ? json["to"] == null ? null : EventViewTo.fromJson(json["to"]) : null,
     reason: json.containsKey("reason")
-        ? EventViewReason.fromJson(json["reason"])
+        ? json["reason"] == null ? null : EventViewReason.fromJson(json["reason"])
         : null,
     deviceTime: json.containsKey("deviceTime")
         ? json["deviceTime"] == null

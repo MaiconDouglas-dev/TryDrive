@@ -24,7 +24,7 @@ class BatchResponse {
   factory BatchResponse.fromJson(Map<String, Object?> json) => BatchResponse(
     id: json.containsKey("id") ? json["id"] as String? : null,
     source: json.containsKey("source")
-        ? BatchResponseSource.fromJson(json["source"])
+        ? json["source"] == null ? null : BatchResponseSource.fromJson(json["source"])
         : null,
     createdAt: json.containsKey("createdAt")
         ? json["createdAt"] == null

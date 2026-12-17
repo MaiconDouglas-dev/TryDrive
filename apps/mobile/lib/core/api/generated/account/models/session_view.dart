@@ -19,7 +19,7 @@ class SessionView {
         ? json["deviceLabel"] as String?
         : null,
     platform: json.containsKey("platform")
-        ? SessionViewPlatform.fromJson(json["platform"])
+        ? json["platform"] == null ? null : SessionViewPlatform.fromJson(json["platform"])
         : null,
     createdAt: json.containsKey("createdAt")
         ? json["createdAt"] == null

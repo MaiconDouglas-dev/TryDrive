@@ -13,7 +13,7 @@ class LinkedIdentity {
 
   factory LinkedIdentity.fromJson(Map<String, Object?> json) => LinkedIdentity(
     provider: json.containsKey("provider")
-        ? LinkedIdentityProvider.fromJson(json["provider"])
+        ? json["provider"] == null ? null : LinkedIdentityProvider.fromJson(json["provider"])
         : null,
     linkedAt: json.containsKey("linkedAt")
         ? json["linkedAt"] == null

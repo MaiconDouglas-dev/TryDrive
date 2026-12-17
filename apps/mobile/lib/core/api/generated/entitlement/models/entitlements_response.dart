@@ -20,7 +20,7 @@ class EntitlementsResponse {
                   : PlanRef.fromJson(json["plan"] as Map<String, Object?>)
             : null,
         source: json.containsKey("source")
-            ? EntitlementsResponseSource.fromJson(json["source"])
+            ? json["source"] == null ? null : EntitlementsResponseSource.fromJson(json["source"])
             : null,
         validUntil: json.containsKey("validUntil")
             ? json["validUntil"] == null

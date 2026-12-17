@@ -27,12 +27,12 @@ class RunView {
   factory RunView.fromJson(Map<String, Object?> json) => RunView(
     id: json.containsKey("id") ? json["id"] as String? : null,
     routeId: json.containsKey("routeId") ? json["routeId"] as String? : null,
-    kind: json.containsKey("kind") ? RunViewKind.fromJson(json["kind"]) : null,
+    kind: json.containsKey("kind") ? json["kind"] == null ? null : RunViewKind.fromJson(json["kind"]) : null,
     objective: json.containsKey("objective")
         ? json["objective"] as String?
         : null,
     status: json.containsKey("status")
-        ? RunViewStatus.fromJson(json["status"])
+        ? json["status"] == null ? null : RunViewStatus.fromJson(json["status"])
         : null,
     routeRevision: json.containsKey("routeRevision")
         ? json["routeRevision"] as int?

@@ -19,7 +19,7 @@ class FederatedLoginRequest {
             ? json["deviceLabel"] as String?
             : null,
         platform: json.containsKey("platform")
-            ? FederatedLoginRequestPlatform.fromJson(json["platform"])
+            ? json["platform"] == null ? null : FederatedLoginRequestPlatform.fromJson(json["platform"])
             : null,
         additionalProperties: {
           for (final entry in json.entries)

@@ -15,7 +15,7 @@ class ResolveRequest {
 
   factory ResolveRequest.fromJson(Map<String, Object?> json) => ResolveRequest(
     resolution: json.containsKey("resolution")
-        ? ResolveRequestResolution.fromJson(json["resolution"])
+        ? json["resolution"] == null ? null : ResolveRequestResolution.fromJson(json["resolution"])
         : null,
     fields: json.containsKey("fields")
         ? json["fields"] == null

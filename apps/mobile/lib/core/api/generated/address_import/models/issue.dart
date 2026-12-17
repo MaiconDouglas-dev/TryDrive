@@ -12,9 +12,9 @@ class Issue {
   });
 
   factory Issue.fromJson(Map<String, Object?> json) => Issue(
-    code: json.containsKey("code") ? IssueCode.fromJson(json["code"]) : null,
+    code: json.containsKey("code") ? json["code"] == null ? null : IssueCode.fromJson(json["code"]) : null,
     severity: json.containsKey("severity")
-        ? IssueSeverity.fromJson(json["severity"])
+        ? json["severity"] == null ? null : IssueSeverity.fromJson(json["severity"])
         : null,
     acceptable: json.containsKey("acceptable")
         ? json["acceptable"] as bool?

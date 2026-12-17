@@ -26,7 +26,7 @@ class MemoryView {
     lng: json.containsKey("lng") ? json["lng"] as num? : null,
     entrance: json.containsKey("entrance") ? json["entrance"] as String? : null,
     source: json.containsKey("source")
-        ? MemoryViewSource.fromJson(json["source"])
+        ? json["source"] == null ? null : MemoryViewSource.fromJson(json["source"])
         : null,
     snapM: json.containsKey("snapM") ? json["snapM"] as num? : null,
     uses: json.containsKey("uses") ? json["uses"] as int? : null,
