@@ -24,6 +24,43 @@ class SessionPersistenceException implements Exception {
   String toString() => 'SessionPersistenceException';
 }
 
+/// Resultado da limpeza local no logout (CTO REVIEW 010, 1.1). A interface só diz "saiu deste aparelho" quando é
+/// verdade.
+enum LogoutCleanup {
+  /// O registro da sessão foi apagado do aparelho.
+  complete,
+
+  /// Não foi possível apagar agora, mas ficou gravado que a sessão foi encerrada (registro de encerramento e/ou marca
+  /// fora do armazenamento seguro): ao reabrir, o app não restaura a sessão e tenta apagar e revogar de novo.
+  deferred,
+
+  /// Nada pôde ser gravado: a sessão saiu da memória, mas pode reaparecer se o app for reaberto. A tela avisa.
+  unverified,
+}
+
+/// Marca de "logout pendente" guardada **fora** do armazenamento seguro (que é justamente o que falhou). Não contém
+/// token nem dado pessoal: só um booleano.
+abstract interface class LogoutMarker {
+  Future<bool> isPending();
+
+  Future<void> setPending();
+
+  Future<void> clearPending();
+}
+
+class _NoMarker implements LogoutMarker {
+  const _NoMarker();
+
+  @override
+  Future<bool> isPending() async => false;
+
+  @override
+  Future<void> setPending() => Future.error(UnsupportedError('sem marca'));
+
+  @override
+  Future<void> clearPending() async {}
+}
+
 /// Tokens e a geração da sessão a que pertencem.
 class StoredSession {
   const StoredSession(this.generation, this.tokens);
@@ -51,8 +88,19 @@ abstract interface class TokenStore {
   /// a sessão e lança [SessionPersistenceException].
   Future<bool> rotate(int generation, SessionTokens tokens);
 
-  /// Logout: apaga os tokens e abre uma geração nova (descarta o que ainda estiver em voo).
-  Future<void> clear();
+  /// Logout: apaga os tokens e abre uma geração nova (descarta o que ainda estiver em voo). Diz se a limpeza no
+  /// aparelho está garantida ([LogoutCleanup]).
+  Future<LogoutCleanup> clear();
+
+  /// Refresh token de uma sessão encerrada cujo registro não pôde ser apagado, para o servidor revogar na próxima
+  /// abertura. `null` se não há limpeza pendente ou o token não ficou disponível.
+  Future<String?> pendingRevocation();
+
+  /// Há limpeza pendente de um logout anterior (registro de encerramento ou marca)?
+  bool get cleanupPending;
+
+  /// Tenta concluir a limpeza pendente: apaga o registro e a marca. Devolve se concluiu.
+  Future<bool> completeCleanup();
 
   /// Refresh rejeitado: apaga só se [generation] ainda for a atual. Devolve se apagou.
   Future<bool> clearIfCurrent(int generation);
@@ -69,6 +117,11 @@ abstract interface class TokenStore {
 /// - a **memória só recebe um par depois que ele foi salvo** (nunca diverge do aparelho para mais);
 /// - o par é salvo numa **única escrita** (ver [SecureTokenStore]); escritas são serializadas.
 abstract class _GenerationalStore implements TokenStore {
+  _GenerationalStore([LogoutMarker? marker]) : _marker = marker ?? const _NoMarker();
+
+  final LogoutMarker _marker;
+  bool _cleanupPending = false;
+  String? _pendingRefresh;
   int _generation = 0;
   StoredSession? _cache;
   bool _loaded = false;
@@ -99,6 +152,32 @@ abstract class _GenerationalStore implements TokenStore {
 
   Future<void> erase();
 
+  /// Registro de encerramento: substitui a sessão por um registro que nunca restaura (guarda só o refresh para ser
+  /// revogado depois). Usado quando apagar falha mas gravar ainda funciona.
+  Future<void> writeSignedOut(String? refreshToken);
+
+  /// Lê um registro de encerramento, se for o que está gravado: `(true, refresh)`; senão `(false, null)`.
+  Future<(bool, String?)> readSignedOut();
+
+  @override
+  bool get cleanupPending => _cleanupPending;
+
+  @override
+  Future<String?> pendingRevocation() async => _cleanupPending ? _pendingRefresh : null;
+
+  @override
+  Future<bool> completeCleanup() => _serial(() async {
+    try {
+      await erase();
+      await _marker.clearPending();
+    } on Object {
+      return false;
+    }
+    _cleanupPending = false;
+    _pendingRefresh = null;
+    return true;
+  });
+
   Future<T> _serial<T>(Future<T> Function() op) {
     _pendingWrites++;
     final result = _queue.then((_) => op());
@@ -114,6 +193,22 @@ abstract class _GenerationalStore implements TokenStore {
     final generation = _generation;
     return _serial(() async {
       if (!_loaded && generation == _generation) {
+        final (signedOut, refresh) = await readSignedOut();
+        var markerPending = false;
+        try {
+          markerPending = await _marker.isPending();
+        } on Object {
+          // Marca ilegível: segue pelo registro seguro (não impede o login).
+        }
+        if (signedOut || markerPending) {
+          if (generation == _generation && !_loaded) {
+            _cleanupPending = true;
+            _pendingRefresh = signedOut ? refresh : await _refreshOfStoredSession();
+            _cache = null;
+            _loaded = true;
+          }
+          return _cache;
+        }
         final tokens = await load();
         if (generation == _generation && !_loaded) {
           _cache = tokens == null ? null : StoredSession(_generation, tokens);
@@ -128,6 +223,7 @@ abstract class _GenerationalStore implements TokenStore {
   /// sobe para a tela de login avisar. Nunca sobra par de outra conta.
   @override
   Future<int> start(SessionTokens tokens) {
+    final previousRefresh = _cache?.tokens.refreshToken;
     _cache = null;
     final generation = _nextGeneration();
     _loaded = true;
@@ -135,8 +231,15 @@ abstract class _GenerationalStore implements TokenStore {
       try {
         await persist(tokens);
       } on Object {
-        await _eraseQuietly();
+        await _signOutLocally(previousRefresh); // a conta anterior também não pode reaparecer
         rethrow;
+      }
+      _cleanupPending = false;
+      _pendingRefresh = null;
+      try {
+        await _marker.clearPending(); // senão a sessão nova seria tratada como encerrada ao reabrir (falha segura)
+      } on Object {
+        // Falha segura: no pior caso o usuário entra de novo após reabrir.
       }
       if (generation == _generation) {
         _cache = StoredSession(generation, tokens);
@@ -177,12 +280,18 @@ abstract class _GenerationalStore implements TokenStore {
 
   /// Logout: a memória sai na hora; falha ao apagar não derruba o app. O refresh também é revogado no servidor
   /// ([AppSession.logout]), então um registro que sobreviva no aparelho não abre sessão (primeira chamada ⇒ expirada).
+  ///
+  /// Se apagar falhar (Keychain/Keystore travado), a sessão **não pode reaparecer** ao reabrir o app: grava um registro
+  /// de encerramento no lugar dela e uma marca fora do armazenamento seguro; na próxima abertura nada é restaurado e
+  /// a limpeza e a revogação são tentadas de novo. Só quando nada disso pôde ser gravado o resultado é
+  /// [LogoutCleanup.unverified], e a tela avisa (CTO REVIEW 010, 1.1).
   @override
-  Future<void> clear() {
+  Future<LogoutCleanup> clear() {
+    final refresh = _cache?.tokens.refreshToken ?? _pendingRefresh;
     _cache = null;
     _nextGeneration();
     _loaded = true;
-    return _serial(_eraseQuietly);
+    return _serial(() => _signOutLocally(refresh));
   }
 
   @override
@@ -192,6 +301,49 @@ abstract class _GenerationalStore implements TokenStore {
     }
     await clear();
     return true;
+  }
+
+  Future<LogoutCleanup> _signOutLocally(String? refresh) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await erase();
+        try {
+          await _marker.clearPending();
+        } on Object {
+          // Marca que sobra só impede restaurar: falha segura.
+        }
+        _cleanupPending = false;
+        _pendingRefresh = null;
+        return LogoutCleanup.complete;
+      } on Object {
+        // tenta de novo uma vez (falha transitória) e depois cai para o registro de encerramento
+      }
+    }
+    var recorded = false;
+    try {
+      await writeSignedOut(refresh);
+      recorded = true;
+    } on Object {
+      // segue para a marca
+    }
+    try {
+      await _marker.setPending();
+      recorded = true;
+    } on Object {
+      // sem marca
+    }
+    _cleanupPending = true;
+    _pendingRefresh = refresh;
+    return recorded ? LogoutCleanup.deferred : LogoutCleanup.unverified;
+  }
+
+  /// Refresh do registro ainda gravado (marca pendente com registro normal): para revogar no servidor.
+  Future<String?> _refreshOfStoredSession() async {
+    try {
+      return (await load())?.refreshToken;
+    } on Object {
+      return null;
+    }
   }
 
   Future<void> _eraseQuietly() async {
@@ -211,7 +363,7 @@ abstract class _GenerationalStore implements TokenStore {
 /// de versão desconhecida ou incompleto é apagado e não restaura sessão. O formato antigo (duas chaves, ciclo 3.1.1)
 /// migra uma vez.
 class SecureTokenStore extends _GenerationalStore {
-  SecureTokenStore([FlutterSecureStorage? storage])
+  SecureTokenStore([FlutterSecureStorage? storage, super.marker])
     : _storage =
           storage ??
           const FlutterSecureStorage(
@@ -254,6 +406,28 @@ class SecureTokenStore extends _GenerationalStore {
     return tokens;
   }
 
+  @override
+  Future<void> writeSignedOut(String? refreshToken) =>
+      _storage.write(key: _recordKey, value: jsonEncode({'v': _version, 'signedOut': true, 'refresh': ?refreshToken}));
+
+  @override
+  Future<(bool, String?)> readSignedOut() async {
+    final raw = await _storage.read(key: _recordKey);
+    if (raw == null) {
+      return (false, null);
+    }
+    try {
+      final json = jsonDecode(raw);
+      if (json is Map && json['v'] == _version && json['signedOut'] == true) {
+        final refresh = json['refresh'];
+        return (true, refresh is String && refresh.isNotEmpty ? refresh : null);
+      }
+    } on FormatException {
+      // corrompido: load() trata
+    }
+    return (false, null);
+  }
+
   static SessionTokens? _decode(String raw) {
     try {
       final json = jsonDecode(raw);
@@ -291,7 +465,7 @@ class SecureTokenStore extends _GenerationalStore {
 
 /// Para testes: mesma semântica de geração, sem armazenamento.
 class InMemoryTokenStore extends _GenerationalStore {
-  InMemoryTokenStore([this._initial]);
+  InMemoryTokenStore([this._initial]) : super();
 
   final SessionTokens? _initial;
 
@@ -303,4 +477,10 @@ class InMemoryTokenStore extends _GenerationalStore {
 
   @override
   Future<void> erase() async {}
+
+  @override
+  Future<void> writeSignedOut(String? refreshToken) async {}
+
+  @override
+  Future<(bool, String?)> readSignedOut() async => (false, null);
 }
