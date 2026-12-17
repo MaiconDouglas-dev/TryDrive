@@ -32,7 +32,7 @@ class TdLoadingIndicator extends StatelessWidget {
   }
 }
 
-enum TdMessageKind { success, error, warning }
+enum TdMessageKind { success, error, warning, info }
 
 /// Mensagem curta no fluxo da tela (não some sozinha). Anunciada por leitores de tela ao aparecer.
 class TdInlineMessage extends StatelessWidget {
@@ -44,6 +44,8 @@ class TdInlineMessage extends StatelessWidget {
 
   const TdInlineMessage.warning(this.message, {super.key}) : kind = TdMessageKind.warning;
 
+  const TdInlineMessage.info(this.message, {super.key}) : kind = TdMessageKind.info;
+
   final TdMessageKind kind;
   final String message;
 
@@ -54,6 +56,7 @@ class TdInlineMessage extends StatelessWidget {
       TdMessageKind.success => (colors.success, Icons.check_circle_outline),
       TdMessageKind.error => (colors.error, Icons.error_outline),
       TdMessageKind.warning => (colors.warning, Icons.warning_amber_outlined),
+      TdMessageKind.info => (colors.textSecondary, Icons.info_outline),
     };
     return Semantics(
       liveRegion: true,

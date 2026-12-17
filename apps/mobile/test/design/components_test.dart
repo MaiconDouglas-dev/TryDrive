@@ -119,6 +119,64 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('escolha única anuncia a opção selecionada; interruptor alterna', (tester) async {
+      final semantics = tester.ensureSemantics();
+      String? chosen;
+      bool? switched;
+      await pumpDesign(
+        tester,
+        TdGroupedSection(
+          children: [
+            TdChoiceTile(title: 'Claro', selected: true, onTap: () => chosen = 'claro'),
+            TdChoiceTile(title: 'Escuro', selected: false, onTap: () => chosen = 'escuro'),
+            TdSwitchTile(title: 'Vibração', value: true, onChanged: (v) => switched = v),
+          ],
+        ),
+      );
+      expect(tester.getSemantics(find.text('Claro')).flagsCollection.isSelected.toBoolOrNull(), isTrue);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+      await tester.tap(find.text('Escuro'));
+      expect(chosen, 'escuro');
+      await tester.tap(find.text('Vibração'));
+      expect(switched, isFalse);
+      semantics.dispose();
+    });
+
+    testWidgets('valor desce para baixo do título quando não cabe ao lado (sem quebrar palavras)', (tester) async {
+      Widget tile() => TdGroupedSection(
+        children: [
+          TdSettingsTile(
+            icon: Icons.navigation_outlined,
+            title: 'Aplicativo de navegação',
+            value: 'Google Maps',
+            onTap: () {},
+          ),
+          TdSettingsTile(icon: Icons.contrast, title: 'Aparência', value: 'Claro', onTap: () {}),
+        ],
+      );
+      // 320 pt: o título longo e o valor não cabem juntos → o valor vai para a linha de baixo, inteiro.
+      await pumpDesign(tester, tile(), size: const Size(320, 700));
+      expect(
+        tester.getTopLeft(find.text('Google Maps')).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('Aplicativo de navegação')).dy),
+      );
+      expect(tester.takeException(), isNull);
+
+      // Com folga (a fonte de teste é mais larga que a real), tudo fica lado a lado.
+      await pumpDesign(tester, tile(), size: const Size(900, 700));
+      expect(
+        tester.getCenter(find.text('Google Maps')).dy,
+        closeTo(tester.getCenter(find.text('Aplicativo de navegação')).dy, 1),
+      );
+    });
+
+    testWidgets('botão destrutivo usa a cor de erro, não o verde-limão', (tester) async {
+      await pumpDesign(tester, TdSecondaryButton(label: 'Excluir', destructive: true, onPressed: () {}));
+      final button = tester.widget<OutlinedButton>(find.byType(OutlinedButton));
+      final context = tester.element(find.byType(OutlinedButton));
+      expect(button.style?.foregroundColor?.resolve({}), TdTheme.of(context).colors.error);
+    });
+
     testWidgets('erro de tela com tentar de novo', (tester) async {
       var retries = 0;
       await pumpDesign(tester, TdErrorView(message: 'Falhou.', onRetry: () => retries++));

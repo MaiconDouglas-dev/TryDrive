@@ -59,7 +59,7 @@ abstract final class TdThemes {
     const controlSize = Size(tdMinTouchTarget, 52);
     final fieldBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(TdRadius.control),
-      borderSide: BorderSide(color: c.outline),
+      borderSide: BorderSide(color: c.fieldOutline),
     );
     return base.copyWith(
       scaffoldBackgroundColor: c.background,

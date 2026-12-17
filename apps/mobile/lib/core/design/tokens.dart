@@ -14,6 +14,7 @@ abstract final class TdPalette {
     textSecondary: Color(0xFFA1A1AA),
     accentText: lime,
     outline: Color(0xFF8E8E93),
+    fieldOutline: Color(0xFF6C6C70),
     separator: Color(0xFF38383A),
     success: Color(0xFF34C759),
     warning: Color(0xFFFF9F0A),
@@ -30,6 +31,7 @@ abstract final class TdPalette {
     textSecondary: Color(0xFF606066),
     accentText: Color(0xFF4A6B00),
     outline: Color(0xFF8A8A90),
+    fieldOutline: Color(0xFF929296),
     separator: Color(0xFFE3E3E8),
     success: Color(0xFF1E7F35),
     warning: Color(0xFFA35100),
@@ -47,6 +49,7 @@ class TdColors {
     required this.textSecondary,
     required this.accentText,
     required this.outline,
+    required this.fieldOutline,
     required this.separator,
     required this.success,
     required this.warning,
@@ -62,8 +65,12 @@ class TdColors {
   /// Texto/ícone de destaque sobre o fundo (links, valores em evidência). Nunca o verde-limão no tema claro.
   final Color accentText;
 
-  /// Borda de campos (contraste ≥ 3:1 com a superfície).
+  /// Ícones e indicadores discretos (setas, bordas de botões secundários).
   final Color outline;
+
+  /// Borda de campos em repouso: mais leve que [outline], ainda ≥ 3:1 com a superfície (WCAG 1.4.11).
+  /// Escuro #6C6C70 sobre #1C1C1E = 3,25:1; claro #929296 sobre branco = 3,10:1. O foco usa 2 px no destaque.
+  final Color fieldOutline;
 
   /// Linhas divisórias de listas agrupadas (decorativas).
   final Color separator;

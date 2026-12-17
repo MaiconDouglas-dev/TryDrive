@@ -44,7 +44,7 @@ jobs:
           git diff --exit-code -- lib/core/api/generated || (echo "Rode apps/mobile/tool/generate_api.sh" && exit 1)
           test -z "$(git status --porcelain -- lib/core/api/generated)"
       - name: Format
-        run: dart format --line-length 120 --output=none --set-exit-if-changed lib/app lib/core/config lib/core/design lib/core/logging lib/core/network lib/core/session lib/core/api/api_providers.dart lib/features lib/main.dart test tool
+        run: dart format --line-length 120 --output=none --set-exit-if-changed lib/app lib/core/config lib/core/design lib/core/logging lib/core/network lib/core/session lib/core/preferences lib/core/api/api_providers.dart lib/features lib/main.dart test tool
       - name: Analyze
         run: flutter analyze
       # Testes de unidade e widget. Os que falam com o backend real (tag backend) rodam só localmente.

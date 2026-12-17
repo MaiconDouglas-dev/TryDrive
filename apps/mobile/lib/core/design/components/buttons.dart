@@ -1,7 +1,8 @@
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../theme.dart';
+import 'haptics.dart';
 
 /// Ação principal da tela (verde-limão, texto escuro). Uma por tela. Ocupa a largura disponível.
 /// `onPressed == null` desabilita; [loading] desabilita e mostra progresso mantendo o rótulo para leitores de tela.
@@ -20,7 +21,7 @@ class TdPrimaryButton extends StatelessWidget {
       onPressed: loading || onPressed == null
           ? null
           : () {
-              HapticFeedback.lightImpact();
+              TdHapticsScope.lightImpact(context);
               onPressed!();
             },
       child: _ButtonContent(label: label, icon: icon, loading: loading),
@@ -29,22 +30,40 @@ class TdPrimaryButton extends StatelessWidget {
 }
 
 /// Ação alternativa (superfície com borda). Mesmo tamanho do principal.
+/// [destructive]: texto e borda na cor de erro, para ações irreversíveis (nunca o verde-limão).
 class TdSecondaryButton extends StatelessWidget {
-  const TdSecondaryButton({required this.label, required this.onPressed, this.loading = false, this.icon, super.key});
+  const TdSecondaryButton({
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+    this.icon,
+    this.destructive = false,
+    super.key,
+  });
 
   final String label;
   final VoidCallback? onPressed;
   final bool loading;
   final IconData? icon;
+  final bool destructive;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: OutlinedButton(
-      onPressed: loading ? null : onPressed,
-      child: _ButtonContent(label: label, icon: icon, loading: loading),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final error = TdTheme.of(context).colors.error;
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: loading ? null : onPressed,
+        style: destructive
+            ? OutlinedButton.styleFrom(
+                foregroundColor: error,
+                side: BorderSide(color: error),
+              )
+            : null,
+        child: _ButtonContent(label: label, icon: icon, loading: loading),
+      ),
+    );
+  }
 }
 
 /// Ação de baixa ênfase (links, "Esqueci a senha").

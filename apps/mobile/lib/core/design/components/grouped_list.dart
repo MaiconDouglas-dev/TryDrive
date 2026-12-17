@@ -44,10 +44,12 @@ class TdGroupedSection extends StatelessWidget {
 }
 
 /// Linha de configuração: ícone, título, valor à direita e seta quando abre outra tela.
+/// `subtitle` fica abaixo do título e nunca é cortado: para valores longos que precisam ser lidos inteiros (e-mail).
 class TdSettingsTile extends StatelessWidget {
   const TdSettingsTile({
     required this.title,
     this.icon,
+    this.subtitle,
     this.value,
     this.onTap,
     this.trailing,
@@ -57,6 +59,7 @@ class TdSettingsTile extends StatelessWidget {
 
   final String title;
   final IconData? icon;
+  final String? subtitle;
   final String? value;
   final VoidCallback? onTap;
   final Widget? trailing;
@@ -66,31 +69,106 @@ class TdSettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = TdTheme.of(context).colors;
     final tint = destructive ? colors.error : null;
-    return ListTile(
-      leading: icon == null ? null : Icon(icon, color: tint),
-      title: Text(title, style: TextStyle(color: tint)),
-      trailing:
-          trailing ??
-          ConstrainedBox(
-            // O valor nunca tira mais que 45% da largura: o título continua legível em telas estreitas e texto grande.
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (value != null)
-                  Flexible(
-                    child: Text(
-                      value!,
-                      overflow: TextOverflow.ellipsis,
-                      // O trailing do ListTile herda texto pequeno; o valor usa o corpo (17) para ser lido de relance.
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
+    final valueStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(color: colors.textSecondary);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Título e valor lado a lado só quando os dois cabem inteiros. Se não couberem (tela estreita ou
+        // texto ampliado), o valor desce para baixo do título, inteiro: nenhuma palavra é quebrada no meio.
+        final stacked =
+            value != null && trailing == null && !_fitsSideBySide(context, constraints.maxWidth, valueStyle);
+        final showTrailing = trailing != null || (value != null && !stacked) || onTap != null;
+        final lines = [
+          if (stacked) Text(value!, style: valueStyle),
+          if (subtitle != null) Text(subtitle!, style: TextStyle(color: colors.textSecondary)),
+        ];
+        return ListTile(
+          leading: icon == null ? null : Icon(icon, color: tint),
+          title: Text(title, style: TextStyle(color: tint)),
+          subtitle: lines.isEmpty
+              ? null
+              : lines.length == 1
+              ? lines.single
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: lines),
+          trailing: !showTrailing
+              ? null
+              : trailing ??
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // O trailing do ListTile herda texto pequeno; o valor usa o corpo (17) para ser lido de relance.
+                        if (value != null && !stacked) Text(value!, style: valueStyle),
+                        if (onTap != null) Icon(Icons.chevron_right, color: colors.outline),
+                      ],
                     ),
-                  ),
-                if (onTap != null) Icon(Icons.chevron_right, color: colors.outline),
-              ],
-            ),
-          ),
-      onTap: onTap,
+          onTap: onTap,
+        );
+      },
     );
   }
+
+  bool _fitsSideBySide(BuildContext context, double maxWidth, TextStyle? valueStyle) {
+    final scaler = MediaQuery.textScalerOf(context);
+    double widthOf(String text, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final w = painter.width;
+      painter.dispose();
+      return w;
+    }
+
+    final titleStyle = Theme.of(context).listTileTheme.titleTextStyle ?? Theme.of(context).textTheme.bodyLarge;
+    // Folgas do ListTile: 16 + 16 de margem, 24 de ícone + 16 de espaço, 16 entre título e valor, 24 da seta.
+    final chrome = 32 + (icon == null ? 0 : 40) + 16 + (onTap == null ? 0 : 24);
+    return widthOf(title, titleStyle) + widthOf(value!, valueStyle) + chrome <= maxWidth;
+  }
+}
+
+/// Opção de uma escolha única dentro de um grupo (marca de seleção à direita, como nos Ajustes do sistema).
+/// Leitores de tela anunciam como botão selecionado/não selecionado.
+class TdChoiceTile extends StatelessWidget {
+  const TdChoiceTile({required this.title, required this.selected, required this.onTap, this.subtitle, super.key});
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = TdTheme.of(context).colors;
+    // `selected` no próprio ListTile: é o nó dele que o leitor de tela anuncia (a cor do texto não muda).
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      child: ListTile(
+        selected: selected,
+        selectedColor: colors.textPrimary,
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle!, style: TextStyle(color: colors.textSecondary)),
+        trailing: selected ? Icon(Icons.check, color: colors.accentText) : const SizedBox(width: 24),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+/// Liga/desliga com o controle nativo de cada plataforma.
+class TdSwitchTile extends StatelessWidget {
+  const TdSwitchTile({required this.title, required this.value, required this.onChanged, this.icon, super.key});
+
+  final String title;
+  final IconData? icon;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile.adaptive(
+    secondary: icon == null ? null : Icon(icon),
+    title: Text(title),
+    value: value,
+    onChanged: onChanged,
+  );
 }
