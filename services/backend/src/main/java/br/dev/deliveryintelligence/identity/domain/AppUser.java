@@ -21,7 +21,8 @@ public class AppUser {
 	@Column(nullable = false, length = EmailAddress.MAX_LENGTH)
 	private String email;
 
-	@Column(name = "password_hash", nullable = false)
+	/** Nulo em conta criada por login social sem senha definida. */
+	@Column(name = "password_hash")
 	private String passwordHash;
 
 	@Enumerated(EnumType.STRING)
@@ -52,6 +53,22 @@ public class AppUser {
 		user.createdAt = now;
 		user.updatedAt = now;
 		return user;
+	}
+
+	/** Conta criada por login social: e-mail já verificado pelo provedor, sem senha. */
+	public static AppUser registerFederated(UUID id, EmailAddress email, Instant now) {
+		AppUser user = new AppUser();
+		user.id = id;
+		user.email = email.value();
+		user.status = UserStatus.ACTIVE;
+		user.emailVerifiedAt = now;
+		user.createdAt = now;
+		user.updatedAt = now;
+		return user;
+	}
+
+	public boolean hasPassword() {
+		return passwordHash != null;
 	}
 
 	public boolean isActive() {

@@ -8,6 +8,11 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import br.dev.deliveryintelligence.identity.application.EmailUnavailableException;
+import br.dev.deliveryintelligence.identity.application.FederatedAccountExistsException;
+import br.dev.deliveryintelligence.identity.application.FederatedEmailRequiredException;
+import br.dev.deliveryintelligence.identity.application.FederatedLoginConflictException;
+import br.dev.deliveryintelligence.identity.application.FederatedProviderUnavailableException;
+import br.dev.deliveryintelligence.identity.application.FederatedTokenInvalidException;
 import br.dev.deliveryintelligence.identity.application.InvalidCredentialsException;
 import br.dev.deliveryintelligence.identity.application.PasswordResetUnavailableException;
 import br.dev.deliveryintelligence.identity.application.ResetTokenExpiredException;
@@ -71,6 +76,34 @@ class IdentityExceptionHandler {
 	ProblemDetail passwordResetUnavailable() {
 		return problem(HttpStatus.SERVICE_UNAVAILABLE, "PASSWORD_RESET_UNAVAILABLE",
 				"Recuperação de senha indisponível no momento.");
+	}
+
+	@ExceptionHandler(FederatedProviderUnavailableException.class)
+	ProblemDetail federatedUnavailable() {
+		return problem(HttpStatus.SERVICE_UNAVAILABLE, "FEDERATED_PROVIDER_UNAVAILABLE",
+				"Login com este provedor indisponível.");
+	}
+
+	@ExceptionHandler(FederatedTokenInvalidException.class)
+	ProblemDetail federatedTokenInvalid() {
+		return problem(HttpStatus.UNAUTHORIZED, "FEDERATED_TOKEN_INVALID", "Não foi possível confirmar o login.");
+	}
+
+	@ExceptionHandler(FederatedEmailRequiredException.class)
+	ProblemDetail federatedEmailRequired() {
+		return problem(HttpStatus.BAD_REQUEST, "FEDERATED_EMAIL_REQUIRED",
+				"O provedor não informou um e-mail verificado.");
+	}
+
+	@ExceptionHandler(FederatedAccountExistsException.class)
+	ProblemDetail federatedAccountExists() {
+		return problem(HttpStatus.CONFLICT, "FEDERATED_ACCOUNT_EXISTS",
+				"Já existe uma conta com este e-mail. Entre com e-mail e senha.");
+	}
+
+	@ExceptionHandler(FederatedLoginConflictException.class)
+	ProblemDetail federatedConflict() {
+		return problem(HttpStatus.CONFLICT, "FEDERATED_LOGIN_CONFLICT", "Tente entrar de novo.");
 	}
 
 	private static ProblemDetail problem(HttpStatus status, String code, String detail) {

@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import br.dev.deliveryintelligence.identity.application.AuthService;
+import br.dev.deliveryintelligence.identity.application.FederatedLoginService;
 import br.dev.deliveryintelligence.identity.application.PasswordResetService;
+import br.dev.deliveryintelligence.identity.domain.ExternalIdentity;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 import br.dev.deliveryintelligence.identity.application.RefreshOutcome;
 import br.dev.deliveryintelligence.identity.application.TokenPair;
@@ -34,11 +36,15 @@ class AuthController {
 
 	private final PasswordResetService passwordReset;
 
+	private final FederatedLoginService federated;
+
 	private final Clock clock;
 
-	AuthController(AuthService auth, PasswordResetService passwordReset, Clock clock) {
+	AuthController(AuthService auth, PasswordResetService passwordReset, FederatedLoginService federated,
+			Clock clock) {
 		this.auth = auth;
 		this.passwordReset = passwordReset;
+		this.federated = federated;
 		this.clock = clock;
 	}
 
@@ -93,6 +99,32 @@ class AuthController {
 		passwordReset.resetPassword(request.token(), request.newPassword());
 	}
 
+	@PostMapping("/federated/nonce")
+	@ResponseStatus(HttpStatus.CREATED)
+	@Operation(summary = "Nonce de uso único para login social",
+			description = "O app embute o SHA-256 do nonce no pedido à Apple e devolve o nonce original no login.")
+	NonceResponse federatedNonce() {
+		var issued = federated.issueNonce();
+		return new NonceResponse(issued.nonce(), issued.expiresAt());
+	}
+
+	@PostMapping("/federated/google")
+	@Operation(summary = "Entrar com Google",
+			description = "Valida o ID token no servidor (assinatura, emissor, audiência, validade, uso único) e devolve "
+					+ "a sessão do TryDrive. Conta nova é criada; conta existente com o mesmo e-mail NÃO é vinculada.")
+	TokenResponse federatedGoogle(@Valid @RequestBody FederatedLoginRequest request) {
+		return toResponse(federated.login(ExternalIdentity.Provider.GOOGLE, request.idToken(), request.nonce(),
+				request.deviceLabel()));
+	}
+
+	@PostMapping("/federated/apple")
+	@Operation(summary = "Entrar com Apple",
+			description = "Como o Google, e o nonce (de /federated/nonce) é obrigatório: o token deve trazer o SHA-256 dele.")
+	TokenResponse federatedApple(@Valid @RequestBody FederatedLoginRequest request) {
+		return toResponse(federated.login(ExternalIdentity.Provider.APPLE, request.idToken(), request.nonce(),
+				request.deviceLabel()));
+	}
+
 	private TokenResponse toResponse(TokenPair tokens) {
 		long expiresIn = Math.max(0, Duration.between(clock.instant(), tokens.accessTokenExpiresAt()).toSeconds());
 		return new TokenResponse("Bearer", tokens.accessToken(), expiresIn, tokens.refreshToken(),
@@ -122,6 +154,25 @@ class AuthController {
 		@Override
 		public String toString() {
 			return "ResetPasswordRequest[***]";
+		}
+
+	}
+
+	record FederatedLoginRequest(@NotBlank @Size(max = 8192) String idToken, @Size(max = 128) String nonce,
+			@Size(max = 100) String deviceLabel) {
+
+		@Override
+		public String toString() {
+			return "FederatedLoginRequest[***]";
+		}
+
+	}
+
+	record NonceResponse(String nonce, Instant expiresAt) {
+
+		@Override
+		public String toString() {
+			return "NonceResponse[***]";
 		}
 
 	}

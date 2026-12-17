@@ -42,7 +42,12 @@ import tools.jackson.databind.json.JsonMapper;
 class OpenApiExportIT {
 
 	private static final Set<String> PUBLIC = Set.of("POST /api/v1/auth/register", "POST /api/v1/auth/login",
-			"POST /api/v1/auth/refresh", "POST /api/v1/auth/logout");
+			"POST /api/v1/auth/refresh", "POST /api/v1/auth/logout", "POST /api/v1/auth/password/forgot",
+			"POST /api/v1/auth/password/reset", "POST /api/v1/auth/federated/nonce",
+			"POST /api/v1/auth/federated/google", "POST /api/v1/auth/federated/apple");
+
+	private static final Set<String> CREDENTIAL_CHECKS = Set.of("POST /api/v1/auth/login", "POST /api/v1/auth/refresh",
+			"POST /api/v1/auth/federated/google", "POST /api/v1/auth/federated/apple");
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -140,7 +145,9 @@ class OpenApiExportIT {
 		forEachOperation((key, op) -> {
 			boolean overridesToPublic = op.has("security") && op.path("security").isEmpty();
 			assertThat(overridesToPublic).as(key).isEqualTo(PUBLIC.contains(key));
-			assertThat(op.path("responses").has("401")).as(key).isEqualTo(!PUBLIC.contains(key));
+			// Protegidas: 401 de token. Públicas: só as que recusam credenciais (login, refresh, login social).
+			assertThat(op.path("responses").has("401")).as(key)
+				.isEqualTo(!PUBLIC.contains(key) || CREDENTIAL_CHECKS.contains(key));
 		});
 	}
 

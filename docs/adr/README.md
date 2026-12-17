@@ -13,3 +13,4 @@ Status possíveis: **Proposta** (aguarda PO/CTO) · Aceita · Substituída · Re
 | 0006 | Mobile Flutter + Riverpod + Drift offline-first | Aceita |
 | 0007 | Autenticação: JWT curto + refresh opaco rotativo | Aceita |
 | 0008 | Planos via entitlements configuráveis | Aceita |
+| 0009 | Login Google/Apple validado no servidor + recuperação de senha por token | **Proposta** |

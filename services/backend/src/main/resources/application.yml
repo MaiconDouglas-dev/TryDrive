@@ -45,6 +45,13 @@ di:
       # dev-outbox: grava o e-mail em arquivo local (nada é enviado). Produção: none até haver provedor aprovado.
       mail-adapter: ${PASSWORD_RESET_MAIL_ADAPTER:dev-outbox}
       dev-outbox-dir: ${DEV_MAIL_OUTBOX:target/dev-mail}
+    # Login social: sem client ID o provedor fica desligado (503) e o app esconde o botão. IDs são públicos, não segredos.
+    federated:
+      google:
+        audiences: ${GOOGLE_OAUTH_CLIENT_IDS:}
+      apple:
+        audiences: ${APPLE_CLIENT_IDS:}
+      nonce-ttl: 10m
 
 server:
   error:

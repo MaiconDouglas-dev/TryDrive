@@ -4,10 +4,18 @@ import 'dart:convert' as convert;
 
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
+import 'models/federated_login_request.dart'
+    as models
+    show FederatedLoginRequest;
+import 'models/forgot_password_request.dart'
+    as models
+    show ForgotPasswordRequest;
 import 'models/login_request.dart' as models show LoginRequest;
+import 'models/nonce_response.dart' as models show NonceResponse;
 import 'models/refresh_request.dart' as models show RefreshRequest;
 import 'models/register_request.dart' as models show RegisterRequest;
 import 'models/register_response.dart' as models show RegisterResponse;
+import 'models/reset_password_request.dart' as models show ResetPasswordRequest;
 import 'models/token_response.dart' as models show TokenResponse;
 
 class AuthClient {
@@ -83,6 +91,78 @@ class AuthClient {
       cancelToken: cancelToken,
     );
     return models.TokenResponse.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Define uma nova senha com o token do e-mail
+  ///
+  /// Token de uso único. Revoga todas as sessões da conta; é preciso entrar de novo.
+  Future<void> authResetPassword({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost", "description": "Generated server url"},
+      ],
+      "openapi.security": [],
+      "openapi.securitySchemes": {},
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ResetPasswordRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 204),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/auth/password/reset",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Pede o e-mail de recuperação de senha
+  ///
+  /// Resposta igual para conta existente ou não (não revela cadastro). Sem provedor de e-mail configurado responde 503 PASSWORD_RESET_UNAVAILABLE.
+  Future<void> authForgotPassword({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost", "description": "Generated server url"},
+      ],
+      "openapi.security": [],
+      "openapi.securitySchemes": {},
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.ForgotPasswordRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 202),
+    );
+    await _transport.request<dynamic>(
+      "/api/v1/auth/password/forgot",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
   }
 
   Future<void> authLogout({
@@ -180,6 +260,109 @@ class AuthClient {
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/auth/login",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.TokenResponse.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Nonce de uso único para login social
+  ///
+  /// O app embute o SHA-256 do nonce no pedido à Apple e devolve o nonce original no login.
+  Future<models.NonceResponse> authFederatedNonce({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost", "description": "Generated server url"},
+      ],
+      "openapi.security": [],
+      "openapi.securitySchemes": {},
+    },
+    CancelToken? cancelToken,
+    Options? options,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 201),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/auth/federated/nonce",
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.NonceResponse.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Entrar com Google
+  ///
+  /// Valida o ID token no servidor (assinatura, emissor, audiência, validade, uso único) e devolve a sessão do TryDrive. Conta nova é criada; conta existente com o mesmo e-mail NÃO é vinculada.
+  Future<models.TokenResponse> authFederatedGoogle({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost", "description": "Generated server url"},
+      ],
+      "openapi.security": [],
+      "openapi.securitySchemes": {},
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.FederatedLoginRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/auth/federated/google",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.TokenResponse.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Entrar com Apple
+  ///
+  /// Como o Google, e o nonce (de /federated/nonce) é obrigatório: o token deve trazer o SHA-256 dele.
+  Future<models.TokenResponse> authFederatedApple({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost", "description": "Generated server url"},
+      ],
+      "openapi.security": [],
+      "openapi.securitySchemes": {},
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required models.FederatedLoginRequest body,
+  }) async {
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/auth/federated/apple",
       options: _options,
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,

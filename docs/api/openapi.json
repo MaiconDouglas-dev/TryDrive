@@ -1704,8 +1704,151 @@
               }
             }
           },
+          "401" : {
+            "description" : "Credenciais ou token recusados (code: INVALID_CREDENTIALS, INVALID_REFRESH_TOKEN ou FEDERATED_TOKEN_INVALID).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429" : {
             "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
+    "/api/v1/auth/password/reset" : {
+      "post" : {
+        "tags" : [ "Auth" ],
+        "summary" : "Define uma nova senha com o token do e-mail",
+        "description" : "Token de uso único. Revoga todas as sessões da conta; é preciso entrar de novo.",
+        "operationId" : "authResetPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Senha redefinida; todas as sessões foram encerradas."
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
+    "/api/v1/auth/password/forgot" : {
+      "post" : {
+        "tags" : [ "Auth" ],
+        "summary" : "Pede o e-mail de recuperação de senha",
+        "description" : "Resposta igual para conta existente ou não (não revela cadastro). Sem provedor de e-mail configurado responde 503 PASSWORD_RESET_UNAVAILABLE.",
+        "operationId" : "authForgotPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Pedido aceito; se a conta existir, o e-mail é enviado."
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Dependência indisponível ou fila cheia; respeite Retry-After.",
             "headers" : {
               "Retry-After" : {
                 "$ref" : "#/components/headers/Retry-After"
@@ -1881,8 +2024,256 @@
               }
             }
           },
+          "401" : {
+            "description" : "Credenciais ou token recusados (code: INVALID_CREDENTIALS, INVALID_REFRESH_TOKEN ou FEDERATED_TOKEN_INVALID).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "429" : {
             "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
+    "/api/v1/auth/federated/nonce" : {
+      "post" : {
+        "tags" : [ "Auth" ],
+        "summary" : "Nonce de uso único para login social",
+        "description" : "O app embute o SHA-256 do nonce no pedido à Apple e devolve o nonce original no login.",
+        "operationId" : "authFederatedNonce",
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NonceResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
+    "/api/v1/auth/federated/google" : {
+      "post" : {
+        "tags" : [ "Auth" ],
+        "summary" : "Entrar com Google",
+        "description" : "Valida o ID token no servidor (assinatura, emissor, audiência, validade, uso único) e devolve a sessão do TryDrive. Conta nova é criada; conta existente com o mesmo e-mail NÃO é vinculada.",
+        "operationId" : "authFederatedGoogle",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FederatedLoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Credenciais ou token recusados (code: INVALID_CREDENTIALS, INVALID_REFRESH_TOKEN ou FEDERATED_TOKEN_INVALID).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Dependência indisponível ou fila cheia; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ ]
+      }
+    },
+    "/api/v1/auth/federated/apple" : {
+      "post" : {
+        "tags" : [ "Auth" ],
+        "summary" : "Entrar com Apple",
+        "description" : "Como o Google, e o nonce (de /federated/nonce) é obrigatório: o token deve trazer o SHA-256 dele.",
+        "operationId" : "authFederatedApple",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FederatedLoginRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Credenciais ou token recusados (code: INVALID_CREDENTIALS, INVALID_REFRESH_TOKEN ou FEDERATED_TOKEN_INVALID).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429" : {
+            "description" : "Limite de uso excedido; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Dependência indisponível ou fila cheia; respeite Retry-After.",
             "headers" : {
               "Retry-After" : {
                 "$ref" : "#/components/headers/Retry-After"
@@ -3956,6 +4347,33 @@
           }
         }
       },
+      "ResetPasswordRequest" : {
+        "type" : "object",
+        "properties" : {
+          "token" : {
+            "type" : "string",
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "newPassword" : {
+            "type" : "string",
+            "maxLength" : 512,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "newPassword", "token" ]
+      },
+      "ForgotPasswordRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "maxLength" : 254,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email" ]
+      },
       "LoginRequest" : {
         "type" : "object",
         "properties" : {
@@ -3976,6 +4394,39 @@
           }
         },
         "required" : [ "email", "password" ]
+      },
+      "NonceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "nonce" : {
+            "type" : [ "string", "null" ]
+          },
+          "expiresAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }
+      },
+      "FederatedLoginRequest" : {
+        "type" : "object",
+        "properties" : {
+          "idToken" : {
+            "type" : "string",
+            "maxLength" : 8192,
+            "minLength" : 0
+          },
+          "nonce" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 128,
+            "minLength" : 0
+          },
+          "deviceLabel" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 100,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "idToken" ]
       },
       "RouteSummary" : {
         "type" : "object",

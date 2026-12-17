@@ -45,7 +45,8 @@ class OpenApiConfiguration {
 	/** Operações sem token: espelha SecurityConfiguration (POST de cadastro, login, refresh e logout). */
 	static final Set<String> PUBLIC_OPERATIONS = Set.of("POST /api/v1/auth/register", "POST /api/v1/auth/login",
 			"POST /api/v1/auth/refresh", "POST /api/v1/auth/logout", "POST /api/v1/auth/password/forgot",
-			"POST /api/v1/auth/password/reset");
+			"POST /api/v1/auth/password/reset", "POST /api/v1/auth/federated/nonce",
+			"POST /api/v1/auth/federated/google", "POST /api/v1/auth/federated/apple");
 
 	static {
 		// Resolvido por CurrentUserArgumentResolver a partir do JWT: nunca é enviado pelo cliente.
@@ -115,6 +116,8 @@ class OpenApiConfiguration {
 		}
 		for (String status : EXTRA_ERRORS.getOrDefault(key, List.of())) {
 			responses.putIfAbsent(status, switch (status) {
+				case "401" -> problem("Credenciais ou token recusados (code: INVALID_CREDENTIALS, "
+						+ "INVALID_REFRESH_TOKEN ou FEDERATED_TOKEN_INVALID).");
 				case "403" -> problem("ENTITLEMENT_EXCEEDED: o plano não permite (entitlement, limit).");
 				case "422" -> problem("OUTSIDE_COVERAGE ou LOCATION_NOT_ROUTABLE.");
 				case "429" -> withRetryAfter(problem("Limite de uso excedido; respeite Retry-After."));
@@ -127,12 +130,15 @@ class OpenApiConfiguration {
 	/** Erros que só algumas operações produzem (conferidos nos serviços: Entitlement, 422, rate limit, 503). */
 	static final Map<String, List<String>> EXTRA_ERRORS = Map.ofEntries(
 			Map.entry("POST /api/v1/auth/register", List.of("429")),
-			Map.entry("POST /api/v1/auth/login", List.of("429")),
-			Map.entry("POST /api/v1/auth/refresh", List.of("429")),
+			Map.entry("POST /api/v1/auth/login", List.of("401", "429")),
+			Map.entry("POST /api/v1/auth/refresh", List.of("401", "429")),
 			Map.entry("POST /api/v1/auth/logout", List.of("429")),
 			Map.entry("POST /api/v1/auth/logout-all", List.of("429")),
 			Map.entry("POST /api/v1/auth/password/forgot", List.of("429", "503")),
 			Map.entry("POST /api/v1/auth/password/reset", List.of("429")),
+			Map.entry("POST /api/v1/auth/federated/nonce", List.of("429")),
+			Map.entry("POST /api/v1/auth/federated/google", List.of("401", "429", "503")),
+			Map.entry("POST /api/v1/auth/federated/apple", List.of("401", "429", "503")),
 			Map.entry("POST /api/v1/routes/{id}/imports/{batchId}/commit", List.of("403")),
 			Map.entry("PUT /api/v1/imports/{id}/lines/{lineNo}/location", List.of("422", "503")),
 			Map.entry("POST /api/v1/routes/{routeId}/optimizations", List.of("429", "503")));

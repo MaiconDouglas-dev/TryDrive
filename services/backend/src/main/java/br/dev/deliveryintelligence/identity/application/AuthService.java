@@ -99,9 +99,11 @@ public class AuthService {
 		});
 
 		AppUser user = users.findByEmail(email.value()).orElse(null);
-		String hash = user != null ? user.getPasswordHash() : dummyHash;
+		// Conta só com login social (sem senha) passa pelo mesmo caminho de tempo da conta inexistente.
+		boolean hasPassword = user != null && user.hasPassword();
+		String hash = hasPassword ? user.getPasswordHash() : dummyHash;
 		boolean passwordMatches = rawPassword != null && passwordEncoder.matches(rawPassword, hash);
-		if (user == null || !passwordMatches || !user.isActive()) {
+		if (!hasPassword || !passwordMatches || !user.isActive()) {
 			log.info("identity.login_failed");
 			throw new InvalidCredentialsException();
 		}
@@ -164,6 +166,13 @@ public class AuthService {
 	public void logoutAll(UUID userId) {
 		int revoked = refreshTokens.revokeAllOfUser(userId, RevokeReason.LOGOUT_ALL, clock.instant());
 		log.info("identity.logout_all userId={} revoked={}", userId, revoked);
+	}
+
+	/** Abre uma sessão nova (família de refresh nova) para um usuário já autenticado por outro meio (login social). */
+	@Transactional
+	public TokenPair startSession(UUID userId, String deviceLabel) {
+		Instant now = clock.instant();
+		return issueTokens(userId, Uuid7.next(now), sanitize(deviceLabel), now, null);
 	}
 
 	private TokenPair issueTokens(UUID userId, UUID familyId, String deviceLabel, Instant now,
