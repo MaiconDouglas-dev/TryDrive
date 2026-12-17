@@ -82,7 +82,8 @@ class TdSettingsTile extends StatelessWidget {
                     child: Text(
                       value!,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: colors.textSecondary),
+                      // O trailing do ListTile herda texto pequeno; o valor usa o corpo (17) para ser lido de relance.
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
                     ),
                   ),
                 if (onTap != null) Icon(Icons.chevron_right, color: colors.outline),

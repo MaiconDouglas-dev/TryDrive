@@ -136,7 +136,11 @@ abstract final class TdThemes {
         minTileHeight: 52,
         contentPadding: const EdgeInsets.symmetric(horizontal: TdSpace.md),
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: c.accentText, linearTrackColor: c.surfaceElevated),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: c.accentText,
+        linearTrackColor: c.separator,
+        circularTrackColor: c.separator, // trilho visível: o arco sozinho some em alguns quadros
+      ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: c.surfaceElevated,
         surfaceTintColor: Colors.transparent,
