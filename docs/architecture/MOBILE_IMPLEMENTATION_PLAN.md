@@ -134,8 +134,8 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 ## 11. Riscos e decisões pendentes
 - Provedor de tiles do mapa (custo e licença) — decisão do PO.
 - Criptografia do banco local (PII) — proposta em §6.1; retenção local depende do PO.
-- iOS ainda não compilado: falta `sudo xcodebuild -runFirstLaunch` (PO) e o runtime do simulador (~8–9 GB, autorizar).
-- ATS do iOS para `http://localhost` em dev: decidir junto com o primeiro build iOS (preferência: liberar só no Debug).
+- iOS: compila e roda no simulador (2026-12-17). ATS ficou no padrão: `http://localhost` já é permitido; nenhuma exceção
+  no `Info.plist`. Aparelho físico exige conta Apple Developer e assinatura (PO).
 - Contas nas lojas (Play/App Store) e política de dados — PO.
 - Bateria/dados móveis — medir no beta.
 - Licença comercial do CNEFE continua bloqueando produção (não o desenvolvimento do app).

@@ -10,6 +10,7 @@ Versionamento semântico será adotado a partir da primeira release.
   limitada só onde é segura, `ApiFailure` a partir de RFC 9457, log sem tokens/corpo/endereços, pt-BR, tela técnica.
 - Cliente Dart gerado do contrato por `swagger_parser` 2.4.0 (`tool/generate_api.sh`); CI `mobile-ci` confere se está
   em dia. 31 testes de unidade/widget + 3 contra o backend real.
+- App validado no emulador Android 17 e no simulador iOS 27.3 (build de debug, chamada real ao backend e servidor fora do ar).
 ### Fixed (ciclo 3.1.1)
 - OpenAPI: usuário autenticado não aparece mais como parâmetro em 30 operações; status reais 201/202/204 com
   `Location`/`Retry-After`; esquema Bearer JWT e operações públicas; erros como Problem Details; campos opcionais

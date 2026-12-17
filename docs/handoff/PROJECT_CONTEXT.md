@@ -49,7 +49,7 @@ PO pede → CI → branch apagada.
   (usuário fora dos parâmetros, 201/202/204, Bearer, Problem, opcionais anuláveis), replay idempotente com aprovações
   corrigido, app Flutter em `apps/mobile` (config por ambiente, Dio, sessão com refresh único, erros RFC 9457, log
   seguro, pt-BR, cliente gerado por swagger_parser, tela técnica), CI `mobile-ci`. Roda no emulador Android 17;
-  iOS bloqueado pela configuração inicial do Xcode. Detalhes: `docs/handoff/LAST_SESSION.md`.
+  roda também no simulador iOS 27.3 (sem exceção de ATS). Detalhes: `docs/handoff/LAST_SESSION.md`.
 
 **Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).

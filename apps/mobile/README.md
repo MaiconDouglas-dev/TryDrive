@@ -34,7 +34,7 @@ Android (o emulador fala com o Mac por `10.0.2.2`):
 flutter run --dart-define-from-file=config/dev.json
 ```
 
-iOS Simulator (depois de configurar o Xcode — ver `docs/handoff/LAST_SESSION.md`):
+iOS Simulator (testado no iPhone 18 Pro, iOS 27.3; o iOS já permite `http://localhost`, sem exceção de ATS):
 
 ```bash
 flutter run --dart-define-from-file=config/dev-ios.json

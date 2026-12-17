@@ -97,7 +97,7 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1102 | Replay idempotente com aprovações após mudança de revisão | mesma chave+corpo ⇒ pedido original; aprovação velha em pedido novo ⇒ 409 | P0 | ✅ 3.1.1 |
 | US-1103 | Fundação Flutter (config, rede, sessão, erros, log, pt-BR) | analyze limpo; testes verdes; roda no emulador | P0 | ✅ 3.1.1 (Android) |
 | US-1104 | Cliente Dart gerado e reproduzível | `tool/generate_api.sh`; CI falha se divergir | P0 | ✅ 3.1.1 |
-| US-1105 | Build iOS no simulador | `flutter build ios --simulator` verde | P1 | ⛔ bloqueado: `sudo xcodebuild -runFirstLaunch` + runtime do simulador |
+| US-1105 | Build iOS no simulador | `flutter build ios --simulator` verde | P1 | ✅ 3.1.1 (simulador iOS 27.3, 2026-12-17) |
 | US-1106 | Telas de cadastro/login/logout e sessão expirada | fluxo completo no emulador; tokens só no armazenamento seguro | P0 | ⏳ 3.1.2 |
 | US-1107 | Design system mínimo provisório | componentes base sem branding definitivo | P1 | ⏳ 3.1.2 |
 | US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |

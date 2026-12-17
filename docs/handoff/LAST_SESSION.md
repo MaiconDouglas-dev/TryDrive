@@ -20,7 +20,7 @@ App: [`apps/mobile/README.md`](../../apps/mobile/README.md) · Handoff anterior:
 | Emulador | criado `trydrive_api37` (Android 17, arm64, imagem já presente) |
 | Licenças Android | `flutter doctor` ainda acusa licenças não aceitas no sdkmanager (o Gradle aceitou as dos pacotes que baixou). Aceitar é decisão do PO: `flutter doctor --android-licenses` |
 | Xcode | 27.3 instalado, **configuração inicial pendente** (`xcodebuild -checkFirstLaunchStatus` = 69; CoreSimulator ausente) |
-| Simulador iOS | nenhum runtime instalado (~8–9 GB) |
+| Simulador iOS | runtime iOS 27.3 disponível após o PO concluir `xcodebuild -runFirstLaunch` (nenhum download foi necessário) |
 | CocoaPods | ausente; **não necessário**: Flutter 3.50 usa Swift Package Manager por padrão e o único plugin nativo (secure storage) tem `Package.swift` |
 
 ## 2. Problemas confirmados e corrigidos
@@ -74,15 +74,14 @@ build de debug. Armazenamento offline criptografado: proposta (SQLCipher, chave 
 | `flutter test --tags backend` contra o backend local | ✅ 3/3 (cadastro → login → refresh rotativo → refresh antigo recusado; perfil; servidor fora ⇒ falha de rede) |
 | `flutter build apk --debug` | ✅ |
 | Emulador Android 17 | ✅ app abre em pt-BR; "Servidor disponível." com backend no ar (GET /actuator/health 200); "Sem conexão com o servidor…" com backend parado |
-| `flutter build ios --simulator` | ⛔ **não executado com sucesso**: xcodebuild exige `-runFirstLaunch` |
+| `flutter build ios --simulator --debug` | ✅ (após o desbloqueio do PO, 2026-12-17) |
+| Simulador iOS (iPhone 18 Pro, iOS 27.3) | ✅ mesmas duas verificações do Android, contra `http://localhost:8080` |
 | `dart format` | ✅ código escrito à mão (largura 120); gerado fica como sai do gerador |
 | CI `mobile-ci` | **nunca rodou** (só roda após push) |
 | OSRM real / benchmark ponta a ponta | não reexecutados: o motor não mudou neste ciclo |
 
 ## 7. Pendências e bloqueios
-- **iOS (bloqueio):** o PO precisa rodar `sudo xcodebuild -runFirstLaunch` (pede senha). Depois, com autorização,
-  baixar o runtime do simulador (`xcodebuild -downloadPlatform iOS`, ~8–9 GB), compilar e decidir a exceção ATS para
-  `http://localhost` só no Debug.
+- ~~iOS (bloqueio)~~ resolvido: iOS validado no simulador iPhone 18 Pro (iOS 27.3) em 2026-12-17: build de debug ok, app abre em pt-BR, "Servidor disponível." com backend no ar e "Sem conexão com o servidor…" com ele parado. **Sem exceção de ATS**: o iOS já permite `http://localhost`; a segurança de rede fica a padrão. Build para aparelho físico e assinatura ficam para quando houver conta Apple Developer (decisão do PO).
 - Licenças do Android SDK: aceitar via `flutter doctor --android-licenses` (decisão do PO).
 - `required` no contrato: hoje só os validados por Bean Validation; campos sempre presentes aparecem como opcionais
   anuláveis (US-1108, P2).
@@ -96,10 +95,10 @@ consumível pelo gerador · `64c5b1f` feat(mobile) fundação · `421d5ef` ci(mo
 
 ## 9. Prontidão para o ciclo 3.1.2
 Pronto no Android: cliente tipado, sessão e erros testados contra o backend real. O 3.1.2 (telas de auth, design
-system mínimo provisório, navegação) não foi iniciado. Pendente para paridade iOS: o desbloqueio do Xcode acima.
+system mínimo provisório, navegação) não foi iniciado. Android e iOS validados.
 
 ## 10. Decisões pendentes
 1. PO: push e merge desta branch.
-2. PO: rodar `sudo xcodebuild -runFirstLaunch` e autorizar o runtime do simulador iOS (~8–9 GB).
+2. ~~iOS~~ resolvido em 2026-12-17.
 3. PO: aceitar as licenças do Android SDK.
 4. CTO: aprovar swagger_parser como gerador e a proposta de criptografia local (§6.1).
