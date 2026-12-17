@@ -34,20 +34,26 @@ void main() {
     final password = randomSecret();
     final publicApi = DeliveryApi(bare());
 
-    await publicApi.auth.authRegister(body: RegisterRequest(email: email, password: password)); // 201
-    final login = await publicApi.auth.authLogin(body: LoginRequest(email: email, password: password));
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    ); // 201
+    final login = await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password),
+    );
     expect(login.accessToken, isNotEmpty);
 
     // Access token inválido de propósito: o interceptor precisa renovar e repetir sozinho.
     final store = InMemoryTokenStore(SessionTokens(accessToken: 'expired', refreshToken: login.refreshToken!));
     var expired = 0;
     final dio = bare();
-    dio.interceptors.add(AuthInterceptor(
-      store: store,
-      retryClient: dio,
-      refresh: (token) => refreshTokens(DeliveryApi(bare()), token),
-      onSessionExpired: () => expired++,
-    ));
+    dio.interceptors.add(
+      AuthInterceptor(
+        store: store,
+        retryClient: dio,
+        refresh: (token) => refreshTokens(DeliveryApi(bare()), token),
+        onSessionExpired: () => expired++,
+      ),
+    );
     final api = DeliveryApi(dio);
 
     final mine = await api.entitlement.entitlementMine();
@@ -67,15 +73,21 @@ void main() {
     final email = 'mobile-me-${DateTime.now().microsecondsSinceEpoch}@example.test';
     final password = randomSecret();
     final publicApi = DeliveryApi(bare());
-    await publicApi.auth.authRegister(body: RegisterRequest(email: email, password: password));
-    final login = await publicApi.auth.authLogin(body: LoginRequest(email: email, password: password));
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    final login = await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password),
+    );
     final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer ${login.accessToken}');
     final profile = await api.profile.profileGet();
     expect(profile.additionalProperties.containsKey('user'), isFalse);
   }, skip: skip);
 
   test('servidor fora do ar vira NetworkFailure compreensível', () async {
-    final api = DeliveryApi(Dio(BaseOptions(baseUrl: 'http://127.0.0.1:9', connectTimeout: const Duration(seconds: 2))));
+    final api = DeliveryApi(
+      Dio(BaseOptions(baseUrl: 'http://127.0.0.1:9', connectTimeout: const Duration(seconds: 2))),
+    );
     final failure = await api.entitlement.entitlementPlans().then<ApiFailure?>((_) => null, onError: ApiFailure.from);
     expect(failure, anyOf(isA<NetworkFailure>(), isA<TimeoutFailure>()));
   }, skip: skip);
