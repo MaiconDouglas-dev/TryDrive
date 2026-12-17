@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.addresses.api;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -42,6 +43,7 @@ class AddressMemoryController {
 		return service.list(user.id()).stream().map(MemoryView::of).toList();
 	}
 
+	@ApiResponse(responseCode = "204", description = "Memória excluída.")
 	@DeleteMapping("/{id}")
 	ResponseEntity<Void> delete(CurrentUser user, @PathVariable UUID id) {
 		service.delete(user.id(), id);

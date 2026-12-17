@@ -1,5 +1,7 @@
 package br.dev.deliveryintelligence.routes.planning;
 
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.net.URI;
 import java.util.UUID;
 
@@ -34,6 +36,9 @@ class OptimizationController {
 		this.applyService = applyService;
 	}
 
+	@ApiResponse(responseCode = "202", description = "Otimização aceita (QUEUED); acompanhe pelo Location.", headers = {
+			@Header(name = "Location", description = "URL da otimização."),
+			@Header(name = "Retry-After", description = "Segundos sugeridos até consultar o status.") })
 	@PostMapping
 	ResponseEntity<RunView> create(CurrentUser user, @PathVariable UUID routeId,
 			@RequestBody(required = false) OptimizationService.Request request,

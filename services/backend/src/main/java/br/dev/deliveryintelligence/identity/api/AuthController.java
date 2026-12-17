@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.identity.api;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +49,7 @@ class AuthController {
 	}
 
 	@PostMapping("/refresh")
+	@ApiResponse(responseCode = "200", description = "Par de tokens novo; o refresh token anterior deixa de valer.")
 	ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request) {
 		return switch (auth.refresh(request.refreshToken())) {
 			case RefreshOutcome.Renewed renewed -> ResponseEntity.ok(toResponse(renewed.tokens()));

@@ -57,3 +57,5 @@ management:
 springdoc:
   api-docs:
     path: /v3/api-docs
+  # O cliente Dart é gerado deste contrato: JSON explícito (não */*).
+  default-produces-media-type: application/json
