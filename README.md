@@ -1,6 +1,7 @@
 # TryDrive · Delivery Intelligence
 
 [![backend-ci](https://github.com/MaiconDouglas-dev/TryDrive/actions/workflows/backend-ci.yml/badge.svg)](https://github.com/MaiconDouglas-dev/TryDrive/actions/workflows/backend-ci.yml)
+[![mobile-ci](https://github.com/MaiconDouglas-dev/TryDrive/actions/workflows/mobile-ci.yml/badge.svg)](https://github.com/MaiconDouglas-dev/TryDrive/actions/workflows/mobile-ci.yml)
 
 > **Mais entregas. Menos quilômetros. Mais dinheiro no seu bolso.**
 
@@ -13,18 +14,20 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 2 — Routing Engine** (aprovada em 13/12/2026): ciclos 2.1–2.5.6 ✅ (OSRM real, OR-Tools, geocodificação CNEFE na importação, fila/API assíncrona, reotimização, versões; ponta a ponta 10–200 endereços) · **encerramento aguarda revisão** (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
-| **Última atualização deste README** | 2026-12-12 |
+| **Fase atual** | **Fase 3 — Mobile MVP**: ciclo 3.1.1 (fundação Flutter) ✅ no Android e no iOS, aguarda revisão do CTO · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Última atualização deste README** | 2026-12-17 — ver [Histórico de alterações](#histórico-de-alterações) |
 
-> ⚠️ **Estado real (2026-12-15):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
+> ⚠️ **Estado real (2026-12-17):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
 > importação com geocodificação (CNEFE, só São Paulo + Campinas), revisão, paradas, otimização assíncrona (OSRM +
-> OR-Tools), reotimização, versões e execução das entregas. **Não existe app mobile** (Fase 3), nem produção: a licença
-> comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
+> OR-Tools), reotimização, versões e execução das entregas. O **app** (`apps/mobile`) tem só a fundação técnica:
+> rede, sessão, erros, cliente gerado da API e uma tela de diagnóstico; as telas de produto começam no ciclo 3.1.2.
+> Não há produção: a licença comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
 
 ---
 
 ## Sumário
 
+- [Histórico de alterações](#histórico-de-alterações) ← **toda mudança no repositório entra aqui**
 1. [Visão do produto](#1-visão-do-produto)
 2. [Equipe e forma de trabalho](#2-equipe-e-forma-de-trabalho)
 3. [Status por fase](#3-status-por-fase)
@@ -48,6 +51,49 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 21. [Limitações conhecidas e pendências](#21-limitações-conhecidas-e-pendências)
 22. [Índice da documentação](#22-índice-da-documentação)
 23. [Glossário](#23-glossário)
+
+---
+
+## Histórico de alterações
+
+**Regra do projeto:** toda alteração que vai para a `main` ganha uma linha nesta tabela **no mesmo commit/branch**
+(mais recente no topo): data, ciclo, o que mudou em linguagem simples e os commits. Detalhes técnicos ficam no
+[`CHANGELOG.md`](CHANGELOG.md) e nos handoffs em [`docs/handoff/`](docs/handoff/).
+
+| Data | Ciclo | O que mudou | Commits |
+|---|---|---|---|
+| 2026-12-17 | Processo | Este histórico de alterações no README, preenchido desde o início do projeto, e a regra de mantê-lo a cada mudança | `docs: histórico de alterações…` (o hash muda no próprio commit) |
+| 2026-12-17 | 3.1.1 | App validado no simulador iOS 27.3 (iPhone 18 Pro), sem exceção de segurança de rede (ATS) | `8f24db6` |
+| 2026-12-17 | 3.1.1 | Formatação do teste do app contra o backend (o primeiro `mobile-ci` falhou só nisso) | `06bd7d9` |
+| 2026-12-17 | 3.1.1 | Encerramento técnico da Fase 2 e início da Fase 3 registrados na documentação; handoff da CTO REVIEW 007 | `0ccd9c8` |
+| 2026-12-17 | 3.1.1 | CI do app (`mobile-ci`): análise, formatação, testes e conferência do cliente gerado | `421d5ef` |
+| 2026-12-17 | 3.1.1 | **App Flutter criado** (`apps/mobile`): ambientes, sessão com renovação única do login, erros padronizados, log sem dados pessoais, português, tela de diagnóstico; roda no emulador Android | `64c5b1f` |
+| 2026-12-17 | 3.1.1 | Contrato da API ajustado para o gerador Dart: campos opcionais aceitam `null`, cabeçalhos tipados | `d0b3847` |
+| 2026-12-17 | 3.1.1 | Reenviar o mesmo pedido de otimização depois de a rota mudar devolve o pedido original (antes dava erro 409) | `5cc3b55` |
+| 2026-12-17 | 3.1.1 | Contrato OpenAPI fiel ao backend: usuário fora dos parâmetros, status 201/202/204, login Bearer, erros padronizados | `10f9858` |
+| 2026-12-16 | 2.5.7 | Handoff, revisão da Fase 2 e contratos do ciclo de endurecimento | `f4f4534`, `3c7c2b1` |
+| 2026-12-16 | 2.5.7 | Fila de otimização: tentativas antigas não gravam resultado, cancelar para o OR-Tools de verdade, limite global respeitado com pedidos simultâneos, entradas inválidas dão 400 | `020ced8` |
+| 2026-12-16 | 2.5.7 | Memória de endereços sem colisões entre ruas/cidades homônimas; memória duvidosa vira só sugestão | `77001fc` |
+| 2026-12-16 | 2.5.7 | Geocodificação com estado de falha definitiva, nova tentativa e proteção contra resultados antigos | `b799faa` |
+| 2026-12-16 | 2.5.7 | Mudar partida, destino ou fim da rota invalida propostas de otimização antigas | `fc91086` |
+| 2026-12-16 | Processo | Regras permanentes de contexto e economia de tokens no `CLAUDE.md` | `2e94a30`, `f79c26c` |
+| 2026-12-15 | 2.5.6 | Teste ponta a ponta real com 10–200 endereços, especificação OpenAPI, plano do app e revisão da Fase 2 | `324daca` |
+| 2026-12-15 | 2.5.4–2.5.5 | API assíncrona de otimização (fila no PostgreSQL), cancelamento, reotimização no expediente e versões imutáveis da rota | `9f542cb` |
+| 2026-12-15 | 2.5.2–2.5.3 | Geocodificação durante a importação, correção manual do pino, memória privada de endereços e agrupamento seguro de encomendas | `e75ba1f` |
+| 2026-12-15 | 2.5.1 | Geocodificador melhor: UF, bairro, números com letra, KM/lote, confiança e origem dos resultados | `5d4892f` |
+| 2026-12-15 | 2.4 | Base própria de endereços com o CNEFE do IBGE (São Paulo + Campinas) e geocodificador medido | `891e5f9` |
+| 2026-12-15 | 2.3 (CTO 004) | Correções no OR-Tools: duração contada certo, retorno ao depósito na reotimização, liberação de memória nativa | `e0842c0` |
+| 2026-12-15 | 2.3 | Otimizador com OR-Tools, validação independente e benchmarks de 10 a 200 paradas | `cb41cac` |
+| 2026-12-13 | 2.2 | OSRM real com mapa de SP + Campinas, geometria das rotas e correções da CTO REVIEW 002 | `6e719dc` |
+| 2026-12-13 | 2.1 | Matriz de distâncias, adaptador do OSRM, validador de rotas e estratégias de referência | `5ac9257` |
+| 2026-12-13 | 1.7 | Segurança: varredura automática de acesso a dados de outros usuários, logs sem dados pessoais, erros padronizados | `af60215` |
+| 2026-12-13 | 1.6 | Planos e limites por plano (entitlements) configuráveis | `e894c36` |
+| 2026-12-13 | 1.5 | Rotas, paradas, encomendas, versões e execução das entregas | `ec54269` |
+| 2026-12-12 | 1.4 | Leitura de endereços brasileiros, detecção de problemas e importação de listas | `9af6b9e` |
+| 2026-12-12 | 1.3 | Perfil do entregador e veículos com custo por km | `70f98e0` |
+| 2026-12-12 | 1.2 | Cadastro, login, renovação de sessão e limite de tentativas | `2fb2d69` |
+| 2026-12-12 | 1.1 | README completo como referência do projeto | `cc5ee23` |
+| 2026-12-12 | 0 + 1.1 | Fundação: documentação da Fase 0, ADRs, esqueleto do backend Spring Boot, banco, CI | `b1fc5a2` |
 
 ---
 

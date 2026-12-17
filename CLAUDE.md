@@ -94,10 +94,11 @@ Descarte logs antigos, leituras redundantes e informações que já estejam docu
 
 ## Git
 Conventional Commits; branches `feat/…`, `fix/…`, `docs/…`. Nunca push/force-push sem autorização.
+**Obrigatório (pedido do PO, 2026-12-17):** toda alteração que vai para a `main` ganha uma linha em **README.md → "Histórico de alterações"** (data, ciclo, o que mudou em linguagem simples, commits), mais recente no topo, no mesmo commit/branch da mudança. Sem essa linha, a mudança não está pronta para merge.
 
 ## Processo por ciclo
 Ler contexto → tarefa aprovada → investigar → critérios de aceitação → plano → implementar →
-testes/build → revisar → atualizar docs, `docs/ROADMAP.md`, `docs/BACKLOG.md`, `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` quando pertinente → relatório HANDOFF (formato em `docs/handoff/HANDOFF_TEMPLATE.md`).
+testes/build → revisar → linha no Histórico de alterações do README → atualizar docs, `docs/ROADMAP.md`, `docs/BACKLOG.md`, `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` quando pertinente → relatório HANDOFF (formato em `docs/handoff/HANDOFF_TEMPLATE.md`).
 
 ## Referências
 Produto: `docs/product/` · Arquitetura/dados/custos: `docs/architecture/` · API: `docs/api/` ·
