@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.routes.api;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.math.BigDecimal;
@@ -44,7 +45,7 @@ class RouteController {
 		this.service = service;
 	}
 
-	@ApiResponse(responseCode = "201", description = "Rota criado.", headers = @Header(name = "Location", description = "URL do recurso criado."))
+	@ApiResponse(responseCode = "201", description = "Rota criado.", headers = @Header(name = "Location", description = "URL do recurso criado.", schema = @Schema(type = "string", format = "uri")))
 	@PostMapping
 	ResponseEntity<RouteDetails> create(CurrentUser user, @RequestBody RouteRequest request) {
 		RouteDetails route = service.create(user.id(), request.toPlan());

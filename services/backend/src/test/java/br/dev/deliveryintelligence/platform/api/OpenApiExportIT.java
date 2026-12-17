@@ -147,6 +147,9 @@ class OpenApiExportIT {
 	@Test
 	void errorsUseProblemDetailsAndHeadersAreDocumented() {
 		forEachOperation((key, op) -> op.path("responses").properties().forEach(e -> {
+			// geradores de cliente rejeitam cabeçalho sem tipo (o swagger_parser falhou assim no ciclo 3.1.1)
+			e.getValue().path("headers").properties().forEach(h -> assertThat(
+					h.getValue().has("schema") || h.getValue().has("$ref")).as(key + " header " + h.getKey()).isTrue());
 			if (e.getKey().startsWith("4") || e.getKey().startsWith("5")) {
 				assertThat(e.getValue().path("content").path("application/problem+json").path("schema").path("$ref")
 					.asString("")).as(key + " " + e.getKey()).isEqualTo("#/components/schemas/Problem");
@@ -159,6 +162,28 @@ class OpenApiExportIT {
 		assertThat(names(op("POST", "/api/v1/parcels/{id}/transitions"))).contains("Idempotency-Key");
 		assertThat(spec.path("components").path("schemas").path("Problem").path("required").toString())
 			.contains("code");
+	}
+
+	/** O backend serializa null explícito: propriedade não obrigatória precisa aceitar null no contrato. */
+	@Test
+	void optionalPropertiesAcceptNull() {
+		List<String> problems = new ArrayList<>();
+		spec.path("components").path("schemas").properties().forEach(schema -> {
+			Set<String> required = new TreeSet<>();
+			schema.getValue().path("required").forEach(r -> required.add(r.asString("")));
+			schema.getValue().path("properties").properties().forEach(p -> {
+				JsonNode prop = p.getValue();
+				boolean typeless = !prop.has("type") && !prop.has("$ref") && !prop.has("anyOf");
+				boolean allowsNull = prop.path("type").toString().contains("\"null\"")
+						|| prop.path("anyOf").toString().contains("\"null\"") || typeless;
+				if (!required.contains(p.getKey()) && !allowsNull) {
+					problems.add(schema.getKey() + "." + p.getKey());
+				}
+			});
+		});
+		assertThat(problems).isEmpty();
+		assertThat(spec.path("components").path("schemas").path("RegisterRequest").path("required").toString())
+			.contains("email", "password"); // obrigatórios de entrada continuam obrigatórios
 	}
 
 	private List<String> names(JsonNode operation) {

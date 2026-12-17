@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.addresses.api;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.net.URI;
@@ -46,7 +47,7 @@ class ImportController {
 	}
 
 	@PostMapping
-	@ApiResponse(responseCode = "201", description = "Lote criado.", headers = @Header(name = "Location", description = "URL do recurso criado."))
+	@ApiResponse(responseCode = "201", description = "Lote criado.", headers = @Header(name = "Location", description = "URL do recurso criado.", schema = @Schema(type = "string", format = "uri")))
 	ResponseEntity<BatchResponse> create(CurrentUser user, @RequestBody CreateRequest request) {
 		InvalidInputException.check("PASTE".equals(request.source()), "source", "Use PASTE.");
 		ImportBatch batch = service.importPastedText(user.id(), request.text());

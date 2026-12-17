@@ -74,7 +74,8 @@ class OpenApiConfiguration {
 			String prefix = Character.toLowerCase(feature.charAt(0)) + feature.substring(1);
 			String name = handler.getMethod().getName();
 			operation.setOperationId(prefix + Character.toUpperCase(name.charAt(0)) + name.substring(1));
-			operation.setTags(List.of(feature));
+			// "Import" é palavra reservada em Dart/Java: o gerador viraria "import2".
+			operation.setTags(List.of(feature.equals("Import") ? "AddressImport" : feature));
 			return operation;
 		};
 	}
@@ -87,6 +88,7 @@ class OpenApiConfiguration {
 					new Header().description("Segundos até tentar de novo.").schema(new IntegerSchema()));
 			openApi.getPaths().forEach((path, item) -> item.readOperationsMap()
 				.forEach((method, operation) -> customize(method + " " + path, operation)));
+			openApi.getComponents().getSchemas().values().forEach(OpenApiConfiguration::allowNullWhenOptional);
 		};
 	}
 
@@ -134,6 +136,42 @@ class OpenApiConfiguration {
 
 	private static ApiResponse withRetryAfter(ApiResponse response) {
 		return response.addHeaderObject("Retry-After", new Header().$ref("#/components/headers/Retry-After"));
+	}
+
+	/**
+	 * O Jackson do backend serializa {@code null} explicitamente ({@code "displayName": null}). Propriedade que não é
+	 * obrigatória é, então, "opcional e anulável" (OpenAPI 3.1: {@code type: [X, "null"]}); sem isso o cliente
+	 * gerado falha ao ler a resposta real (achado no ciclo 3.1.1 com o backend local).
+	 */
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	static void allowNullWhenOptional(Schema schema) {
+		if (schema.getProperties() == null) {
+			return;
+		}
+		Set<String> required = schema.getRequired() == null ? Set.of() : Set.copyOf(schema.getRequired());
+		Map<String, Schema> properties = schema.getProperties();
+		properties.replaceAll((name, property) -> required.contains(name) ? property : nullable(property));
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static Schema nullable(Schema property) {
+		if (property.get$ref() != null) {
+			Schema reference = new Schema();
+			reference.set$ref(property.get$ref());
+			Schema none = new Schema();
+			none.addType("null");
+			Schema either = new Schema();
+			either.setAnyOf(java.util.Arrays.asList(reference, none));
+			return either;
+		}
+		if (property.getTypes() == null || property.getTypes().isEmpty()) {
+			if (property.getType() == null) {
+				return property; // sem tipo declarado (ex.: anyOf): já aceita qualquer valor
+			}
+			property.addType(property.getType());
+		}
+		property.addType("null");
+		return property;
 	}
 
 	static ApiResponse problem(String description) {

@@ -651,7 +651,7 @@
     },
     "/api/v1/imports/{id}/lines/{lineNo}" : {
       "put" : {
-        "tags" : [ "Import" ],
+        "tags" : [ "AddressImport" ],
         "operationId" : "importResolve",
         "parameters" : [ {
           "name" : "id",
@@ -903,7 +903,11 @@
             "headers" : {
               "Location" : {
                 "description" : "URL do recurso criado.",
-                "style" : "simple"
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string",
+                  "format" : "uri"
+                }
               }
             },
             "content" : {
@@ -1023,7 +1027,11 @@
             "headers" : {
               "Location" : {
                 "description" : "URL do recurso criado.",
-                "style" : "simple"
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string",
+                  "format" : "uri"
+                }
               }
             },
             "content" : {
@@ -1103,11 +1111,18 @@
             "headers" : {
               "Retry-After" : {
                 "description" : "Segundos sugeridos até consultar o status.",
-                "style" : "simple"
+                "style" : "simple",
+                "schema" : {
+                  "type" : "integer"
+                }
               },
               "Location" : {
                 "description" : "URL da otimização.",
-                "style" : "simple"
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string",
+                  "format" : "uri"
+                }
               }
             },
             "content" : {
@@ -1447,7 +1462,7 @@
     },
     "/api/v1/imports" : {
       "post" : {
-        "tags" : [ "Import" ],
+        "tags" : [ "AddressImport" ],
         "operationId" : "importCreate",
         "requestBody" : {
           "content" : {
@@ -1465,7 +1480,11 @@
             "headers" : {
               "Location" : {
                 "description" : "URL do recurso criado.",
-                "style" : "simple"
+                "style" : "simple",
+                "schema" : {
+                  "type" : "string",
+                  "format" : "uri"
+                }
               }
             },
             "content" : {
@@ -1511,7 +1530,7 @@
     },
     "/api/v1/imports/{id}/geocoding/retry" : {
       "post" : {
-        "tags" : [ "Import" ],
+        "tags" : [ "AddressImport" ],
         "operationId" : "importRetryGeocoding",
         "parameters" : [ {
           "name" : "id",
@@ -2160,7 +2179,7 @@
     },
     "/api/v1/imports/{id}" : {
       "get" : {
-        "tags" : [ "Import" ],
+        "tags" : [ "AddressImport" ],
         "operationId" : "importGet",
         "parameters" : [ {
           "name" : "id",
@@ -2323,36 +2342,36 @@
         "type" : "object",
         "properties" : {
           "type" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "MOTORCYCLE", "CAR", "UTILITY", "VAN", "OTHER" ]
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fuelType" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "GASOLINE", "ETHANOL", "FLEX", "DIESEL", "CNG", "ELECTRIC", "OTHER" ]
           },
           "consumptionKmPerUnit" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "fuelPriceCents" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "costPerKmOverrideCents" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "capacityVolumeL" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "capacityWeightKg" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2361,10 +2380,10 @@
         "type" : "object",
         "properties" : {
           "cents" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "source" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "OVERRIDE", "FUEL_ONLY", "UNKNOWN" ]
           }
         }
@@ -2373,60 +2392,64 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "type" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "MOTORCYCLE", "CAR", "UTILITY", "VAN", "OTHER" ]
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "fuelType" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "GASOLINE", "ETHANOL", "FLEX", "DIESEL", "CNG", "ELECTRIC", "OTHER" ]
           },
           "energyUnit" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "LITER", "CUBIC_METER", "KWH", "UNIT" ]
           },
           "consumptionKmPerUnit" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "fuelPriceCents" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "costPerKmOverrideCents" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "costPerKm" : {
-            "$ref" : "#/components/schemas/CostPerKm"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/CostPerKm"
+            }, {
+              "type" : "null"
+            } ]
           },
           "capacityVolumeL" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "capacityWeightKg" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "routingProfile" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "warnings" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2435,13 +2458,13 @@
         "type" : "object",
         "properties" : {
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2449,28 +2472,36 @@
         "type" : "object",
         "properties" : {
           "serviceDate" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date"
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "vehicleId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "start" : {
-            "$ref" : "#/components/schemas/Point"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Point"
+            }, {
+              "type" : "null"
+            } ]
           },
           "endMode" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "RETURN_TO_START", "FIXED_END", "OPEN" ]
           },
           "end" : {
-            "$ref" : "#/components/schemas/Point"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Point"
+            }, {
+              "type" : "null"
+            } ]
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2479,13 +2510,13 @@
         "type" : "object",
         "properties" : {
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "label" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2493,19 +2524,19 @@
         "type" : "object",
         "properties" : {
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "precision" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "source" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "entrance" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2513,25 +2544,25 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "externalId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "complement" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "EN_ROUTE", "AT_STOP", "DELIVERED", "FAILED", "RESCHEDULED", "CANCELLED" ]
           },
           "failureReason" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "RECIPIENT_ABSENT", "ADDRESS_NOT_FOUND", "REFUSED", "ACCESS_DENIED", "BUSINESS_CLOSED", "DAMAGED", "OTHER" ]
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2540,27 +2571,27 @@
         "type" : "object",
         "properties" : {
           "stops" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "stopsCompleted" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "parcels" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "delivered" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "failed" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "open" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           }
         }
@@ -2569,56 +2600,72 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "serviceDate" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date"
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "vehicleId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "start" : {
-            "$ref" : "#/components/schemas/GeoPoint"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/GeoPoint"
+            }, {
+              "type" : "null"
+            } ]
           },
           "endMode" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "RETURN_TO_START", "FIXED_END", "OPEN" ]
           },
           "end" : {
-            "$ref" : "#/components/schemas/GeoPoint"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/GeoPoint"
+            }, {
+              "type" : "null"
+            } ]
           },
           "status" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PLANNING", "IN_PROGRESS", "COMPLETED" ]
           },
           "progress" : {
-            "$ref" : "#/components/schemas/Progress"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Progress"
+            }, {
+              "type" : "null"
+            } ]
           },
           "nextStopId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "currentVersion" : {
-            "$ref" : "#/components/schemas/VersionView"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/VersionView"
+            }, {
+              "type" : "null"
+            } ]
           },
           "stops" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/StopView"
             }
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "revision" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2627,22 +2674,22 @@
         "type" : "object",
         "properties" : {
           "street" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "number" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "district" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "city" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "state" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "postalCode" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2650,57 +2697,65 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "seq" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "status" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "ACTIVE", "PARTIAL", "COMPLETED" ]
           },
           "address" : {
-            "$ref" : "#/components/schemas/StopAddress"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/StopAddress"
+            }, {
+              "type" : "null"
+            } ]
           },
           "groupingBasis" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "TEXTUAL_KEY", "SINGLE", "GEO_CONFIRMED", "USER_CONFIRMED" ]
           },
           "priority" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "NORMAL", "HIGH", "URGENT" ]
           },
           "locked" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "windowStart" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "time-local"
           },
           "windowEnd" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "time-local"
           },
           "serviceTimeS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "notes" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "location" : {
-            "$ref" : "#/components/schemas/LocationView"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/LocationView"
+            }, {
+              "type" : "null"
+            } ]
           },
           "parcels" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/ParcelView"
             }
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2709,23 +2764,23 @@
         "type" : "object",
         "properties" : {
           "number" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "kind" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "IMPORT", "MANUAL", "OPTIMIZED", "REOPTIMIZED" ]
           },
           "quality" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "MANUAL", "OPTIMAL", "FEASIBLE_APPROXIMATE", "INFEASIBLE" ]
           },
           "stopCount" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -2734,29 +2789,29 @@
         "type" : "object",
         "properties" : {
           "priority" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "NORMAL", "HIGH", "URGENT" ]
           },
           "locked" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "windowStart" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "time-local"
           },
           "windowEnd" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "time-local"
           },
           "serviceTimeS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "notes" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2765,14 +2820,14 @@
         "type" : "object",
         "properties" : {
           "stopIds" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "format" : "uuid"
             }
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2781,13 +2836,13 @@
         "type" : "object",
         "properties" : {
           "displayName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "baseCity" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "platforms" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "enum" : [ "MERCADO_LIVRE", "SHOPEE", "AMAZON", "CARRIER", "OWN_ECOMMERCE", "OTHER" ]
@@ -2795,22 +2850,22 @@
             "uniqueItems" : true
           },
           "navApp" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "GOOGLE_MAPS", "WAZE", "APPLE_MAPS", "ASK" ]
           },
           "locale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "theme" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "SYSTEM", "LIGHT", "DARK" ]
           },
           "defaultServiceTimeS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2819,13 +2874,13 @@
         "type" : "object",
         "properties" : {
           "displayName" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "baseCity" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "platforms" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "enum" : [ "MERCADO_LIVRE", "SHOPEE", "AMAZON", "CARRIER", "OWN_ECOMMERCE", "OTHER" ]
@@ -2833,22 +2888,22 @@
             "uniqueItems" : true
           },
           "navApp" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "GOOGLE_MAPS", "WAZE", "APPLE_MAPS", "ASK" ]
           },
           "locale" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "theme" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "SYSTEM", "LIGHT", "DARK" ]
           },
           "defaultServiceTimeS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2857,28 +2912,28 @@
         "type" : "object",
         "properties" : {
           "street" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "number" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "complement" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "district" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "city" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "state" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "postalCode" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "parcelId" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -2886,20 +2941,24 @@
         "type" : "object",
         "properties" : {
           "resolution" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "ACCEPTED", "FIXED", "IGNORED" ]
           },
           "fields" : {
-            "$ref" : "#/components/schemas/Fields"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Fields"
+            }, {
+              "type" : "null"
+            } ]
           },
           "standalone" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "confirmGroup" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2908,54 +2967,58 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "source" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PASTE" ]
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "stats" : {
-            "$ref" : "#/components/schemas/Stats"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Stats"
+            }, {
+              "type" : "null"
+            } ]
           },
           "readyToCommit" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "blockers" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "committedRouteId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "stopGroups" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/StopGroup"
             }
           },
           "geoStats" : {
-            "type" : "object",
+            "type" : [ "object", "null" ],
             "additionalProperties" : {
               "type" : "integer",
               "format" : "int64"
             }
           },
           "lines" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/LineResponse"
             }
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -2964,42 +3027,42 @@
         "type" : "object",
         "properties" : {
           "rank" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "precision" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "confidence" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "matchedStreet" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "matchedNumber" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "postalCode" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "locality" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "reasons" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3007,36 +3070,40 @@
         "type" : "object",
         "properties" : {
           "status" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "PROCESSING", "LOCATED", "NEEDS_REVIEW", "AMBIGUOUS", "NOT_FOUND", "OUT_OF_COVERAGE", "FAILED", "MANUAL", "IGNORED" ]
           },
           "location" : {
-            "$ref" : "#/components/schemas/Location"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Location"
+            }, {
+              "type" : "null"
+            } ]
           },
           "reasons" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "candidates" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/CandidateView"
             }
           },
           "provider" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "dataset" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "attempts" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "error" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3044,15 +3111,15 @@
         "type" : "object",
         "properties" : {
           "code" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "MISSING_STREET", "MISSING_NUMBER", "NO_NUMBER", "INVALID_CEP", "CEP_STATE_MISMATCH", "MISSING_LOCALITY", "MISSING_CEP", "DUPLICATE_PARCEL", "POSSIBLE_DUPLICATE", "LOW_CONFIDENCE", "LINE_TOO_LONG" ]
           },
           "severity" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "WARNING", "CORRECTABLE", "BLOCKING", "NEEDS_LOCATION" ]
           },
           "acceptable" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -3060,47 +3127,55 @@
         "type" : "object",
         "properties" : {
           "lineNo" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "raw" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "rawTruncated" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "fields" : {
-            "$ref" : "#/components/schemas/Fields"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Fields"
+            }, {
+              "type" : "null"
+            } ]
           },
           "unparsed" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "issues" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Issue"
             }
           },
           "status" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "OK", "WARNING", "NEEDS_REVIEW", "IGNORED" ]
           },
           "resolution" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "ACCEPTED", "FIXED", "IGNORED" ]
           },
           "standalone" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "stopGroup" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "groupConfirmed" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "geo" : {
-            "$ref" : "#/components/schemas/Geo"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Geo"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -3108,26 +3183,26 @@
         "type" : "object",
         "properties" : {
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "precision" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "confidence" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "source" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "GEOCODER", "CANDIDATE", "MANUAL", "MEMORY" ]
           },
           "entrance" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "snapM" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           }
         }
       },
@@ -3135,27 +3210,27 @@
         "type" : "object",
         "properties" : {
           "lines" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "ok" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "warnings" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "needsReview" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "ignored" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "stops" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           }
         }
@@ -3164,25 +3239,25 @@
         "type" : "object",
         "properties" : {
           "stopGroup" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "lineNos" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "integer",
               "format" : "int32"
             }
           },
           "parcels" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "basis" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "maxDistanceMeters" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "format" : "double"
           }
         }
@@ -3191,23 +3266,23 @@
         "type" : "object",
         "properties" : {
           "candidateRank" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "entrance" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "remember" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "version" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -3216,27 +3291,27 @@
         "type" : "object",
         "properties" : {
           "lineNo" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "geoStatus" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "source" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "precision" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "snapM" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "format" : "double"
           },
           "remembered" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "batchVersion" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -3245,10 +3320,14 @@
         "type" : "object",
         "properties" : {
           "location" : {
-            "$ref" : "#/components/schemas/LineLocation"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/LineLocation"
+            }, {
+              "type" : "null"
+            } ]
           },
           "warnings" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
@@ -3259,14 +3338,14 @@
         "type" : "object",
         "properties" : {
           "stopId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "constraint" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "routeRevision" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -3275,21 +3354,25 @@
         "type" : "object",
         "properties" : {
           "kind" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "OPTIMIZE", "REOPTIMIZE" ]
           },
           "objective" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "departureTime" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "time-local"
           },
           "currentPosition" : {
-            "$ref" : "#/components/schemas/Point"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Point"
+            }, {
+              "type" : "null"
+            } ]
           },
           "approvals" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Approval"
             }
@@ -3300,21 +3383,25 @@
         "type" : "object",
         "properties" : {
           "strategy" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "metrics" : {
-            "$ref" : "#/components/schemas/Metrics"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Metrics"
+            }, {
+              "type" : "null"
+            } ]
           },
           "score" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "solveMillis" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "solverStatus" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3322,14 +3409,14 @@
         "type" : "object",
         "properties" : {
           "stopId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "type" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "requiresDecision" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -3337,57 +3424,61 @@
         "type" : "object",
         "properties" : {
           "physicalSavings" : {
-            "$ref" : "#/components/schemas/Savings"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Savings"
+            }, {
+              "type" : "null"
+            } ]
           },
           "scoreImprovementPct" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "format" : "double"
           },
           "stopsMoved" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "moves" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Move"
             }
           },
           "lockedPreserved" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "settledPreserved" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "hardWindowsMet" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "hardWindows" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "preferredLate" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "locationsNeedingReview" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "format" : "uuid"
             }
           },
           "notes" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
           },
           "disclaimers" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string"
             }
@@ -3398,14 +3489,14 @@
         "type" : "object",
         "properties" : {
           "polyline6" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "distanceM" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "durationS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -3414,38 +3505,38 @@
         "type" : "object",
         "properties" : {
           "distanceM" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "durationS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "travelS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "serviceS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "waitS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "lateS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "feasible" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           },
           "hardViolations" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "softViolations" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           }
         }
@@ -3454,15 +3545,15 @@
         "type" : "object",
         "properties" : {
           "stopId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "from" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "to" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           }
         }
@@ -3471,70 +3562,90 @@
         "type" : "object",
         "properties" : {
           "quality" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "objective" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "strategy" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "sequence" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "format" : "uuid"
             }
           },
           "futureSequence" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "format" : "uuid"
             }
           },
           "completedInOrder" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "string",
               "format" : "uuid"
             }
           },
           "metrics" : {
-            "$ref" : "#/components/schemas/Metrics"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Metrics"
+            }, {
+              "type" : "null"
+            } ]
           },
           "current" : {
-            "$ref" : "#/components/schemas/Metrics"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Metrics"
+            }, {
+              "type" : "null"
+            } ]
           },
           "baselines" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Baseline"
             }
           },
           "violations" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Violation"
             }
           },
           "conflicts" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "$ref" : "#/components/schemas/Conflict"
             }
           },
           "explanation" : {
-            "$ref" : "#/components/schemas/Explanation"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Explanation"
+            }, {
+              "type" : "null"
+            } ]
           },
           "geometry" : {
-            "$ref" : "#/components/schemas/Geometry"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Geometry"
+            }, {
+              "type" : "null"
+            } ]
           },
           "timings" : {
-            "$ref" : "#/components/schemas/Timings"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Timings"
+            }, {
+              "type" : "null"
+            } ]
           },
           "matrix" : {
-            "type" : "object",
+            "type" : [ "object", "null" ],
             "additionalProperties" : { }
           }
         }
@@ -3543,60 +3654,64 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "routeId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "kind" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "OPTIMIZE", "REOPTIMIZE" ]
           },
           "objective" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "STALE" ]
           },
           "routeRevision" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "attempts" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "queuedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "startedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "finishedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "errorCode" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "errorDetails" : {
-            "type" : "object",
+            "type" : [ "object", "null" ],
             "additionalProperties" : { }
           },
           "proposal" : {
-            "$ref" : "#/components/schemas/Proposal"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Proposal"
+            }, {
+              "type" : "null"
+            } ]
           },
           "appliedVersionId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "appliedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3605,19 +3720,19 @@
         "type" : "object",
         "properties" : {
           "distanceM" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "distancePct" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "format" : "double"
           },
           "durationS" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "durationPct" : {
-            "type" : "number",
+            "type" : [ "number", "null" ],
             "format" : "double"
           }
         }
@@ -3626,27 +3741,27 @@
         "type" : "object",
         "properties" : {
           "queueMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "snapshotMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "matrixMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "optimizeMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "geometryMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "totalMs" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           }
         }
@@ -3655,13 +3770,13 @@
         "type" : "object",
         "properties" : {
           "type" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "kind" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "stopId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           }
         }
@@ -3670,26 +3785,30 @@
         "type" : "object",
         "properties" : {
           "stopsCreated" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "parcelsCreated" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "mergedIntoExistingStops" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "skippedDuplicateLineNos" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "items" : {
               "type" : "integer",
               "format" : "int32"
             }
           },
           "route" : {
-            "$ref" : "#/components/schemas/RouteDetails"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/RouteDetails"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -3697,19 +3816,23 @@
         "type" : "object",
         "properties" : {
           "to" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "EN_ROUTE", "AT_STOP", "DELIVERED", "FAILED", "RESCHEDULED", "CANCELLED" ]
           },
           "reason" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "RECIPIENT_ABSENT", "ADDRESS_NOT_FOUND", "REFUSED", "ACCESS_DENIED", "BUSINESS_CLOSED", "DAMAGED", "OTHER" ]
           },
           "deviceTime" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "location" : {
-            "$ref" : "#/components/schemas/Location"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Location"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },
@@ -3717,27 +3840,27 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "from" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "EN_ROUTE", "AT_STOP", "DELIVERED", "FAILED", "RESCHEDULED", "CANCELLED" ]
           },
           "to" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "PENDING", "EN_ROUTE", "AT_STOP", "DELIVERED", "FAILED", "RESCHEDULED", "CANCELLED" ]
           },
           "reason" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "RECIPIENT_ABSENT", "ADDRESS_NOT_FOUND", "REFUSED", "ACCESS_DENIED", "BUSINESS_CLOSED", "DAMAGED", "OTHER" ]
           },
           "deviceTime" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "serverTime" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3746,13 +3869,21 @@
         "type" : "object",
         "properties" : {
           "parcel" : {
-            "$ref" : "#/components/schemas/ParcelView"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ParcelView"
+            }, {
+              "type" : "null"
+            } ]
           },
           "event" : {
-            "$ref" : "#/components/schemas/EventView"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/EventView"
+            }, {
+              "type" : "null"
+            } ]
           },
           "replayed" : {
-            "type" : "boolean"
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -3760,10 +3891,10 @@
         "type" : "object",
         "properties" : {
           "source" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "text" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3787,7 +3918,7 @@
         "type" : "object",
         "properties" : {
           "userId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           }
         }
@@ -3807,20 +3938,20 @@
         "type" : "object",
         "properties" : {
           "tokenType" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "accessToken" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "expiresIn" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int64"
           },
           "refreshToken" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "refreshTokenExpiresAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3839,7 +3970,7 @@
             "minLength" : 0
           },
           "deviceLabel" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "maxLength" : 100,
             "minLength" : 0
           }
@@ -3850,22 +3981,22 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "serviceDate" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date"
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "vehicleId" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3874,16 +4005,20 @@
         "type" : "object",
         "properties" : {
           "code" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "price" : {
-            "$ref" : "#/components/schemas/Price"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Price"
+            }, {
+              "type" : "null"
+            } ]
           },
           "entitlements" : {
-            "type" : "object",
+            "type" : [ "object", "null" ],
             "additionalProperties" : { }
           }
         }
@@ -3892,14 +4027,14 @@
         "type" : "object",
         "properties" : {
           "cents" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "currency" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "period" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "MONTH", "DAY" ]
           }
         }
@@ -3908,18 +4043,22 @@
         "type" : "object",
         "properties" : {
           "plan" : {
-            "$ref" : "#/components/schemas/PlanRef"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/PlanRef"
+            }, {
+              "type" : "null"
+            } ]
           },
           "source" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "DEFAULT", "SUBSCRIPTION" ]
           },
           "validUntil" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "entitlements" : {
-            "type" : "object",
+            "type" : [ "object", "null" ],
             "additionalProperties" : { }
           }
         }
@@ -3928,10 +4067,10 @@
         "type" : "object",
         "properties" : {
           "code" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "name" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           }
         }
       },
@@ -3939,38 +4078,38 @@
         "type" : "object",
         "properties" : {
           "id" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uuid"
           },
           "addressKey" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "lat" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "lng" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "entrance" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "source" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "enum" : [ "CANDIDATE", "MANUAL" ]
           },
           "snapM" : {
-            "type" : "number"
+            "type" : [ "number", "null" ]
           },
           "uses" : {
-            "type" : "integer",
+            "type" : [ "integer", "null" ],
             "format" : "int32"
           },
           "createdAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           },
           "updatedAt" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date-time"
           }
         }
@@ -3980,21 +4119,21 @@
         "description" : "RFC 9457 Problem Details; pode trazer outras propriedades conforme o code.",
         "properties" : {
           "type" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uri"
           },
           "title" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "status" : {
             "type" : "integer",
             "format" : "int32"
           },
           "detail" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "instance" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "uri"
           },
           "code" : {
@@ -4002,11 +4141,11 @@
             "description" : "Código estável para o cliente decidir o que fazer."
           },
           "field" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "description" : "Campo inválido, quando houver."
           },
           "errors" : {
-            "type" : "array",
+            "type" : [ "array", "null" ],
             "description" : "Erros por campo.",
             "items" : {
               "type" : "object"

@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.vehicles.api;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.math.BigDecimal;
@@ -50,7 +51,7 @@ class VehicleController {
 		return VehicleResponse.from(service.get(user.id(), id));
 	}
 
-	@ApiResponse(responseCode = "201", description = "Veículo criado.", headers = @Header(name = "Location", description = "URL do recurso criado."))
+	@ApiResponse(responseCode = "201", description = "Veículo criado.", headers = @Header(name = "Location", description = "URL do recurso criado.", schema = @Schema(type = "string", format = "uri")))
 	@PostMapping
 	ResponseEntity<VehicleResponse> create(CurrentUser user, @RequestBody VehicleRequest request) {
 		Vehicle vehicle = service.create(user.id(), request.toData());
