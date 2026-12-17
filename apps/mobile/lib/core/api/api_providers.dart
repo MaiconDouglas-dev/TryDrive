@@ -32,19 +32,34 @@ final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(_baseOptions(config));
   // Cliente sem interceptor de sessão, só para o refresh (evita recursão de 401).
   final refreshApi = DeliveryApi(Dio(_baseOptions(config))..interceptors.add(LoggingInterceptor(logger)));
-  dio.interceptors.addAll([
-    LoggingInterceptor(logger),
-    AuthInterceptor(
-      store: ref.watch(tokenStoreProvider),
-      retryClient: dio,
-      refresh: (refreshToken) => refreshTokens(refreshApi, refreshToken),
-      onSessionExpired: () => ref.read(appSessionProvider.notifier).expired(),
-    ),
-    RetryInterceptor(client: dio),
-  ]);
-  ref.onDispose(dio.close);
+  final auth = AuthInterceptor(
+    store: ref.watch(tokenStoreProvider),
+    retryClient: dio,
+    refresh: (refreshToken) => refreshTokens(refreshApi, refreshToken),
+    onSessionExpired: () => ref.read(appSessionProvider.notifier).expired(),
+  );
+  dio.interceptors.addAll([LoggingInterceptor(logger), auth, RetryInterceptor(client: dio)]);
+  ref.onDispose(() {
+    auth.dispose();
+    dio.close();
+  });
   return dio;
 });
+
+/// Geração da sessão atual. Todo provider com dados do usuário deve dar `ref.watch` aqui: no logout ou na troca de
+/// conta ele é refeito do zero (nada da conta anterior sobra em cache).
+final sessionGenerationProvider = NotifierProvider<SessionGeneration, int>(SessionGeneration.new);
+
+class SessionGeneration extends Notifier<int> {
+  @override
+  int build() {
+    final store = ref.watch(tokenStoreProvider);
+    void listener() => state = store.generation;
+    store.addGenerationListener(listener);
+    ref.onDispose(() => store.removeGenerationListener(listener));
+    return store.generation;
+  }
+}
 
 final deliveryApiProvider = Provider<DeliveryApi>((ref) => DeliveryApi(ref.watch(dioProvider)));
 

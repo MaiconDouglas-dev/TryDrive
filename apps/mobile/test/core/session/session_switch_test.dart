@@ -46,7 +46,7 @@ void main() {
 
   test('A: refresh que termina depois do logout não restaura a sessão', () async {
     build((_) async => problem(401, 'UNAUTHORIZED'));
-    final call = dio.get<Object?>('/api/v1/me');
+    final call = dio.get<Object?>('/api/v1/me')..ignore(); // cancelada já no logout (009 M3)
     await pumpEventQueue();
     await logout();
     refreshGate.complete(renewedA);
@@ -57,7 +57,7 @@ void main() {
 
   test('A: refresh rejeitado de uma sessão antiga não apaga a sessão nova', () async {
     build((_) async => problem(401, 'UNAUTHORIZED'));
-    final call = dio.get<Object?>('/api/v1/me');
+    final call = dio.get<Object?>('/api/v1/me')..ignore(); // cancelada já no logout (009 M3)
     await pumpEventQueue();
     await logout();
     await login(tokensB);
@@ -77,7 +77,7 @@ void main() {
   test('B: 401 de uma requisição do usuário A não é repetido com as credenciais do usuário B', () async {
     final pending = Completer<ResponseBody>();
     build((r) => r.headers['Authorization'] == 'Bearer access-a' ? pending.future : Future.value(jsonBody(200, {})));
-    final call = dio.post<Object?>('/api/v1/routes', data: <String, Object?>{});
+    final call = dio.post<Object?>('/api/v1/routes', data: <String, Object?>{})..ignore();
     await pumpEventQueue();
     await logout();
     await login(tokensB);
@@ -99,7 +99,7 @@ void main() {
         return wake.future;
       },
     );
-    final call = dio.get<Object?>('/api/v1/me');
+    final call = dio.get<Object?>('/api/v1/me')..ignore(); // cancelada já no logout (009 M3)
     await sleeping.future;
     await logout();
     await login(tokensB);

@@ -6,12 +6,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fake_adapter.dart';
+import '../../support/fake_secure_storage.dart';
 
 const oldTokens = SessionTokens(accessToken: 'access-old', refreshToken: 'refresh-old');
 const newTokens = SessionTokens(accessToken: 'access-new', refreshToken: 'refresh-new');
 
 void main() {
-  late InMemoryTokenStore store;
+  late TokenStore store;
   late FakeAdapter adapter;
   late Dio dio;
   late int refreshCalls;
@@ -60,7 +61,7 @@ void main() {
     expect(adapter.sentAuthorization.where((a) => a == 'Bearer access-new'), hasLength(5)); // cada uma repetida 1 vez
   });
 
-  test('refresh rejeitado apaga a sessão, avisa uma vez e devolve o 401 original', () async {
+  test('refresh rejeitado apaga a sessão, avisa uma vez e encerra os pedidos dela', () async {
     build(
       refresh: (_) async => throw DioException.badResponse(
         statusCode: 401,
@@ -70,10 +71,19 @@ void main() {
     );
     final results = await Future.wait([
       for (var i = 0; i < 3; i++)
-        dio.get<Object?>('/api/v1/me').then((_) => 0, onError: (Object e) => (e as DioException).response!.statusCode!),
+        dio
+            .get<Object?>('/api/v1/me')
+            .then(
+              (_) => 0,
+              // Pedido de sessão encerrada termina em SessionChangedException (CTO REVIEW 009, M3): -1. A tela de login com
+              // "sessão expirada" vem do aviso único (expiredCalls), não do erro de cada pedido.
+              onError: (Object e) => e is DioException && e.error is SessionChangedException
+                  ? -1
+                  : (e as DioException).response!.statusCode!,
+            ),
     ]);
 
-    expect(results, everyElement(401));
+    expect(results, everyElement(anyOf(401, -1)));
     expect(refreshCalls, 1);
     expect(expiredCalls, 1);
     expect(await store.read(), isNull);
@@ -122,5 +132,18 @@ void main() {
   test('SessionTokens nunca expõe os valores em toString', () {
     expect(oldTokens.toString(), isNot(contains('access-old')));
     expect(oldTokens.toString(), isNot(contains('refresh-old')));
+  });
+
+  test('par renovado que não pôde ser salvo encerra a sessão e avisa como expirada (009 M2)', () async {
+    final storage = FakeSecureStorage();
+    store = SecureTokenStore(storage);
+    await store.start(oldTokens);
+    storage.failOnWrite = storage.writes + 1;
+    build(refresh: (_) async => newTokens);
+
+    await expectLater(dio.get<Object?>('/api/v1/me'), throwsA(isA<DioException>()));
+    expect(expiredCalls, 1);
+    expect(await store.read(), isNull);
+    expect(adapter.sentAuthorization, isNot(contains('Bearer access-new')));
   });
 }

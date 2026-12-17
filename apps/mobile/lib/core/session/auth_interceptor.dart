@@ -22,10 +22,15 @@ class SessionChangedException implements Exception {
 ///   antigo não grava nem apaga a sessão nova (CTO REVIEW 008, Missão 5).
 /// - Vários 401 simultâneos da mesma sessão disparam **um único** refresh; quem chega depois de a sessão já ter sido
 ///   renovada só repete com o token novo. Cada requisição é repetida no máximo uma vez.
+/// - Pedido protegido da sessão anterior é **cancelado** quando a sessão muda, e qualquer resposta que ainda chegue
+///   dele — sucesso ou erro — vira [SessionChangedException] (`DioExceptionType.cancel`): dados da conta A nunca
+///   chegam à tela, aos providers ou ao cache da conta B (CTO REVIEW 009, Missão 3). Públicos não são afetados.
 /// - Refresh rejeitado (400/401) apaga a sessão — se ainda for a mesma — e chama [onSessionExpired]; falha de rede no
 ///   refresh NÃO apaga a sessão (o usuário não é deslogado por estar sem sinal).
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor({required this._store, required this._refresh, required this._retryClient, this._onSessionExpired});
+  AuthInterceptor({required this._store, required this._refresh, required this._retryClient, this._onSessionExpired}) {
+    _store.addGenerationListener(_abandonSession);
+  }
 
   /// Chave de `extra` para chamadas que não levam token (ex.: verificação de saúde do servidor).
   static const skipAuth = 'auth.skip';
@@ -38,6 +43,21 @@ class AuthInterceptor extends Interceptor {
   final void Function()? _onSessionExpired;
   Future<SessionTokens?>? _inFlight;
   int? _inFlightGeneration;
+  CancelToken _sessionCancel = CancelToken();
+
+  /// A sessão mudou: corta o que ainda está no ar da sessão anterior.
+  void _abandonSession() {
+    _sessionCancel.cancel(const SessionChangedException());
+    _sessionCancel = CancelToken();
+  }
+
+  /// Desliga o interceptor do armazenamento (quando o Dio é descartado).
+  void dispose() => _store.removeGenerationListener(_abandonSession);
+
+  bool _isStale(RequestOptions options) {
+    final origin = options.extra[_generation] as int?;
+    return !_isPublic(options) && origin != null && origin != _store.generation;
+  }
 
   static bool _isPublic(RequestOptions options) {
     final security = options.extra['openapi.security'];
@@ -59,6 +79,7 @@ class AuthInterceptor extends Interceptor {
       return handler.reject(_sessionChanged(options));
     }
     options.extra[_generation] = session?.generation ?? _store.generation;
+    options.cancelToken ??= _sessionCancel;
     if (session != null) {
       options.headers['Authorization'] = 'Bearer ${session.tokens.accessToken}';
     } else {
@@ -68,8 +89,19 @@ class AuthInterceptor extends Interceptor {
   }
 
   @override
+  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+    if (_isStale(response.requestOptions)) {
+      return handler.reject(_sessionChanged(response.requestOptions));
+    }
+    handler.next(response);
+  }
+
+  @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     final request = err.requestOptions;
+    if (_isStale(request)) {
+      return handler.next(_sessionChanged(request)); // erro (ou cancelamento) de sessão anterior: nunca chega à atual
+    }
     if (err.response?.statusCode != 401 || _isPublic(request) || request.extra[_retried] == true) {
       return handler.next(err);
     }
@@ -117,11 +149,18 @@ class AuthInterceptor extends Interceptor {
     try {
       final renewed = await _refresh(current.tokens.refreshToken);
       return await _store.rotate(current.generation, renewed) ? renewed : null;
+    } on SessionPersistenceException {
+      _onSessionExpired?.call(); // par novo não foi salvo: sessão encerrada no aparelho
+      return null;
     } on DioException catch (e) {
       final status = e.response?.statusCode;
       if (status == 400 || status == 401) {
-        if (await _store.clearIfCurrent(current.generation)) {
+        if (current.generation == _store.generation) {
+          // Encerra a sessão (síncrono: geração nova e pedidos dela cancelados) e avisa na hora, antes de esperar o
+          // apagamento no aparelho — a tela de "sessão expirada" não pode chegar depois dos erros cancelados.
+          final clearing = _store.clear();
           _onSessionExpired?.call();
+          await clearing;
         }
         return null;
       }
