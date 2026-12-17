@@ -14,13 +14,15 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 3 — Mobile MVP**: 3.1.1 (fundação Flutter) ✅ · 3.1.2 (design system, splash e navegação) implementado no Android e no iOS, aguarda revisão do CTO · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Fase atual** | **Fase 3 — Mobile MVP**: 3.1.1 ✅ · 3.1.2 ✅ · **3.1.3 (autenticação: e-mail/senha, recuperação, Google e Apple) implementado, aguarda revisão do CTO** · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
 | **Última atualização deste README** | 2026-12-17 — ver [Histórico de alterações](#histórico-de-alterações) |
 
 > ⚠️ **Estado real (2026-12-17):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
 > importação com geocodificação (CNEFE, só São Paulo + Campinas), revisão, paradas, otimização assíncrona (OSRM +
 > OR-Tools), reotimização, versões e execução das entregas. O **app** (`apps/mobile`) tem a fundação técnica, o
-> design system (temas claro/escuro), a splash, a tela de entrada e a navegação protegida; login e telas de produto começam no 3.1.3.
+> design system (temas claro/escuro), a splash, a navegação protegida e a conta: entrar, criar conta e recuperar a senha
+> funcionam contra o backend local; Google e Apple estão prontos, mas só aparecem com as credenciais (pendência do PO).
+> Recuperação de senha em produção depende de um provedor de e-mail (hoje responde "indisponível"). Telas de produto começam no 3.2.1.
 > Não há produção: a licença comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
 
 ---
@@ -62,6 +64,12 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
+| 2026-12-17 | 3.1.3 | Documentação: contratos, privacidade do login social, configuração pendente (Google, Apple, e-mail, domínio), capturas reais em `docs/handoff/evidence/ciclo-3.1.3/` e handoff da CTO REVIEW 009 | `docs: ciclo 3.1.3…` (o hash muda no próprio commit) |
+| 2026-12-17 | 3.1.3 | O início provisório mostra o plano da conta (primeira chamada protegida), o que permite testar a "sessão expirada" de ponta a ponta | `ae8fa6c` |
+| 2026-12-17 | 3.1.3 | **Telas de conta no app**: entrar, criar conta (já entra sozinha), esqueci a senha e nova senha; botões Google/Apple só com configuração | `195c263` |
+| 2026-12-17 | 3.1.3 | **Login com Google e Apple validado no servidor**: assinatura, emissor, audiência, validade, uso único; e-mail igual não vincula contas sozinho | `2455ceb` |
+| 2026-12-17 | 3.1.3 | **Recuperação de senha** no backend: link de uso único por 30 minutos, mesma resposta para qualquer e-mail, encerra as sessões depois da troca | `26dd0b9` |
+| 2026-12-17 | 3.1.3 | Correção de segurança: o par de tokens é salvo de uma vez (uma falha no meio não deixa sessão misturada) e respostas de uma conta encerrada não aparecem na conta nova | `c6e68bf` |
 | 2026-12-17 | 3.1.2 | Documentação: design system, Privacy by Design, novo cronograma da Fase 3 (OCR e login com Apple/Google no MVP), capturas reais em `docs/handoff/evidence/ciclo-3.1.2/` e handoff da CTO REVIEW 008 | `docs(mobile): ciclo 3.1.2…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.1.2 | Ajustes vistos nas capturas reais: indicador de carregamento sempre visível e valor legível nas listas | `b946d3a` |
 | 2026-12-17 | 3.1.2 | CI do app formata o design system e pula as imagens de referência (geradas no macOS) | `4308716` |
@@ -172,7 +180,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
 | **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | ✅ Concluída |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | 🟡 Em andamento — 2.1 a 2.3 ✅ |
-| 3 — Mobile MVP | App Flutter offline-first | 🟡 3.1.1 ✅ · 3.1.2 em revisão |
+| 3 — Mobile MVP | App Flutter offline-first | 🟡 3.1.1 ✅ · 3.1.2 ✅ · 3.1.3 em revisão |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
 | 5 — Monetização | Pagamentos, publicação, landing page | ⏳ |
 | 6 — Inteligência | Address/Predictive/Parking/Package/Financial Intelligence, Copiloto IA | ⏳ |

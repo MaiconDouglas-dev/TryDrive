@@ -4,6 +4,16 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 3.1.3 — Authentication & Account Foundation, CTO REVIEW 009, 2026-12-17)
+- Telas de entrar, criar conta (entra sozinha depois), esqueci a senha e nova senha; aviso de sessão expirada.
+- Backend: `POST /auth/password/forgot|reset` (token de uso único com hash, 30 min, revoga sessões; adaptador de
+  e-mail de desenvolvimento em arquivo; 503 sem provedor) e `POST /auth/federated/{nonce,google,apple}` (ID token
+  validado no servidor, uso único, nonce Apple, sem vínculo automático por e-mail). Migrations V15 e V16. ADR-0009.
+- Início provisório mostra o plano da conta (primeira chamada protegida do app).
+### Fixed (ciclo 3.1.3)
+- Par de tokens gravado num único registro versionado (`session.v1`); falha no meio não mistura nem restaura sessão.
+- Resposta (200 ou erro) de uma sessão encerrada não chega mais à sessão nova; pedidos em voo são cancelados no logout.
+
 ### Added (ciclo 3.1.2 — Design System, Initialization & Navigation, CTO REVIEW 008, 2026-12-17)
 - Design system em `apps/mobile/lib/core/design`: tokens (cores com contraste ajustado no tema claro, tipografia do
   sistema, espaços, raios, movimento), `TdTheme`/`TdThemes` e 14 componentes com estados; catálogo só em dev.

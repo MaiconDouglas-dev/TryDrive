@@ -1,134 +1,95 @@
-# HANDOFF — CHATGPT CTO · ciclo 3.1.2
+# HANDOFF — CHATGPT CTO · ciclo 3.1.3
 
-_Sessão de 2026-12-17 · Branch `feat/design-system-navigation` (a partir de `13c6652`) · **sem push** (aguarda PO).
-Handoff anterior: `SESSION_2026-12-17_FASE3_CICLO3_1_1.md`._
+_Sessão de 2026-12-17 · Branch `feat/auth-account` (a partir de `e5e4f25`) · **sem push** (aguarda PO).
+Handoff anterior: `SESSION_2026-12-17_FASE3_CICLO3_1_2.md`._
 
 **Projeto:** Delivery Intelligence / TryDrive (nomes provisórios).
 
-**Fase atual:** Fase 3 — Mobile MVP, ciclo **3.1.2 — Design System, Initialization & Navigation** (CTO REVIEW 008).
+**Fase atual:** Fase 3 — Mobile MVP, ciclo **3.1.3 — Authentication & Account Foundation** (CTO REVIEW 009).
 
-**Objetivo da sessão:** design system, splash nativa, estados de abertura, navegação, correções P1 de sessão,
-responsividade/acessibilidade, metas de performance, Privacy by Design e o novo cronograma da Fase 3.
+**Objetivo da sessão:** consistência do par de tokens, respostas de sessão antiga, login, cadastro, recuperação de
+senha, Google e Apple validados no servidor, privacidade, contrato e validação real.
 
 ## 1. Resumo da implementação
-- **Sessão (P1):** `TokenStore` passou a ter **geração**. Login (`start`) e logout (`clear`) abrem uma geração nova;
-  renovar (`rotate`) e expirar (`clearIfCurrent`) só valem na geração em que começaram. Cada pedido protegido leva a
-  geração em que saiu; repetição numa geração diferente é cancelada (`SessionChangedException`).
-- **Design system** (`lib/core/design`): tokens, temas claro/escuro, 14 componentes, catálogo de dev.
-- **Abertura:** splash nativa (Android: `launch_background` até o 11 e API oficial do 12+; iOS por storyboard) e primeiro frame idêntico.
-  `AppSession`: `initializing → unauthenticated | authenticated | failed`, `expired` quando o servidor recusa a
-  renovação. Só lê o armazenamento seguro: **nenhuma chamada de rede** decide a abertura.
-- **Navegação:** go_router 18.2.1; `redirectFor` puro; logout com `go` limpa o histórico; dev só em dev e fora de release.
-- **Telas:** entrada (marca, proposta, aviso de sessão expirada) e destino provisório com sessão (só "Sair da conta")
-  até a Home do 3.2.1. Nenhuma tela vazia de funcionalidade futura.
+| Subciclo | Entrega | Commit |
+|---|---|---|
+| A | Par de tokens num registro único `session.v1`; cache só muda depois de gravar; resposta de sessão antiga descartada; pedidos em voo cancelados no logout; `sessionGenerationProvider` | `c6e68bf` |
+| C (backend) | `/auth/password/forgot` e `/reset`: token opaco de 256 bits, só hash no banco, uso único, 30 min, limite por conta e IP, revoga todas as sessões; e-mail por porta (dev = arquivo; sem provedor = 503) | `26dd0b9` |
+| D (backend) | `/auth/federated/{nonce,google,apple}`: ID token validado no servidor, uso único, nonce Apple, conta por `(provedor, sub)`, sem vínculo automático por e-mail; contrato e cliente Dart regenerados | `2455ceb` |
+| B, C, D (app) | Entrar, criar conta (entra sozinha), esqueci a senha, nova senha (`?token=` ou código colado); Google/Apple só com configuração | `195c263` |
+| E | Início provisório mostra o plano (`GET /me/entitlements`): primeira chamada protegida, prova "sessão expirada" de ponta a ponta; testes reais | `ae8fa6c` |
 
 ## 2. Decisões arquiteturais
-- **go_router** em vez de Navigator manual: redirecionamento declarativo, deep links futuros, `refreshListenable`.
-  Versão e API conferidas no código-fonte do pacote instalado (go_router 18.2.1 depende de `material_ui`/`cupertino_ui`, já usados).
-- **Material 3 com `ThemeExtension`**, um visual nas duas plataformas, comportamento nativo (diálogo adaptativo,
-  transições e gestos nativos). Sem tema Cupertino separado: dobraria a manutenção sem ganho para o usuário.
-- **Fonte do sistema** (nenhum arquivo de fonte distribuído).
-- **Splash sem dependência nova** (nada de `flutter_native_splash`): recursos nativos escritos à mão; a imagem do iOS
-  é gerada pelo próprio desenho da marca (`tool/render_brand_mark_test.dart`).
-- **Logout:** apaga local primeiro (funciona sem sinal) e revoga no servidor em seguida, sem bloquear.
-- **Cores do tema claro ajustadas** por contraste (sucesso/aviso/erro e texto de destaque oliva); verde-limão só
-  como fundo com texto escuro (14,7:1). Detalhe em `DESIGN_SYSTEM.md` §2.
+- **ADR-0009 (proposta):** ID token do provedor trocado pela sessão própria do TryDrive; sem Firebase. JWKS e emissor
+  fixos no código, audiência por variável de ambiente; sem client ID o provedor fica desligado (503) e o botão some.
+- **Replay:** uso único do ID token (hash em `federated_token_use`) nos dois provedores. Apple: nonce de uso único
+  emitido pelo servidor. Google: o plugin 7.x só aceita nonce em `initialize` (uma vez por execução), então o nonce é
+  opcional e a proteção é o uso único — limitação registrada.
+- **E-mail igual não vincula** (409 `FEDERATED_ACCOUNT_EXISTS`); vincular exige provar a posse (3.1.4).
+- Conta só social não tem senha (`password_hash` anulável); login com senha nela = `INVALID_CREDENTIALS`, no mesmo
+  tempo de conta inexistente.
+- **Login automático depois do cadastro** com as credenciais digitadas (o contrato não devolve tokens; nada novo).
+- **Link de recuperação:** esquema próprio não registrado no app (pode ser capturado por outro app); o usuário cola o
+  código até haver domínio para App Links/Universal Links.
+- Riverpod 3 tem repetição automática; desligada no provider do plano (repetições ficam no Dio, limitadas).
+- Migrations novas: V15 (`password_reset_token`, motivo `PASSWORD_RESET`) e V16 (`external_identity`,
+  `federated_nonce`, `federated_token_use`, `password_hash` anulável). Nenhuma migration antiga alterada.
 
-## 3. Componentes
-`TdPrimaryButton`, `TdSecondaryButton`, `TdTextButton`, `TdIconButton`, `TdTextField`, `TdPasswordField`,
-`TdGroupedSection`, `TdSettingsTile`, `TdScreenHeader`, `TdLoadingIndicator`, `TdInlineMessage`, `TdErrorView`,
-`showTdConfirmDialog`, `showTdBottomSheet` (+ `TdBrandMark`). Estados: normal, pressionado, desabilitado, carregando,
-erro, foco.
+## 3. Cenários de segurança corrigidos (testes escritos antes, falhando no código antigo)
+- Falha na 1ª ou 2ª escrita do par (login, troca de conta, renovação), registro corrompido/incompleto/de versão
+  desconhecida, migração das chaves antigas, apagar com falha no logout: nunca sobra sessão misturada ou restaurável
+  (12 testes falharam antes).
+- Renovação que não pôde ser salva encerra a sessão como expirada; não derruba uma sessão B iniciada no meio.
+- Resposta 200, 401 ou 500 da conta A depois do login de B é descartada; logout cancela pedidos em voo; pedido
+  público não é afetado (4 testes falharam antes). Dados exibidos por conta (`currentPlanProvider`) relidos na troca.
 
-## 4. Problemas reproduzidos e corrigidos
-| # | Problema | Prova antes da correção | Correção |
-|---|---|---|---|
-| A1 | Refresh em andamento + logout ⇒ tokens regravados | teste falhou contra o código antigo | `rotate` só na mesma geração |
-| A2 | Refresh recusado de sessão antiga apagava a sessão nova | falhou (`access-b` esperado, veio null) | `clearIfCurrent(geração)` |
-| B1 | 401 da conta A repetido com o token de B | falhou (pedido saiu com token de B) | repetição só na mesma geração |
-| B2 | Falha transitória de A repetida após trocar para B | falhou | `onRequest` rejeita geração diferente |
-| — | Refresh único na mesma sessão | já passava; mantido | — |
-| V1 | Estouro de layout em 320 pt e com texto 2x (linha de configuração e linha de ações) | 8 testes de largura falharam | valor flexível (≤ 45%), `Wrap` |
-| V2 | Fundo da lista escondia o efeito de toque | asserção do Flutter | superfície `Material` |
-| V3 | Carregamento quase invisível no claro; valor da lista em texto minúsculo | vistos nas capturas reais | trilho visível; corpo 17 |
-
-## 5. Desempenho
-Estratégias: abertura sem rede e sem atraso; estado lido só do armazenamento seguro; nada de mapa/OCR carregado;
-`const` e reconstruções localizadas (Riverpod `watch` por tela); transições nativas de 150–300 ms, zero com movimento
-reduzido; uma única dependência nova (go_router).
-
-**Medido (emulador Android 17 arm64 no Mac, build profile — não é aparelho físico):**
-| Medida | Resultado | Meta |
-|---|---|---|
-| Motor → primeiro frame desenhado (`--trace-startup`, 3 execuções) | 234–267 ms | — |
-| Abertura a frio até a primeira janela (`am start -W`, 6 execuções) | 630–954 ms | ≤ 2 s |
-| Reabertura (app em segundo plano, 5 execuções) | 85–289 ms | ≤ 500 ms |
-
-Não medidos: FPS/120 Hz, iOS, aparelho físico (ficam para o 3.6 e o beta). Metas não são resultados.
-
-## 6. Privacidade
-`docs/security/PRIVACY_BY_DESIGN.md`: princípios permanentes, regras de produto (permissões no uso, OCR local, sem foto
-guardada, sem CPF, sem analytics), inventário preliminar com retenção proposta, exclusão/exportação, fluxo do titular,
-pontos jurídicos. Regras também no `CLAUDE.md`. Não declara conformidade jurídica.
-
-## 7. Arquivos
-- **Criados (app):** `lib/core/design/` (tokens, theme, design, 8 arquivos de componentes), `lib/core/session/app_session.dart`,
-  `lib/app/router.dart`, `routes.dart`, `lib/features/{start,welcome,account,dev_tools}/`, recursos de splash Android
-  (`brand_mark.xml`, `splash_icon.xml`, `values*/colors.xml`, `values-v31`, `values-night-v31`), cor `LaunchBackground` no
-  iOS, `tool/render_brand_mark_test.dart`, testes `test/design/*`, `test/app/navigation_test.dart`,
-  `test/core/session/session_switch_test.dart`, `test/support/{app,design}_harness.dart`, goldens.
-- **Modificados (app):** `token_store.dart`, `auth_interceptor.dart`, `api_providers.dart`, `app.dart`, `app_config.dart`,
-  `app_pt.arb`, `pubspec.yaml/lock`, splash Android/iOS, `dart_test.yaml`, testes existentes adaptados.
-- **CI:** `mobile-ci.yml` (formata `lib/core/design` e `tool`; exclui `golden` no Linux).
-- **Docs:** `DESIGN_SYSTEM.md` e `PRIVACY_BY_DESIGN.md` (novos); `CLAUDE.md`, `README.md`, `ROADMAP.md`, `BACKLOG.md`,
-  `PROJECT_CONTEXT.md`, `MOBILE_IMPLEMENTATION_PLAN.md`, `PRD.md`, `CHANGELOG.md`, `apps/mobile/README.md`;
-  capturas em `docs/handoff/evidence/ciclo-3.1.2/`.
-- **Backend:** nenhuma alteração.
-
-## 8. Testes e builds
-| Verificação | Resultado |
+## 4. Testes executados
+| Conjunto | Resultado |
 |---|---|
-| `dart format` (pastas do CI) | sem diferenças |
-| `flutter analyze` | sem problemas |
-| `flutter test --exclude-tags backend` | **101 aprovados** (99 no conjunto do CI, sem goldens) |
-| Regressão de sessão (`session_switch_test`) | 5/5 (4 falhavam no código antigo) |
-| Navegação (`navigation_test`) | todo estado × caminho sem laço; logout, expirada, falha, produção sem dev, voltar do Android |
-| Acessibilidade | área de toque Android/iOS, rótulos, contraste de texto, nos dois temas |
-| Responsividade | 320/360/375/390/412/430 pt × texto 1x e 2x, catálogo e entrada sem estouro; teclado aberto |
-| Goldens (macOS) | catálogo claro e escuro |
-| Contra o backend real (`--tags backend`) | 3/3 com a sessão nova |
-| Build Android debug e profile | ✅ (instalado e usado no emulador) |
-| Build iOS simulador debug | ✅ (iPhone 18 Pro e 18 Pro Max, iOS 27.3) |
-| Maven verify | não rodado: backend sem alteração neste ciclo |
+| `./mvnw -B verify` completo | **287 unitários + 179 de integração, 0 falhas** (4 ignorados: OSRM real) |
+| Novos ITs | `FederatedLoginIT` 7, `FederatedUnavailableIT` 1, `PasswordResetIT` 7, `PasswordResetUnavailableIT` 1; `ApiSecuritySweepIT` e `OpenApiExportIT` atualizados |
+| `flutter analyze` / `dart format` (caminhos do CI) | limpo / 0 alterados |
+| `flutter test --exclude-tags backend` | **150 aprovados** (146 no CI + 4 goldens) |
+| App contra backend local (`--tags backend`) | **5/5**: refresh rotativo, `/me` sem parâmetro, servidor fora do ar, **recuperação completa** (e-mail local, token de uso único, senha e refresh antigos recusados), login social desligado (503) |
+| Logs | backend sem e-mail, senha, ID token nem código de redefinição (busca no log da execução) |
 
-## 9. Capturas reais (`docs/handoff/evidence/ciclo-3.1.2/`)
-Android: splash escura e clara, entrada escura, catálogo claro e escuro (4 quadros cada), tela de 320 pt (entrada e
-botões), painel inferior, diálogo. iOS: splash escura e clara, entrada escura, catálogo claro, iPhone 18 Pro Max (tela
-grande). Estados de erro e carregamento aparecem no catálogo. Verificados também: gesto de voltar do iOS e botão
-voltar do Android. Todas de emulador/simulador.
+Autenticação real com Google/Apple **não** foi testada (sem credenciais): só com chaves geradas no teste (backend) e
+provedor falso (app). Larguras 320–430 com texto 1x/2x, claro/escuro e teclado aberto: testes de widget nas 4 telas.
 
-## 10. Pendências e limitações
-- **A imagem de referência visual citada na revisão não chegou à sessão**; segui a especificação em texto.
-- Login, cadastro, recuperação, Apple e Google: 3.1.3. A entrada ainda não tem botões de login.
-- A tela "Sessão ativa" é provisória até a Home (3.2.1).
-- Restaurar a última rota em andamento depende do banco local (3.4).
-- Desempenho em aparelho físico, FPS e iOS não medidos.
-- Goldens só no macOS (CI exclui).
-- Licença comercial do CNEFE continua bloqueando produção.
+## 5. Builds
+Android debug (APK) ✅ · iOS simulador ✅ (Swift Package Manager trouxe GoogleSignIn 10.1, AppAuth, GTMAppAuth, App
+Check — dependências oficiais do plugin; `Package.resolved` versionado).
 
-## 11. Commits (locais, sem push)
-`c7ddb8c` fix(mobile) sessão · `291bc54` feat(mobile) design system · `61015ac` feat(mobile) splash/estados/navegação ·
-`4308716` ci(mobile) · `b946d3a` fix(mobile) ajustes das capturas · `docs(mobile): ciclo 3.1.2…` (este).
+## 6. Capturas reais (`docs/handoff/evidence/ciclo-3.1.3/`, emulador Android 17 e iPhone 18 Pro simulador, backend local)
+`android-login-dark`, `android-login-light`, `android-register`, `android-forgot`, `android-forgot-sent`,
+`android-reset`, `android-reset-done`, `android-credential-error` (401 real), `android-session-expired` (sessões
+revogadas no banco local + reinício do backend), `android-compact-320-keyboard`, `android-home-signed-in`,
+`ios-login-dark`. Conta sintética `@example.test`.
 
-## 12. Prontidão para o 3.1.3
-Pronto: componentes de formulário (campo, senha, botões com carregamento, mensagens de erro), `AppSession.signedIn`,
-redirecionamento pós-login, tratamento de sessão expirada e cliente gerado de `auth`. Para Apple e Google faltam
-decisões do PO: conta Apple Developer (Sign in with Apple exige), projeto no Google Cloud/Firebase (client IDs) e
-contrato de backend para validar o token do provedor (endpoint novo, não existe hoje).
+## 7. Integrações realmente funcionais
+E-mail/senha, cadastro, sessão, renovação, expiração e recuperação de senha (com o adaptador de e-mail de
+**desenvolvimento**, que grava o e-mail em arquivo — não é envio real).
 
-**Decisões pendentes (PO/CTO):** aprovar o 3.1.2 e o push; enviar a imagem de referência; contas Apple Developer e
-Google para o login social; prazos de retenção da `PRIVACY_BY_DESIGN.md` §3 (jurídico).
+## 8. Dependentes de credenciais (código pronto, desligado)
+Google (client IDs Web/Android/iOS), Apple (conta Developer + capability), provedor de e-mail transacional, domínio
+para links. Passo a passo: `docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md` §10.3.
 
-**Próxima etapa sugerida:** revisão do CTO; depois 3.1.3 (sem avançar automaticamente).
+## 9. Pendências e limitações
+- Imagem de referência das 8 telas **ainda não chegou**: o único candidato na máquina é um mockup de terceiros de
+  outro produto; não foi copiado (DESIGN_SYSTEM.md).
+- Apple no Android não oferecido (exige fluxo web + callback). Vincular/desvincular provedores e excluir conta: 3.1.4.
+- Rate limit em memória (uma instância), como antes. FPS e iOS sem medição nova.
 
-**MCPs utilizados:** simulador iOS (capturas, toques e gesto de voltar). APIs de go_router e Riverpod conferidas no código-fonte dos pacotes instalados; REA não foi necessário neste ciclo.
+## 10. Banco de dados
+V15 e V16 (ver §2). Rotina diária `IdentityRetentionJob` apaga tokens de redefinição, nonces e hashes de ID token vencidos.
+
+## 11. Commits
+`c6e68bf`, `26dd0b9`, `2455ceb`, `195c263`, `ae8fa6c` e o commit de documentação. Sem push.
+
+## 12. Prontidão para o 3.1.4
+Pronto: sessão confiável, conta por e-mail completa, base de identidade externa. Para fechar o login social em produção
+faltam só as credenciais e o provedor de e-mail (PO). **Decisões pendentes:** aprovar a ADR-0009; escolher o provedor
+de e-mail e o domínio; criar as contas Apple Developer e Google Cloud.
+
+**Próxima etapa sugerida:** 3.1.4 (configurações, sessões, privacidade, vincular provedores, excluir conta) — só após
+revisão do CTO.

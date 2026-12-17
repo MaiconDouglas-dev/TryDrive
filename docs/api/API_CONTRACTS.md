@@ -34,8 +34,14 @@ O arquivo é gerado do código (`OpenApiExportIT`) e consumido pelo cliente Dart
 | POST | `/auth/refresh` ✅ | `{refreshToken}` → 200 `TokenResponse` (rotação) |
 | POST | `/auth/logout` ✅ | `{refreshToken}` → 204 (idempotente) |
 | POST | `/auth/logout-all` ✅ | Bearer → 204 (revoga todos os refresh do usuário) |
-| POST | `/auth/password/forgot` ⏳ | `{email}` → 202 sempre — depende de provedor de e-mail |
-| POST | `/auth/password/reset` ⏳ | `{token,newPassword}` → 204 |
+| POST | `/auth/password/forgot` ✅ 3.1.3 | `{email}` → 202 igual para qualquer e-mail; 429 por IP; **503 `PASSWORD_RESET_UNAVAILABLE`** sem provedor de e-mail (produção hoje) |
+| POST | `/auth/password/reset` ✅ 3.1.3 | `{token,newPassword}` → 204; 400 `RESET_TOKEN_INVALID` (inválido/usado) ou `RESET_TOKEN_EXPIRED`; 400 `WEAK_PASSWORD` (não gasta o token); revoga todas as sessões |
+| POST | `/auth/federated/nonce` ✅ 3.1.3 | → 201 `{nonce, expiresAt}` (uso único, 10 min) |
+| POST | `/auth/federated/google` ✅ 3.1.3 | `{idToken, nonce?, deviceLabel?}` → 200 `TokenResponse`; 401 `FEDERATED_TOKEN_INVALID`; 400 `FEDERATED_EMAIL_REQUIRED`; 409 `FEDERATED_ACCOUNT_EXISTS` (e-mail já cadastrado: **sem vínculo automático**); 503 `FEDERATED_PROVIDER_UNAVAILABLE` (sem client ID) |
+| POST | `/auth/federated/apple` ✅ 3.1.3 | igual ao Google; `nonce` **obrigatório** (o do `/federated/nonce`; o token traz o SHA-256 dele) |
+
+Login social e recuperação: ADR-0009 (proposta). Todos públicos (sem Bearer) e no `ApiSecuritySweepIT`. Conta criada
+pelo login social não tem senha: login por senha responde `INVALID_CREDENTIALS`; "Esqueci minha senha" define uma.
 
 ✅ implementado no ciclo 2 · ⏳ planejado. `displayName` e verificação de e-mail foram adiados (perfil no ciclo 3;
 verificação depende do provedor de e-mail).

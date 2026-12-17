@@ -98,7 +98,13 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1103 | Fundação Flutter (config, rede, sessão, erros, log, pt-BR) | analyze limpo; testes verdes; roda no emulador | P0 | ✅ 3.1.1 (Android) |
 | US-1104 | Cliente Dart gerado e reproduzível | `tool/generate_api.sh`; CI falha se divergir | P0 | ✅ 3.1.1 |
 | US-1105 | Build iOS no simulador | `flutter build ios --simulator` verde | P1 | ✅ 3.1.1 (simulador iOS 27.3, 2026-12-17) |
-| US-1106 | Telas de cadastro/login e recuperação; Apple e Google | fluxo completo no emulador e no simulador; tokens só no armazenamento seguro | P0 | ⏳ 3.1.3 |
+| US-1106 | Telas de cadastro/login e recuperação; Apple e Google | fluxo completo no emulador e no simulador; tokens só no armazenamento seguro | P0 | ✅ 3.1.3 (e-mail/senha e recuperação ponta a ponta; Google/Apple prontos, aguardam credenciais do PO) |
+| US-1115 | Par de tokens consistente diante de falhas | registro único versionado; falha em qualquer escrita não deixa sessão misturada nem restaurável | P0 | ✅ 3.1.3 |
+| US-1116 | Resposta de sessão antiga não chega à nova | 200/4xx/5xx de A depois do login de B é descartado; pedidos de A cancelados no logout; providers por geração | P0 | ✅ 3.1.3 |
+| US-1117 | Recuperação de senha segura | resposta uniforme, token com hash, uso único, 30 min, limite, revoga sessões; 503 sem provedor de e-mail | P0 | ✅ 3.1.3 (envio real depende de provedor) |
+| US-1118 | Login social validado no servidor | assinatura/emissor/audiência/validade, uso único, nonce Apple, sem vínculo automático por e-mail | P0 | ✅ 3.1.3 (ADR-0009 proposta) |
+| US-1119 | Vincular Google/Apple a uma conta existente provando a posse | login com senha antes de vincular; desvincular | P1 | ⏳ 3.1.4 |
+| US-1120 | Credenciais reais Google/Apple, provedor de e-mail e domínio para links | ver MOBILE_IMPLEMENTATION_PLAN §10.3 | P0 | ⏳ PO |
 | US-1107 | Design system provisório | tokens, temas claro/escuro, componentes com estados, contraste ≥ 4,5, larguras 320–430 | P0 | ✅ 3.1.2 |
 | US-1109 | Sessão encerrada não volta e não vaza para outra conta | refresh antigo não grava após logout nem apaga sessão nova; pedido de A nunca repetido com B | P0 | ✅ 3.1.2 |
 | US-1110 | Splash nativa e estados de abertura | sem flash branco, sem atraso, sem rede; falha de leitura com "Tentar de novo" | P0 | ✅ 3.1.2 |

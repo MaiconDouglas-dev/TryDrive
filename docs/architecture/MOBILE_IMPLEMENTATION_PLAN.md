@@ -141,6 +141,33 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 - `go_router` 18.2.1: `redirectFor` é uma função pura testada para todo estado × caminho (sem laço); `go` no logout
   limpa o histórico; rotas `/dev/*` só existem em dev e fora de release; deep links futuros usam `AppRoutes`.
 
+### 10.2 Autenticação no app (implementado no 3.1.3)
+- Telas em `features/auth/presentation`: entrar, criar conta, esqueci a senha, nova senha. Chamadas pelo cliente gerado
+  em `features/auth/data/auth_repository.dart`; regras de e-mail/senha iguais às do backend (`credential_rules.dart`),
+  com o servidor como autoridade (lista de senhas comuns, `reason` do `WEAK_PASSWORD`).
+- **Decisão — login automático depois do cadastro:** o contrato `/register` não devolve tokens; o app chama `/login`
+  com as credenciais que o usuário acabou de digitar. Um passo a menos e nenhum contrato novo. Se esse login falhar, a
+  conta continua criada e o app vai para "Entrar" com aviso. Não há verificação de e-mail no MVP (decisão anterior).
+- **Conta existente:** o servidor responde 409 `EMAIL_UNAVAILABLE` sem dizer se a conta existe; o app sugere entrar ou
+  redefinir a senha.
+- **Recuperação:** o link do e-mail usa `deliveryintelligence://reset-password?token=…`, mas o esquema próprio **não**
+  foi registrado no Android/iOS (outro app poderia capturá-lo). Hoje o usuário cola o código; o link passa a abrir o
+  app quando houver domínio para App Links/Universal Links (pendência do PO). A rota `/reset-password?token=` já existe.
+- **Apple e Google:** plugins oficiais `google_sign_in` 7.2 e `sign_in_with_apple` 8.2, carregados só no toque. Botões
+  só aparecem com `--dart-define=GOOGLE_SERVER_CLIENT_ID=…` e `--dart-define=APPLE_SIGN_IN=true` (Apple só no iOS;
+  no Android exigiria fluxo web com Services ID e callback no servidor). O app nunca decide a identidade (ADR-0009).
+- Respostas antigas e par de tokens: ver CHANGELOG 3.1.3 (registro único `session.v1`, geração por resposta).
+
+### 10.3 Configuração pendente do login social e do e-mail (PO)
+| Item | O que fazer | Onde entra |
+|---|---|---|
+| Google | Projeto no Google Cloud → tela de consentimento → client IDs **Web**, **Android** (pacote + SHA-1 da assinatura) e **iOS** (bundle ID) | backend: `GOOGLE_OAUTH_CLIENT_IDS` (lista, inclui o Web); app: `GOOGLE_SERVER_CLIENT_ID` (o Web); iOS: `GIDClientID` e URL scheme invertido no `Info.plist` |
+| Apple | Conta Apple Developer → App ID com capability *Sign in with Apple* → entitlement no Xcode (`Runner.entitlements`) | backend: `APPLE_CLIENT_IDS` (bundle ID); app: `APPLE_SIGN_IN=true` |
+| E-mail | Contratar provedor transacional (SES, Postmark, Resend…) e implementar o adaptador da porta `PasswordResetMailer` | backend: `PASSWORD_RESET_MAIL_ADAPTER`; hoje `dev-outbox` (arquivo em `target/dev-mail`) e `none` em produção (503) |
+| Domínio | Domínio próprio para App Links/Universal Links do link de recuperação | `PASSWORD_RESET_LINK_BASE` |
+
+Nenhum segredo vai para o repositório: client IDs são públicos; chaves do provedor de e-mail, só por variável de ambiente.
+
 ## 11. Riscos e decisões pendentes
 - Provedor de tiles do mapa (custo e licença) — decisão do PO.
 - Criptografia do banco local (PII) — proposta em §6.1; retenção local depende do PO.

@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fases 1 e 2 concluídas** (Fase 2 aprovada pelo CTO na REVIEW 007; resumo em `docs/handoff/PHASE2_REVIEW.md`). ADRs 0001–0008 aceitas. **Fase 3 (Mobile MVP): 3.1.1 (fundação Flutter) na `main`; 3.1.2 (design system, splash, navegação) implementado, aguarda revisão**; 3.1.3 só com aprovação. Cronograma da Fase 3: `docs/ROADMAP.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+**Fases 1 e 2 concluídas** (Fase 2 aprovada pelo CTO na REVIEW 007; resumo em `docs/handoff/PHASE2_REVIEW.md`). ADRs 0001–0008 aceitas. **Fase 3 (Mobile MVP): 3.1.1 e 3.1.2 na `main`; 3.1.3 (autenticação, recuperação, Google/Apple — ADR-0009 proposta) implementado, aguarda revisão**; 3.1.4 só com aprovação. Cronograma da Fase 3: `docs/ROADMAP.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 No início da sessão ou ciclo, leia `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` se ainda não estiverem no contexto atualizado; não os releia sem necessidade.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)

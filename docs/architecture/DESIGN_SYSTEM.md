@@ -11,8 +11,14 @@ sem afetar telas (tudo sai dos tokens). Código: `apps/mobile/lib/core/design/` 
 - Evitar: excesso de cards, gamificação, 3D decorativo, gradientes, neon, glassmorphism, sombras pesadas, animações longas.
 - Nenhuma cor, tamanho ou raio solto nas telas: tudo vem dos tokens ou do tema.
 
-> A imagem de referência citada na CTO REVIEW 008 **não chegou a esta sessão**; a implementação seguiu a especificação
-> textual da revisão. Comparar com a imagem quando ela for enviada.
+> A imagem de referência citada nas CTO REVIEW 008 e 009 **ainda não chegou ao repositório**. No 3.1.3 procurei o
+> arquivo na máquina: o único candidato (`Mobile app design.jpeg`, em Downloads) é um mockup de terceiros de outro
+> produto, não as oito telas do TryDrive, e não foi copiado. Destino quando chegar:
+> `docs/design/references/trydrive-approved-v1.<extensão original>`. Até lá vale a especificação textual das revisões.
+
+**Telas de conta (3.1.3):** coluna única, título grande alinhado à esquerda, campos empilhados, ação principal em
+verde-limão com texto escuro, ações secundárias como texto; botões Apple/Google secundários (contorno) e só quando
+configurados; largura máxima de 440 pt em telas largas; mensagens de erro inline acima da ação principal.
 
 ## 2. Tokens (`tokens.dart`)
 ### Cores

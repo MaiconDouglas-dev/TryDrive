@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.2 (design system, splash, navegação) implementado; aguarda revisão do CTO**. 3.1.1 na `main` (`13c6652`). Fase 2 aprovada pelo CTO (REVIEW 007)._
+_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.3 (autenticação e conta) implementado; aguarda revisão do CTO**. 3.1.1 e 3.1.2 na `main` (`e5e4f25`). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -54,9 +54,14 @@ PO pede → CI → branch apagada.
   `feat/design-system-navigation`, sem push):** correção de sessão (geração no `TokenStore`: logout e troca de conta),
   design system (`docs/architecture/DESIGN_SYSTEM.md`), splash nativa, `AppSession` + go_router, Privacy by Design
   (`docs/security/PRIVACY_BY_DESIGN.md`), cronograma novo da Fase 3 (OCR e Apple/Google no MVP; `docs/ROADMAP.md`).
-  Detalhes: `docs/handoff/LAST_SESSION.md`.
+  Na `main` (`e5e4f25`).
+- **Ciclo 3.1.3 — Authentication & Account Foundation (CTO REVIEW 009, 2026-12-17, branch `feat/auth-account`, sem
+  push):** par de tokens em registro único e respostas de sessão antiga barradas; recuperação de senha (V15) e login
+  Google/Apple validado no servidor (V16, ADR-0009 proposta); telas de entrar, criar conta, esqueci a senha e nova
+  senha. Pendências do PO: credenciais Google/Apple, provedor de e-mail, domínio para links. Detalhes:
+  `docs/handoff/LAST_SESSION.md`.
 
-**Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
+**Stack (ADRs 0001–0008 aceitas; 0009 proposta):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).
 
 **Descoberta mais importante:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google).

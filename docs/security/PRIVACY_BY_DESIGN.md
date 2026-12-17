@@ -24,6 +24,9 @@ armazenamento e no transporte · isolamento entre usuários · transparência.
 | Dado | Origem | Finalidade | Onde fica | Necessidade | Terceiros | Retenção proposta (PO/jurídico) |
 |---|---|---|---|---|---|---|
 | E-mail e hash da senha (Argon2) | entregador | conta e login | backend | essencial | nenhum | enquanto a conta existir |
+| Identidade Google/Apple: `sub` do provedor, indicação de e-mail privado da Apple (3.1.3) | provedor, só com o toque do entregador | entrar sem senha | backend (`external_identity`) | só para quem escolhe o login social | Google/Apple recebem o pedido de login do próprio entregador; o TryDrive não envia dados a eles | enquanto a conta existir |
+| ID token e nonce do login social | provedor / backend | validar a identidade e impedir repetição | backend guarda **só o hash**, até o token vencer (≤ 1 h) | essencial ao login social | nenhum | apagados pela rotina diária |
+| Token de redefinição de senha | backend | recuperar acesso | e-mail do entregador; backend guarda **só o hash** | essencial | provedor de e-mail transacional (a contratar; hoje só arquivo local em dev) | 30 min de validade; apagado 1 dia depois |
 | Tokens de sessão | backend | manter sessão | Keychain/Keystore do aparelho; refresh com hash no backend | essencial | nenhum | access 15 min; refresh 30 dias, rotativo, revogado no logout |
 | Perfil e veículos (consumo, combustível, preço) | entregador | custo por km | backend | essencial ao valor do produto | nenhum | enquanto a conta existir |
 | Endereços de entrega e identificadores de encomenda | entregador (digitação, colagem, CSV; OCR no 3.2) | montar e otimizar rotas | backend; no aparelho (offline, 3.4, criptografado) | essencial | OSRM e geocodificador são **próprios** (sem envio a terceiros) | proposta: 90 dias após a rota; lotes de importação já têm retenção configurável (`ImportRetentionJob`) |
@@ -32,6 +35,17 @@ armazenamento e no transporte · isolamento entre usuários · transparência.
 | Foto de etiqueta | câmera (3.2.2) | extrair texto | só na memória do aparelho | transitória | nenhum (OCR local) | descartada após a leitura |
 | Eventos de entrega (entregue/falhou, motivo) | entregador | execução e histórico | backend | essencial | nenhum | junto com a rota |
 | Logs técnicos | app/backend | diagnóstico | backend/aparelho (debug) | necessária | nenhum hoje | proposta: 30 dias |
+
+### 3.1 Login social (3.1.3) — o que muda
+- O app pede ao Google só e-mail/perfil básico e à Apple só o e-mail (sem nome). Apple pode entregar e-mail privado
+  (`@privaterelay.appleid.com`): é aceito e marcado; não pedimos o e-mail real.
+- Nada de Firebase nem SDK de analytics. O ID token sai do aparelho só para o nosso backend, que confere assinatura,
+  emissor, audiência e validade, e guarda apenas o hash para impedir repetição.
+- E-mail igual não vincula contas sozinho (evita tomar a conta de outra pessoa): vincular exigirá provar a posse da
+  conta existente (3.1.4).
+- **Requisitos futuros registrados:** excluir conta apaga também `external_identity`; desvincular um provedor; ao
+  excluir conta criada com Apple, revogar o token na Apple (`/auth/revoke`, exigência da App Store); informar na
+  política de privacidade o uso de Google/Apple como meio de login.
 
 ## 4. Exclusão e exportação
 - Exclusão de conta: apagar perfil, veículos, rotas, lotes, memórias e sessões; revogar todos os refresh tokens.
