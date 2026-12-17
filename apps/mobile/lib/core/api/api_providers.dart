@@ -8,6 +8,7 @@ import '../network/logging_interceptor.dart';
 import '../network/retry_interceptor.dart';
 import '../session/app_session.dart';
 import '../session/auth_interceptor.dart';
+import '../session/logout_marker.dart';
 import '../session/token_store.dart';
 import 'generated/delivery_api.dart';
 
@@ -16,7 +17,7 @@ final appConfigProvider = Provider<AppConfig>((ref) => throw UnimplementedError(
 
 final appLoggerProvider = Provider<AppLogger>((ref) => const AppLogger(enabled: !kReleaseMode));
 
-final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
+final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore(null, PreferencesLogoutMarker()));
 
 BaseOptions _baseOptions(AppConfig config) => BaseOptions(
   baseUrl: config.apiBaseUrl.toString(),

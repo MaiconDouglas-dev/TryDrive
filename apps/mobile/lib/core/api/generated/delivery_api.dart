@@ -5,6 +5,7 @@ import 'package:dio/dio.dart' as transport;
 import 'exports.dart'
     as clients
     show
+        AccountClient,
         AddressImportClient,
         AddressMemoryClient,
         AuthClient,
@@ -31,6 +32,7 @@ final class DeliveryApi {
   DeliveryApi(this._client);
   final transport.Dio _client;
 
+  late final clients.AccountClient account = clients.AccountClient(_client);
   late final clients.AddressImportClient addressImport =
       clients.AddressImportClient(_client);
   late final clients.AddressMemoryClient addressMemory =

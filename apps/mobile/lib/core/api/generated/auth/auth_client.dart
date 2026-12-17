@@ -198,6 +198,9 @@ class AuthClient {
     );
   }
 
+  /// Encerra todas as sessões da conta
+  ///
+  /// Inclui a sessão atual. Os access tokens já emitidos deixam de valer na hora.
   Future<void> authLogoutAll({
     Map<String, Object?> extra = const {
       "openapi.servers": [

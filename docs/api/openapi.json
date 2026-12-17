@@ -1926,6 +1926,8 @@
     "/api/v1/auth/logout-all" : {
       "post" : {
         "tags" : [ "Auth" ],
+        "summary" : "Encerra todas as sessões da conta",
+        "description" : "Inclui a sessão atual. Os access tokens já emitidos deixam de valer na hora.",
         "operationId" : "authLogoutAll",
         "responses" : {
           "204" : {
@@ -2289,6 +2291,491 @@
           }
         },
         "security" : [ ]
+      }
+    },
+    "/api/v1/account/sign-in-methods/{provider}" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Vincula Google ou Apple à conta",
+        "description" : "Exige autenticação recente e um ID token novo. Nunca vincula por coincidência de e-mail. Identidade já usada por outra conta: 409 IDENTITY_IN_USE.",
+        "operationId" : "accountLink",
+        "parameters" : [ {
+          "name" : "provider",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProviderTokenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Provedor vinculado (ou já estava)."
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Recurso inexistente ou de outro usuário.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/sign-in-methods/{provider}/unlink" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Desvincula Google ou Apple",
+        "description" : "Exige autenticação recente. Não remove o último método de acesso (409 LAST_SIGN_IN_METHOD). Apple: appleRevocation diz se o vínculo foi revogado na Apple ou se o usuário precisa revogar nos Ajustes do iPhone.",
+        "operationId" : "accountUnlink",
+        "parameters" : [ {
+          "name" : "provider",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UnlinkRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnlinkResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Recurso inexistente ou de outro usuário.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/sessions/revoke-others" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Encerra todas as sessões menos a atual",
+        "operationId" : "accountRevokeOthers",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RevokedResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/reauthenticate" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Confirma a senha para liberar operações sensíveis",
+        "description" : "Marca a sessão atual como autenticada agora (vale por di.identity.recent-auth-window, padrão 5 min). Senha errada: 401 INVALID_CREDENTIALS; tentativas demais: 429.",
+        "operationId" : "accountReauthenticate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReauthenticateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Autenticação recente registrada."
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/reauthenticate/{provider}" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Confirma a posse com Google ou Apple (conta sem senha)",
+        "description" : "O ID token precisa ser novo e da identidade já vinculada a esta conta.",
+        "operationId" : "accountReauthenticateFederated",
+        "parameters" : [ {
+          "name" : "provider",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProviderTokenRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Autenticação recente registrada."
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Recurso inexistente ou de outro usuário.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/password" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Troca a senha",
+        "description" : "Confere a senha atual. Encerra as outras sessões; esta continua. Conta sem senha: 409 PASSWORD_NOT_SET (use a recuperação de senha para criar uma).",
+        "operationId" : "accountChangePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Senha trocada; os outros aparelhos saíram da conta."
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/export" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Exporta os dados do titular (JSON)",
+        "description" : "Exige autenticação recente. Gerado na hora, sem arquivo guardado no servidor e sem cache. Dados de destinatários (terceiros) aparecem só como quantidade.",
+        "operationId" : "accountExport",
+        "responses" : {
+          "200" : {
+            "description" : "Arquivo JSON com os dados do titular.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : { }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/deletion" : {
+      "post" : {
+        "tags" : [ "Account" ],
+        "summary" : "Pede a exclusão da conta",
+        "description" : "Exige autenticação recente e confirmation = \"EXCLUIR\". Bloqueia a conta e encerra todas as sessões na hora. status COMPLETED: dados removidos; PENDING: conta bloqueada e remoção agendada para purgeAfter. Nunca declara uma remoção que não aconteceu.",
+        "operationId" : "accountRequestDeletion",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeletionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Pedido registrado; veja status.",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeletionResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/routes/{routeId}/optimizations/{optimizationId}" : {
@@ -2666,6 +3153,128 @@
         }
       }
     },
+    "/api/v1/account" : {
+      "get" : {
+        "tags" : [ "Account" ],
+        "summary" : "Dados da conta (e-mail, criação, se tem senha)",
+        "operationId" : "accountAccount",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccountSummary"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/sign-in-methods" : {
+      "get" : {
+        "tags" : [ "Account" ],
+        "summary" : "Métodos de acesso: senha e provedores vinculados",
+        "description" : "available lista os provedores configurados neste servidor (os demais não podem ser vinculados).",
+        "operationId" : "accountSignInMethods",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignInMethods"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/sessions" : {
+      "get" : {
+        "tags" : [ "Account" ],
+        "summary" : "Aparelhos conectados (sessões ativas)",
+        "description" : "Sem tokens; a sessão atual vem marcada.",
+        "operationId" : "accountSessions",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/SessionView"
+                  }
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/address-memory/{id}" : {
       "delete" : {
         "tags" : [ "AddressMemory" ],
@@ -2682,6 +3291,68 @@
         "responses" : {
           "204" : {
             "description" : "Memória excluída."
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Recurso inexistente ou de outro usuário.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/sessions/{sessionId}" : {
+      "delete" : {
+        "tags" : [ "Account" ],
+        "summary" : "Encerra uma sessão",
+        "description" : "Sessão de outra conta ou inexistente: 404. Já encerrada: 204. O access token dela deixa de valer na hora.",
+        "operationId" : "accountRevokeSession",
+        "parameters" : [ {
+          "name" : "sessionId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Sessão encerrada."
           },
           "401" : {
             "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
@@ -4391,6 +5062,10 @@
             "type" : [ "string", "null" ],
             "maxLength" : 100,
             "minLength" : 0
+          },
+          "platform" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "ANDROID", "IOS", "OTHER" ]
           }
         },
         "required" : [ "email", "password" ]
@@ -4424,9 +5099,125 @@
             "type" : [ "string", "null" ],
             "maxLength" : 100,
             "minLength" : 0
+          },
+          "platform" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "ANDROID", "IOS", "OTHER" ]
           }
         },
         "required" : [ "idToken" ]
+      },
+      "ProviderTokenRequest" : {
+        "type" : "object",
+        "properties" : {
+          "idToken" : {
+            "type" : "string",
+            "maxLength" : 8192,
+            "minLength" : 0
+          },
+          "nonce" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 128,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "idToken" ]
+      },
+      "UnlinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "appleAuthorizationCode" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 512,
+            "minLength" : 0
+          }
+        }
+      },
+      "UnlinkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "appleRevocation" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "NOT_APPLICABLE", "REVOKED", "NOT_CONFIGURED", "FAILED" ]
+          }
+        }
+      },
+      "RevokedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "revoked" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        }
+      },
+      "ReauthenticateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string",
+            "maxLength" : 512,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "password" ]
+      },
+      "ChangePasswordRequest" : {
+        "type" : "object",
+        "properties" : {
+          "currentPassword" : {
+            "type" : "string",
+            "maxLength" : 512,
+            "minLength" : 0
+          },
+          "newPassword" : {
+            "type" : "string",
+            "maxLength" : 512,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ]
+      },
+      "DeletionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "confirmation" : {
+            "type" : "string",
+            "maxLength" : 20,
+            "minLength" : 0
+          },
+          "appleAuthorizationCode" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 512,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "confirmation" ]
+      },
+      "DeletionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "PENDING", "COMPLETED" ]
+          },
+          "requestedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "purgeAfter" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "completedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "appleRevocation" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "NOT_APPLICABLE", "REVOKED", "NOT_CONFIGURED", "FAILED" ]
+          }
+        }
       },
       "RouteSummary" : {
         "type" : "object",
@@ -4562,6 +5353,96 @@
           "updatedAt" : {
             "type" : [ "string", "null" ],
             "format" : "date-time"
+          }
+        }
+      },
+      "AccountSummary" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid"
+          },
+          "email" : {
+            "type" : [ "string", "null" ]
+          },
+          "createdAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "emailVerified" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "hasPassword" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }
+      },
+      "LinkedIdentity" : {
+        "type" : "object",
+        "properties" : {
+          "provider" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "GOOGLE", "APPLE" ]
+          },
+          "linkedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "lastLoginAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "privateRelayEmail" : {
+            "type" : [ "boolean", "null" ]
+          }
+        }
+      },
+      "SignInMethods" : {
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : [ "boolean", "null" ]
+          },
+          "linked" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "$ref" : "#/components/schemas/LinkedIdentity"
+            }
+          },
+          "available" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "GOOGLE", "APPLE" ]
+            }
+          }
+        }
+      },
+      "SessionView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid"
+          },
+          "deviceLabel" : {
+            "type" : [ "string", "null" ]
+          },
+          "platform" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "ANDROID", "IOS", "OTHER" ]
+          },
+          "createdAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "lastSeenAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "current" : {
+            "type" : [ "boolean", "null" ]
           }
         }
       },
