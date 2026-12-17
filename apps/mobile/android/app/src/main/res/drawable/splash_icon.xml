@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash do Android 12+: ícone de 288dp cujo conteúdo cabe no círculo de 192dp; a marca ocupa 120dp no centro. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <group android:translateX="84" android:translateY="84" android:scaleX="1.2" android:scaleY="1.2">
+        <path android:fillColor="#C6F432" android:pathData="M24,0 H76 A24,24 0 0 1 100,24 V76 A24,24 0 0 1 76,100 H24 A24,24 0 0 1 0,76 V24 A24,24 0 0 1 24,0 Z" />
+        <path android:strokeColor="#111113" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M32,70 L32,56 Q32,48 40,48 L60,48 Q68,48 68,40 L68,30" />
+        <path android:fillColor="#111113" android:pathData="M23,72 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z M59,28 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+        <path android:fillColor="#C6F432" android:pathData="M64.5,28 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 Z" />
+    </group>
+</vector>

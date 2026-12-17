@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 /// Ambiente de execução. Valores vêm de `--dart-define-from-file=config/<ambiente>.json`; nenhum segredo fica aqui.
 enum AppEnvironment { dev, staging, prod }
 
@@ -37,6 +39,9 @@ class AppConfig {
   final Duration sendTimeout;
 
   bool get isProduction => environment == AppEnvironment.prod;
+
+  /// Ferramentas de desenvolvimento (diagnóstico, catálogo de componentes): só em dev e nunca num build de release.
+  bool get devToolsEnabled => environment == AppEnvironment.dev && !kReleaseMode;
 
   void _validate() {
     if (!apiBaseUrl.hasScheme || apiBaseUrl.host.isEmpty) {

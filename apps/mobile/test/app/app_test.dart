@@ -1,11 +1,9 @@
-import 'package:delivery_intelligence/app/app.dart';
-import 'package:delivery_intelligence/core/api/api_providers.dart';
-import 'package:delivery_intelligence/core/config/app_config.dart';
-import 'package:delivery_intelligence/features/diagnostics/backend_health.dart';
 import 'package:delivery_intelligence/core/network/api_failure.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:delivery_intelligence/features/diagnostics/backend_health.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../support/app_harness.dart';
 
 class _FakeHealth implements BackendHealth {
   _FakeHealth(this.result);
@@ -15,38 +13,32 @@ class _FakeHealth implements BackendHealth {
 }
 
 void main() {
-  Future<void> pumpApp(WidgetTester tester, HealthResult result) => tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        appConfigProvider.overrideWithValue(
-          AppConfig(environment: AppEnvironment.dev, apiBaseUrl: Uri.parse('http://10.0.2.2:8080')),
-        ),
-        backendHealthProvider.overrideWithValue(_FakeHealth(result)),
-      ],
-      child: const DeliveryApp(),
-    ),
-  );
+  Future<void> openDiagnostics(WidgetTester tester, HealthResult result) async {
+    await pumpApp(tester, overrides: [backendHealthProvider.overrideWithValue(_FakeHealth(result))]);
+    await tester.tap(find.text('Ferramentas de desenvolvimento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diagnóstico técnico'));
+    await tester.pumpAndSettle();
+  }
 
-  testWidgets('abre em português com ambiente e servidor', (tester) async {
-    await pumpApp(tester, const HealthUp());
-    expect(find.text('Diagnóstico técnico'), findsOneWidget);
-    expect(find.text('Ambiente: dev'), findsOneWidget);
-    expect(find.text('Servidor: 10.0.2.2'), findsOneWidget);
-    // MaterialLocalizations em pt (workaround de flutter/flutter#191072 funcionando)
-    final context = tester.element(find.byType(Scaffold));
-    expect(MaterialLocalizations.of(context).okButtonLabel, 'OK');
+  testWidgets('abre em português, na entrada, sem sessão', (tester) async {
+    await pumpApp(tester);
+    expect(find.text('TryDrive'), findsOneWidget);
+    final context = tester.element(find.byType(Scaffold).first);
+    expect(MaterialLocalizations.of(context).okButtonLabel, 'OK'); // workaround de flutter/flutter#191072
     expect(Localizations.localeOf(context).languageCode, 'pt');
   });
 
-  testWidgets('servidor disponível', (tester) async {
-    await pumpApp(tester, const HealthUp());
+  testWidgets('diagnóstico (dev): servidor disponível', (tester) async {
+    await openDiagnostics(tester, const HealthUp());
+    expect(find.text('Ambiente: dev'), findsOneWidget);
     await tester.tap(find.byKey(const Key('diagnostics.check')));
     await tester.pumpAndSettle();
     expect(find.text('Servidor disponível.'), findsOneWidget);
   });
 
-  testWidgets('servidor fora do ar mostra mensagem compreensível, sem detalhe técnico', (tester) async {
-    await pumpApp(tester, const HealthFailed(NetworkFailure()));
+  testWidgets('diagnóstico (dev): servidor fora do ar com mensagem compreensível', (tester) async {
+    await openDiagnostics(tester, const HealthFailed(NetworkFailure()));
     await tester.tap(find.byKey(const Key('diagnostics.check')));
     await tester.pumpAndSettle();
     expect(find.text('Sem conexão com o servidor. Verifique a internet e tente de novo.'), findsOneWidget);

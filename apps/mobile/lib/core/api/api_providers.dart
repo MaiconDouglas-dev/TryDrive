@@ -6,6 +6,7 @@ import '../config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../network/logging_interceptor.dart';
 import '../network/retry_interceptor.dart';
+import '../session/app_session.dart';
 import '../session/auth_interceptor.dart';
 import '../session/token_store.dart';
 import 'generated/delivery_api.dart';
@@ -16,16 +17,6 @@ final appConfigProvider = Provider<AppConfig>((ref) => throw UnimplementedError(
 final appLoggerProvider = Provider<AppLogger>((ref) => const AppLogger(enabled: !kReleaseMode));
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => SecureTokenStore());
-
-/// Incrementa quando a sessão expira (refresh rejeitado); a navegação de auth (ciclo 3.1.2) escuta isto.
-final sessionExpiredProvider = NotifierProvider<SessionExpiredNotifier, int>(SessionExpiredNotifier.new);
-
-class SessionExpiredNotifier extends Notifier<int> {
-  @override
-  int build() => 0;
-
-  void expired() => state++;
-}
 
 BaseOptions _baseOptions(AppConfig config) => BaseOptions(
   baseUrl: config.apiBaseUrl.toString(),
@@ -47,7 +38,7 @@ final dioProvider = Provider<Dio>((ref) {
       store: ref.watch(tokenStoreProvider),
       retryClient: dio,
       refresh: (refreshToken) => refreshTokens(refreshApi, refreshToken),
-      onSessionExpired: () => ref.read(sessionExpiredProvider.notifier).expired(),
+      onSessionExpired: () => ref.read(appSessionProvider.notifier).expired(),
     ),
     RetryInterceptor(client: dio),
   ]);
