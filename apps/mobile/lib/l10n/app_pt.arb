@@ -123,5 +123,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "homePlanLabel": "Plano"
 }

@@ -7,6 +7,7 @@ import '../../core/api/api_providers.dart';
 import '../../core/design/design.dart';
 import '../../core/session/app_session.dart';
 import '../../l10n/app_localizations.dart';
+import 'data/account_providers.dart';
 
 /// Destino de quem tem sessão até a Home do ciclo 3.2.1 existir: confirma a sessão e permite sair.
 class SessionHomeScreen extends ConsumerWidget {
@@ -40,6 +41,11 @@ class SessionHomeScreen extends ConsumerWidget {
             const SizedBox(height: TdSpace.xxl),
             TdGroupedSection(
               children: [
+                TdSettingsTile(
+                  icon: Icons.workspace_premium_outlined,
+                  title: l10n.homePlanLabel,
+                  value: ref.watch(currentPlanProvider).value ?? '…',
+                ),
                 if (devTools)
                   TdSettingsTile(
                     icon: Icons.build_outlined,

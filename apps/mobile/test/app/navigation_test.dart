@@ -3,6 +3,7 @@ import 'package:delivery_intelligence/app/routes.dart';
 import 'package:delivery_intelligence/core/session/app_session.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,11 +57,16 @@ void main() {
     expect(adapter.requests, isEmpty);
   });
 
-  testWidgets('com sessão guardada: abre no início, sem chamada de rede', (tester) async {
-    final adapter = await pumpApp(tester, store: InMemoryTokenStore(testTokens));
+  testWidgets('com sessão guardada: abre no início sem depender da rede', (tester) async {
+    // Servidor fora do ar: a abertura só lê o armazenamento; o início aparece e só o dado da conta fica pendente.
+    final adapter = await pumpApp(
+      tester,
+      store: InMemoryTokenStore(testTokens),
+      server: (r) async => throw DioException.connectionError(requestOptions: r, reason: 'offline'),
+    );
     expect(location(tester), AppRoutes.home);
     expect(find.text('Sessão ativa'), findsOneWidget);
-    expect(adapter.requests, isEmpty);
+    expect(adapter.requests.map((r) => r.path), ['/api/v1/me/entitlements']);
   });
 
   testWidgets('logout confirma, apaga a sessão, revoga no servidor e limpa o histórico', (tester) async {
@@ -81,8 +87,9 @@ void main() {
     expect(await store.read(), isNull);
     expect(location(tester), AppRoutes.login);
     expect(container(tester).read(routerProvider).canPop(), isFalse); // não volta para a área logada
-    expect(adapter.requests.single.path, '/api/v1/auth/logout');
-    expect(adapter.sentAuthorization.single, isNull); // logout é público: só o refresh no corpo
+    final logout = adapter.requests.indexWhere((r) => r.path == '/api/v1/auth/logout');
+    expect(adapter.requests.where((r) => r.path.startsWith('/api/v1/auth')), hasLength(1));
+    expect(adapter.sentAuthorization[logout], isNull); // logout é público: só o refresh no corpo
   });
 
   testWidgets('cancelar o logout mantém a sessão', (tester) async {

@@ -1,6 +1,7 @@
 @Tags(['backend'])
 library;
 
+import 'dart:io';
 import 'dart:math';
 
 import 'package:delivery_intelligence/core/api/generated/delivery_api.dart';
@@ -8,6 +9,7 @@ import 'package:delivery_intelligence/core/api/api_providers.dart' show refreshT
 import 'package:delivery_intelligence/core/network/api_failure.dart';
 import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
+import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,6 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// Usa um usuário sintético novo a cada execução (e-mail @example.test, senha aleatória); nenhum dado real.
 const backendUrl = String.fromEnvironment('BACKEND_URL');
+
+/// Pasta onde o adaptador de e-mail de desenvolvimento grava os e-mails (services/backend/target/dev-mail).
+const devOutbox = String.fromEnvironment('DEV_OUTBOX');
 
 void main() {
   final skip = backendUrl.isEmpty ? 'defina --dart-define=BACKEND_URL para rodar contra o backend local' : null;
@@ -90,5 +95,50 @@ void main() {
     );
     final failure = await api.entitlement.entitlementPlans().then<ApiFailure?>((_) => null, onError: ApiFailure.from);
     expect(failure, anyOf(isA<NetworkFailure>(), isA<TimeoutFailure>()));
+  }, skip: skip);
+
+  test('recuperação de senha pelo app: pedido, e-mail local, nova senha, sessões antigas encerradas', () async {
+    final email = 'mobile-reset-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final old = randomSecret();
+    final repository = AuthRepository(DeliveryApi(bare()));
+    await repository.register(email, old);
+    final before = await repository.login(email, old);
+
+    await repository.requestPasswordReset(email);
+    final mail = Directory(devOutbox)
+        .listSync()
+        .whereType<File>()
+        .map((f) => f.readAsStringSync())
+        .lastWhere((body) => body.contains(email));
+    final token = RegExp(r'^[A-Za-z0-9_-]{43}$', multiLine: true).firstMatch(mail)!.group(0)!;
+
+    final fresh = randomSecret();
+    await repository.resetPassword(token, fresh);
+
+    // Token de uso único, senha antiga recusada, refresh antigo revogado, senha nova funciona.
+    expect(
+      await repository.resetPassword(token, randomSecret()).then<ApiFailure?>((_) => null, onError: ApiFailure.from),
+      isA<ValidationFailure>().having((f) => f.code, 'code', 'RESET_TOKEN_INVALID'),
+    );
+    expect(
+      await repository.login(email, old).then<ApiFailure?>((_) => null, onError: ApiFailure.from),
+      isA<UnauthorizedFailure>(),
+    );
+    expect(
+      await DeliveryApi(bare()).auth
+          .authRefresh(body: RefreshRequest(refreshToken: before.refreshToken))
+          .then<ApiFailure?>((_) => null, onError: ApiFailure.from),
+      isA<UnauthorizedFailure>(),
+    );
+    expect((await repository.login(email, fresh)).accessToken, isNotEmpty);
+  }, skip: skip ?? (devOutbox.isEmpty ? 'defina --dart-define=DEV_OUTBOX' : null));
+
+  test('login social sem client ID configurado: servidor recusa (503), nonce funciona', () async {
+    final repository = AuthRepository(DeliveryApi(bare()));
+    expect(await repository.federatedNonce(), hasLength(43));
+    expect(
+      await repository.loginWithGoogle('a.b.c').then<ApiFailure?>((_) => null, onError: ApiFailure.from),
+      isA<UnavailableFailure>().having((f) => f.code, 'code', 'FEDERATED_PROVIDER_UNAVAILABLE'),
+    );
   }, skip: skip);
 }

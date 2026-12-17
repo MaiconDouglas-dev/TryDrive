@@ -26,6 +26,9 @@ Future<void> _go(WidgetTester tester, String location) async {
   await tester.pumpAndSettle();
 }
 
+List<RequestOptions> _auth(FakeAdapter server) =>
+    server.requests.where((r) => r.path.startsWith('/api/v1/auth')).toList();
+
 Finder _field(String label) => find.widgetWithText(TextField, label);
 
 /// Provedor federado de teste: nenhum SDK real; devolve o ID token escolhido pelo teste (ou null = cancelou).
@@ -69,8 +72,8 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Entrar'));
       await tester.pumpAndSettle();
 
-      expect(server.requests.single.path, '/api/v1/auth/login');
-      expect(_body(server.requests.single)['email'], 'pessoa@example.com');
+      expect(_auth(server).single.path, '/api/v1/auth/login');
+      expect(_body(_auth(server).single)['email'], 'pessoa@example.com');
       expect((await store.read())?.tokens.accessToken, 'a-1');
       expect(_location(tester), AppRoutes.home);
     });
@@ -134,8 +137,8 @@ void main() {
       await tester.ensureVisible(find.text('Continuar com Google'));
       await tester.tap(find.text('Continuar com Google'));
       await tester.pumpAndSettle();
-      expect(server.requests.single.path, '/api/v1/auth/federated/google');
-      expect(_body(server.requests.single)['idToken'], 'google-id-token');
+      expect(_auth(server).single.path, '/api/v1/auth/federated/google');
+      expect(_body(_auth(server).single)['idToken'], 'google-id-token');
       expect((await store.read())?.tokens.refreshToken, 'r-1');
     });
 
@@ -161,7 +164,7 @@ void main() {
       await tester.tap(find.text('Continuar com Apple'));
       await tester.pumpAndSettle();
       expect(fake.appleNonce, 'nonce-do-servidor');
-      final login = server.requests.last;
+      final login = _auth(server).last;
       expect(login.path, '/api/v1/auth/federated/apple');
       expect(_body(login), containsPair('nonce', 'nonce-do-servidor'));
       expect(_location(tester), AppRoutes.home);
@@ -212,7 +215,7 @@ void main() {
       await tester.enterText(_field('Confirmar senha'), 'rota-segura-2026');
       await tester.tap(find.widgetWithText(FilledButton, 'Criar conta'));
       await tester.pumpAndSettle();
-      expect(server.requests.map((r) => r.path), ['/api/v1/auth/register', '/api/v1/auth/login']);
+      expect(_auth(server).map((r) => r.path), ['/api/v1/auth/register', '/api/v1/auth/login']);
       expect(_location(tester), AppRoutes.home);
     });
 
