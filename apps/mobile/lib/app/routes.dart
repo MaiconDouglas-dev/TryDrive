@@ -11,6 +11,19 @@ abstract final class AppRoutes {
   /// Telas de quem ainda não entrou.
   static const signedOut = {login, register, forgotPassword, resetPassword};
   static const home = '/';
+
+  static const settings = '/settings';
+  static const settingsAccount = '/settings/account';
+  static const settingsChangePassword = '/settings/account/password';
+  static const settingsSignInMethods = '/settings/sign-in-methods';
+  static const settingsSecurity = '/settings/security';
+  static const settingsAppearance = '/settings/appearance';
+  static const settingsNavigationApp = '/settings/navigation-app';
+  static const settingsSounds = '/settings/sounds';
+  static const settingsPrivacy = '/settings/privacy';
+  static const settingsExport = '/settings/privacy/export';
+  static const settingsDeleteAccount = '/settings/privacy/delete-account';
+
   static const devTools = '/dev';
   static const devComponents = '/dev/components';
   static const devDiagnostics = '/dev/diagnostics';

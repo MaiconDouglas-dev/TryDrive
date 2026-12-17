@@ -3,37 +3,30 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
-import '../../core/api/api_providers.dart';
 import '../../core/design/design.dart';
-import '../../core/session/app_session.dart';
 import '../../l10n/app_localizations.dart';
 import 'data/account_providers.dart';
 
-/// Destino de quem tem sessão até a Home do ciclo 3.2.1 existir: confirma a sessão e permite sair.
+/// Destino de quem tem sessão até a Home do ciclo 3.2.1 existir: confirma a sessão e leva aos Ajustes, onde ficam a
+/// conta, as preferências e o "Sair da conta".
 class SessionHomeScreen extends ConsumerWidget {
   const SessionHomeScreen({super.key});
-
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await showTdConfirmDialog(
-      context,
-      title: l10n.logoutConfirmTitle,
-      message: l10n.logoutConfirmMessage,
-      confirmLabel: l10n.logout,
-      cancelLabel: l10n.commonCancel,
-      destructive: true,
-    );
-    if (confirmed) {
-      await ref.read(appSessionProvider.notifier).logout();
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final devTools = ref.watch(appConfigProvider).devToolsEnabled;
     return Scaffold(
+      appBar: AppBar(
+        actions: [
+          TdIconButton(
+            icon: Icons.settings_outlined,
+            semanticLabel: l10n.settingsOpen,
+            onPressed: () => context.push(AppRoutes.settings),
+          ),
+        ],
+      ),
       body: SafeArea(
+        top: false,
         child: ListView(
           padding: const EdgeInsets.all(TdSpace.screen),
           children: [
@@ -46,18 +39,10 @@ class SessionHomeScreen extends ConsumerWidget {
                   title: l10n.homePlanLabel,
                   value: ref.watch(currentPlanProvider).value ?? '…',
                 ),
-                if (devTools)
-                  TdSettingsTile(
-                    icon: Icons.build_outlined,
-                    title: l10n.devToolsTitle,
-                    onTap: () => context.push(AppRoutes.devTools),
-                  ),
                 TdSettingsTile(
-                  icon: Icons.logout,
-                  title: l10n.logout,
-                  destructive: true,
-                  trailing: const SizedBox.shrink(),
-                  onTap: () => _logout(context, ref),
+                  icon: Icons.settings_outlined,
+                  title: l10n.settingsTitle,
+                  onTap: () => context.push(AppRoutes.settings),
                 ),
               ],
             ),

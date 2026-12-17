@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
 
+import '../../support/fake_federated.dart';
+
 const _tokens = {'tokenType': 'Bearer', 'accessToken': 'a-1', 'refreshToken': 'r-1', 'expiresIn': 900};
 
 ResponseBody _ok() => jsonBody(200, _tokens);
@@ -32,26 +34,6 @@ List<RequestOptions> _auth(FakeAdapter server) =>
 Finder _field(String label) => find.widgetWithText(TextField, label);
 
 /// Provedor federado de teste: nenhum SDK real; devolve o ID token escolhido pelo teste (ou null = cancelou).
-class _FakeFederated implements FederatedSignIn {
-  _FakeFederated({this.googleToken, this.appleToken});
-
-  final String? googleToken;
-  final String? appleToken;
-  String? appleNonce;
-
-  @override
-  bool isAvailable(FederatedProvider provider) => true;
-
-  @override
-  Future<String?> google() async => googleToken;
-
-  @override
-  Future<String?> apple(String rawNonce) async {
-    appleNonce = rawNonce;
-    return appleToken;
-  }
-}
-
 void main() {
   group('entrar', () {
     testWidgets('valida no aparelho sem chamar o servidor', (tester) async {
@@ -131,7 +113,7 @@ void main() {
       final server = await pumpApp(
         tester,
         store: store,
-        overrides: [federatedSignInProvider.overrideWithValue(_FakeFederated(googleToken: 'google-id-token'))],
+        overrides: [federatedSignInProvider.overrideWithValue(FakeFederated(googleToken: 'google-id-token'))],
         server: (_) async => _ok(),
       );
       await tester.ensureVisible(find.text('Continuar com Google'));
@@ -143,7 +125,7 @@ void main() {
     });
 
     testWidgets('Google cancelado pelo usuário não chama o servidor', (tester) async {
-      final server = await pumpApp(tester, overrides: [federatedSignInProvider.overrideWithValue(_FakeFederated())]);
+      final server = await pumpApp(tester, overrides: [federatedSignInProvider.overrideWithValue(FakeFederated())]);
       await tester.ensureVisible(find.text('Continuar com Google'));
       await tester.tap(find.text('Continuar com Google'));
       await tester.pumpAndSettle();
@@ -152,7 +134,7 @@ void main() {
     });
 
     testWidgets('Apple: nonce do servidor vai ao provedor e volta junto do token', (tester) async {
-      final fake = _FakeFederated(appleToken: 'apple-id-token');
+      final fake = FakeFederated(appleToken: 'apple-id-token');
       final server = await pumpApp(
         tester,
         overrides: [federatedSignInProvider.overrideWithValue(fake)],
@@ -173,7 +155,7 @@ void main() {
     testWidgets('e-mail social de conta existente não é vinculado: mensagem clara', (tester) async {
       await pumpApp(
         tester,
-        overrides: [federatedSignInProvider.overrideWithValue(_FakeFederated(googleToken: 't'))],
+        overrides: [federatedSignInProvider.overrideWithValue(FakeFederated(googleToken: 't'))],
         server: (_) async => problem(409, 'FEDERATED_ACCOUNT_EXISTS'),
       );
       await tester.ensureVisible(find.text('Continuar com Google'));
@@ -245,7 +227,7 @@ void main() {
       final server = await pumpApp(tester, server: (_) async => empty(202));
       await _go(tester, AppRoutes.forgotPassword);
       await tester.enterText(_field('E-mail'), 'qualquer@example.com');
-      await tester.tap(find.widgetWithText(FilledButton, 'Enviar link'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar código'));
       await tester.pumpAndSettle();
       expect(server.requests.single.path, '/api/v1/auth/password/forgot');
       expect(find.textContaining('Se houver uma conta com este e-mail'), findsOneWidget);
@@ -255,7 +237,7 @@ void main() {
       await pumpApp(tester, server: (_) async => problem(503, 'PASSWORD_RESET_UNAVAILABLE'));
       await _go(tester, AppRoutes.forgotPassword);
       await tester.enterText(_field('E-mail'), 'qualquer@example.com');
-      await tester.tap(find.widgetWithText(FilledButton, 'Enviar link'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Enviar código'));
       await tester.pumpAndSettle();
       expect(find.text('A recuperação de senha está indisponível no momento. Tente mais tarde.'), findsOneWidget);
       expect(find.textContaining('Se houver uma conta'), findsNothing);
@@ -283,7 +265,7 @@ void main() {
       await tester.enterText(_field('Confirmar senha'), 'nova-senha-2026');
       await tester.tap(find.widgetWithText(FilledButton, 'Salvar nova senha'));
       await tester.pumpAndSettle();
-      expect(find.text('Este link expirou. Peça um novo.'), findsOneWidget);
+      expect(find.text('Este código expirou. Peça um novo.'), findsOneWidget);
       await tester.tap(find.text('Pedir novo link'));
       await tester.pumpAndSettle();
       expect(_location(tester), AppRoutes.forgotPassword);

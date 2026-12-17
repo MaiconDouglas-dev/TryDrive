@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
+import '../../../core/api/api_providers.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/design/design.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../l10n/app_localizations.dart';
@@ -74,6 +76,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         AuthTitle(l10n.authForgotTitle, subtitle: _sent ? null : l10n.authForgotBody),
         if (_sent) ...[
           TdInlineMessage.success(l10n.authForgotSent),
+          // O adaptador de desenvolvimento grava a mensagem num arquivo local: a tela não finge envio real.
+          if (ref.watch(appConfigProvider).environment == AppEnvironment.dev) ...[
+            const SizedBox(height: TdSpace.md),
+            TdInlineMessage.info(l10n.authForgotDevOutbox),
+          ],
           const SizedBox(height: TdSpace.xl),
           TdPrimaryButton(label: l10n.authHaveCode, onPressed: () => context.push(AppRoutes.resetPassword)),
           const SizedBox(height: TdSpace.md),

@@ -72,14 +72,14 @@ void main() {
   testWidgets('logout confirma, apaga a sessão, revoga no servidor e limpa o histórico', (tester) async {
     final store = InMemoryTokenStore(testTokens);
     final adapter = await pumpApp(tester, store: store);
-    await tester.tap(find.text('Ferramentas de desenvolvimento'));
+    await tester.tap(find.byTooltip('Abrir Ajustes'));
     await tester.pumpAndSettle();
-    expect(location(tester), AppRoutes.devTools);
+    expect(location(tester), AppRoutes.settings);
     expect(await tester.binding.handlePopRoute(), isTrue); // botão voltar do Android desempilha
     await tester.pumpAndSettle();
     expect(location(tester), AppRoutes.home);
 
-    await tester.tap(find.text('Sair da conta'));
+    await openLogout(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Sair da conta'));
     await tester.pumpAndSettle();
@@ -95,12 +95,11 @@ void main() {
   testWidgets('cancelar o logout mantém a sessão', (tester) async {
     final store = InMemoryTokenStore(testTokens);
     await pumpApp(tester, store: store);
-    await tester.tap(find.text('Sair da conta'));
-    await tester.pumpAndSettle();
+    await openLogout(tester);
     await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
     expect(await store.read(), isNotNull);
-    expect(location(tester), AppRoutes.home);
+    expect(location(tester), AppRoutes.settings);
   });
 
   testWidgets('sessão expirada volta para a entrada com aviso', (tester) async {
@@ -148,4 +147,13 @@ void main() {
     expect(handled, isFalse); // sistema fecha o app; nada a desempilhar
     expect(GoRouter.of(tester.element(find.byType(Scaffold).first)).canPop(), isFalse);
   });
+}
+
+/// "Sair da conta" fica em Ajustes, no fim da lista (CTO REVIEW 010, M3).
+Future<void> openLogout(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Abrir Ajustes'));
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(find.text('Sair da conta'), 200, scrollable: find.byType(Scrollable).last);
+  await tester.tap(find.text('Sair da conta'));
+  await tester.pumpAndSettle();
 }

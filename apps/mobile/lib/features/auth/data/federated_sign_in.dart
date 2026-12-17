@@ -19,8 +19,17 @@ abstract interface class FederatedSignIn {
   /// ID token do Google, ou `null` se o usuário cancelou.
   Future<String?> google();
 
-  /// ID token da Apple com o SHA-256 de [rawNonce] embutido, ou `null` se o usuário cancelou.
-  Future<String?> apple(String rawNonce);
+  /// Credencial da Apple com o SHA-256 de [rawNonce] embutido no ID token, ou `null` se o usuário cancelou.
+  Future<AppleAuthorization?> apple(String rawNonce);
+}
+
+/// O que a Apple devolve no aparelho. O [authorizationCode] (uso único, vale 5 minutos) só é enviado ao servidor para
+/// revogar o acesso na Apple ao desvincular ou excluir a conta (TN3194); o login usa só o [idToken].
+class AppleAuthorization {
+  const AppleAuthorization({required this.idToken, this.authorizationCode});
+
+  final String idToken;
+  final String? authorizationCode;
 }
 
 final federatedSignInProvider = Provider<FederatedSignIn>((ref) => PluginFederatedSignIn(ref.watch(appConfigProvider)));
@@ -55,13 +64,16 @@ class PluginFederatedSignIn implements FederatedSignIn {
   }
 
   @override
-  Future<String?> apple(String rawNonce) async {
+  Future<AppleAuthorization?> apple(String rawNonce) async {
     try {
       final credential = await SignInWithApple.getAppleIDCredential(
         scopes: const [AppleIDAuthorizationScopes.email],
         nonce: sha256.convert(utf8.encode(rawNonce)).toString(),
       );
-      return credential.identityToken;
+      final idToken = credential.identityToken;
+      return idToken == null
+          ? null
+          : AppleAuthorization(idToken: idToken, authorizationCode: credential.authorizationCode);
     } on SignInWithAppleAuthorizationException catch (e) {
       if (e.code == AuthorizationErrorCode.canceled) {
         return null;

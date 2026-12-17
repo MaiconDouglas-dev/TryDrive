@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
-import '../../../core/api/api_providers.dart';
 import '../../../core/design/design.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/session/app_session.dart';
@@ -112,15 +111,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<SessionTokens?> _apple() async {
     final repository = ref.read(authRepositoryProvider);
     final nonce = await repository.federatedNonce();
-    final idToken = await ref.read(federatedSignInProvider).apple(nonce);
-    return idToken == null ? null : repository.loginWithApple(idToken, nonce);
+    final apple = await ref.read(federatedSignInProvider).apple(nonce);
+    return apple == null ? null : repository.loginWithApple(apple.idToken, nonce);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final expired = ref.watch(appSessionProvider) == SessionStatus.expired;
-    final devTools = ref.watch(appConfigProvider).devToolsEnabled;
+    final logoutUnverified = ref.watch(logoutNoticeProvider) == LogoutCleanup.unverified;
+    final closure = ref.watch(accountClosureNoticeProvider);
     final federated = ref.watch(federatedSignInProvider);
     final apple = federated.isAvailable(FederatedProvider.apple);
     final google = federated.isAvailable(FederatedProvider.google);
@@ -129,6 +129,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return AuthLayout(
       children: [
         if (expired) ...[TdInlineMessage.warning(l10n.authSessionExpired), const SizedBox(height: TdSpace.lg)],
+        if (closure != null) ...[
+          closure.closure == AccountClosure.deleted
+              ? TdInlineMessage.success(l10n.deleteDone)
+              : TdInlineMessage.info(l10n.deletePending),
+          if (closure.appleManualRevocation) ...[
+            const SizedBox(height: TdSpace.md),
+            TdInlineMessage.info(l10n.appleManualRevocation),
+          ],
+          const SizedBox(height: TdSpace.lg),
+        ],
+        if (logoutUnverified) ...[
+          TdInlineMessage.warning(l10n.authLogoutCleanupUnverified),
+          const SizedBox(height: TdSpace.lg),
+        ],
         const Align(alignment: Alignment.centerLeft, child: TdBrandMark(size: 56)),
         const SizedBox(height: TdSpace.xl),
         AuthTitle(l10n.authLoginTitle),
@@ -201,7 +215,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ],
         ),
-        if (devTools) TdTextButton(label: l10n.devToolsTitle, onPressed: () => context.push(AppRoutes.devTools)),
       ],
     );
   }

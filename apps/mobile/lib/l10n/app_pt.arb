@@ -83,9 +83,9 @@
   "authAccountCreated": "Conta criada. Entre para continuar.",
   "authSessionSaveFailed": "Não foi possível salvar sua sessão neste aparelho. Tente de novo.",
   "authForgotTitle": "Redefinir senha",
-  "authForgotBody": "Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.",
-  "authForgotAction": "Enviar link",
-  "authForgotSent": "Se houver uma conta com este e-mail, o link chega em instantes. Ele vale por 30 minutos.",
+  "authForgotBody": "Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um código para criar uma nova senha.",
+  "authForgotAction": "Enviar código",
+  "authForgotSent": "Se houver uma conta com este e-mail, enviamos um código. Ele vale por tempo limitado: use-o na próxima tela.",
   "authForgotUnavailable": "A recuperação de senha está indisponível no momento. Tente mais tarde.",
   "authHaveCode": "Já tenho o código do e-mail",
   "authResetTitle": "Nova senha",
@@ -95,8 +95,8 @@
   "authResetNewPassword": "Nova senha",
   "authResetAction": "Salvar nova senha",
   "authResetDone": "Senha redefinida. Entre com a nova senha.",
-  "authResetExpired": "Este link expirou. Peça um novo.",
-  "authResetInvalid": "Este link é inválido ou já foi usado.",
+  "authResetExpired": "Este código expirou. Peça um novo.",
+  "authResetInvalid": "Este código é inválido ou já foi usado.",
   "authRequestNewLink": "Pedir novo link",
   "authBackToLogin": "Voltar para entrar",
   "authFederatedAccountExists": "Já existe uma conta com este e-mail. Entre com e-mail e senha.",
@@ -124,5 +124,193 @@
       }
     }
   },
-  "homePlanLabel": "Plano"
+  "homePlanLabel": "Plano",
+  "authForgotDevOutbox": "Ambiente de desenvolvimento: nenhum e-mail foi enviado. A mensagem foi gravada na caixa de saída local do servidor.",
+  "authLogoutCleanupUnverified": "Você saiu da conta, mas não conseguimos apagar o acesso guardado neste aparelho. Se o app abrir de novo na sua conta, saia outra vez com internet ou use \"Encerrar todas as sessões\" em outro aparelho.",
+  "commonSave": "Salvar",
+  "settingsTitle": "Ajustes",
+  "settingsOpen": "Abrir Ajustes",
+  "settingsGroupAccount": "Conta",
+  "settingsGroupPreferences": "Preferências",
+  "settingsGroupPrivacy": "Privacidade",
+  "settingsGroupAbout": "Sobre",
+  "settingsGroupDevelopment": "Desenvolvimento",
+  "settingsMyAccount": "Minha conta",
+  "settingsSignInMethods": "Métodos de acesso",
+  "settingsSecurity": "Segurança e sessões",
+  "settingsAppearance": "Aparência",
+  "settingsNavigationApp": "Aplicativo de navegação",
+  "settingsSoundsHaptics": "Sons e vibrações",
+  "settingsPrivacyCenter": "Privacidade",
+  "settingsPermissions": "Permissões",
+  "settingsPermissionsNone": "Nenhuma em uso",
+  "settingsPermissionsFooter": "O app ainda não pede acesso à câmera nem à localização. Quando pedir, será na hora do uso e com explicação.",
+  "settingsExport": "Exportar meus dados",
+  "settingsDeleteAccount": "Excluir conta",
+  "settingsVersion": "Versão do app",
+  "settingsLegalPending": "Termos de uso e política de privacidade estão em preparação e aparecerão aqui.",
+  "settingsDeviceOnly": "Vale só para este aparelho.",
+  "settingsSaveFailed": "Não foi possível guardar neste aparelho. A escolha vale até você fechar o app.",
+  "appearanceSystem": "Igual ao sistema",
+  "appearanceLight": "Claro",
+  "appearanceDark": "Escuro",
+  "navAppAsk": "Perguntar sempre",
+  "navAppWaze": "Waze",
+  "navAppGoogleMaps": "Google Maps",
+  "navAppAppleMaps": "Apple Maps",
+  "navAppFooter": "Fica salvo na sua conta e vale em todos os aparelhos. Será usado para abrir a navegação até cada entrega.",
+  "hapticsToggle": "Vibração ao tocar",
+  "soundsFooter": "O app ainda não emite sons. A vibração vale só para este aparelho.",
+  "accountEmail": "E-mail",
+  "accountDisplayName": "Nome de exibição",
+  "accountDisplayNameEmpty": "Não informado",
+  "accountDisplayNameHint": "Como você quer ser chamado no app.",
+  "accountDisplayNameTooLong": "Use até 80 caracteres.",
+  "accountMemberSince": "Conta criada em",
+  "accountChangePassword": "Alterar senha",
+  "accountEmailFooter": "Trocar o e-mail exige confirmar o endereço novo e ainda não está disponível.",
+  "accountSaved": "Alterações salvas.",
+  "accountConflict": "Seu perfil mudou em outro aparelho. Abra de novo para ver a versão atual.",
+  "passwordChangeBody": "Ao alterar, as sessões nos outros aparelhos são encerradas.",
+  "passwordCurrent": "Senha atual",
+  "passwordNew": "Nova senha",
+  "passwordChanged": "Senha alterada. As sessões nos outros aparelhos foram encerradas.",
+  "passwordWrongCurrent": "A senha atual não confere.",
+  "passwordUnchanged": "A nova senha precisa ser diferente da atual.",
+  "securitySessionsHeader": "Sessões ativas",
+  "securityThisDevice": "Este aparelho",
+  "securityPlatformAndroid": "Android",
+  "securityPlatformIos": "iPhone",
+  "securityPlatformOther": "Outro aparelho",
+  "securityLastActivity": "Última atividade: {when}",
+  "@securityLastActivity": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "securityEndSession": "Encerrar sessão",
+  "securityEndSessionTitle": "Encerrar esta sessão?",
+  "securityEndSessionMessage": "Aquele aparelho sai da conta na hora.",
+  "securityEndOthers": "Encerrar as outras sessões",
+  "securityEndOthersTitle": "Encerrar as outras sessões?",
+  "securityEndOthersMessage": "Os outros aparelhos saem da conta na hora. Este continua conectado.",
+  "securityEndOthersDone": "Outras sessões encerradas.",
+  "securityEndAll": "Encerrar todas as sessões",
+  "securityEndAllTitle": "Encerrar todas as sessões?",
+  "securityEndAllMessage": "Todos os aparelhos saem da conta na hora, inclusive este.",
+  "securityFooter": "Encerrar uma sessão tira o acesso daquele aparelho na hora, mesmo sem internet do outro lado.",
+  "methodsPassword": "Senha",
+  "methodsConfigured": "Configurada",
+  "methodsNotConfigured": "Não configurada",
+  "methodsLinked": "Vinculado",
+  "methodsNotLinked": "Não vinculado",
+  "methodsLink": "Vincular {provider}",
+  "@methodsLink": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsUnlink": "Desvincular {provider}",
+  "@methodsUnlink": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsUnlinkTitle": "Desvincular {provider}?",
+  "@methodsUnlinkTitle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsUnlinkMessage": "Você não poderá mais entrar com {provider}.",
+  "@methodsUnlinkMessage": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsLinkedDone": "{provider} vinculado.",
+  "@methodsLinkedDone": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsUnlinkedDone": "{provider} desvinculado.",
+  "@methodsUnlinkedDone": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsLastMethod": "É o seu único método de acesso. Vincule outro antes de remover este.",
+  "methodsInUse": "Essa conta {provider} já está ligada a outra conta do app.",
+  "@methodsInUse": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsAlreadyLinked": "Já existe uma conta {provider} vinculada. Desvincule a atual antes.",
+  "@methodsAlreadyLinked": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "methodsFooter": "Vincular exige confirmar sua identidade no provedor. Contas nunca são juntadas só porque o e-mail é igual.",
+  "methodsOnlyPassword": "Entrar com Google ou Apple aparece aqui quando estiver disponível neste aparelho.",
+  "appleManualRevocation": "Para tirar o acesso também na Apple: Ajustes do iPhone → sua conta Apple → Início de Sessão e Segurança → Iniciar Sessão com a Apple → escolha o app → Parar de Usar. O caminho pode mudar conforme a versão do iOS.",
+  "reauthTitle": "Confirme que é você",
+  "reauthBody": "Por segurança, confirme sua identidade para continuar.",
+  "reauthConfirm": "Confirmar",
+  "reauthWith": "Confirmar com {provider}",
+  "@reauthWith": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyIntro": "O que o app usa da sua conta e para quê.",
+  "privacyDataHeader": "Dados usados",
+  "privacyDataAccount": "Conta: e-mail e senha. A senha é guardada só de forma irreversível. Serve para entrar e proteger o acesso.",
+  "privacyDataProfile": "Perfil e veículos: nome de exibição, cidade, aplicativo de navegação, veículos e custos. Servem para calcular rotas e custos.",
+  "privacyDataRoutes": "Rotas e entregas: paradas, encomendas e eventos de entrega. Servem para planejar e acompanhar o seu dia.",
+  "privacyDataRecipients": "Endereços e nomes de destinatários são dados de outras pessoas. Ficam só na sua conta e servem para a entrega acontecer.",
+  "privacyDataDevice": "Neste aparelho: o acesso à sessão fica no armazenamento seguro do sistema; tema e vibração ficam no armazenamento comum do app.",
+  "privacyNotUsed": "O app ainda não usa sua localização nem a câmera.",
+  "privacyManageHeader": "Seus direitos",
+  "privacyLegalNote": "Os textos legais estão em preparação. Esta tela explica o funcionamento atual do app e não substitui a política de privacidade.",
+  "exportBody": "Gera um arquivo JSON com os dados da sua conta: conta, perfil, veículos, plano, rotas e importações.",
+  "exportExcluded": "Não entram: senha, códigos de acesso, credenciais de provedores e dados de destinatários (endereços, nomes e encomendas). Destes aparece só a quantidade.",
+  "exportAction": "Gerar arquivo",
+  "exportShareHint": "O arquivo abre na folha de compartilhamento: salve em Arquivos ou onde preferir. Ele contém seus dados pessoais; guarde com cuidado.",
+  "exportDone": "Arquivo gerado.",
+  "deleteWhatHeader": "O que acontece",
+  "deleteConsequenceSessions": "Você sai de todos os aparelhos na hora.",
+  "deleteConsequenceData": "Conta, perfil, veículos, rotas, importações, memória de endereços e plano são apagados. Não dá para desfazer.",
+  "deleteConsequenceEmail": "O e-mail fica livre para um cadastro novo.",
+  "deleteConsequenceReceipt": "Fica só um registro técnico, sem e-mail nem dados da conta, que comprova o pedido de exclusão.",
+  "deleteExportHint": "Quer uma cópia antes? Use Exportar meus dados.",
+  "deleteTypeLabel": "Digite EXCLUIR para confirmar",
+  "deleteTypeError": "Digite EXCLUIR, em letras maiúsculas.",
+  "deleteAction": "Excluir minha conta",
+  "deleteConfirmTitle": "Excluir a conta de vez?",
+  "deleteConfirmMessage": "Todos os dados da conta serão apagados. Não dá para desfazer.",
+  "deleteDone": "Sua conta foi excluída e os dados foram apagados.",
+  "deletePending": "Pedido de exclusão registrado. O acesso já está bloqueado e os dados serão apagados ao fim do prazo de carência."
 }

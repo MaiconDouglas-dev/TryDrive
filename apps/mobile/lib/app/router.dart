@@ -9,6 +9,12 @@ import '../features/account/session_home_screen.dart';
 import '../features/dev_tools/component_catalog_screen.dart';
 import '../features/dev_tools/dev_tools_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
+import '../features/settings/presentation/account_screen.dart';
+import '../features/settings/presentation/preference_screens.dart';
+import '../features/settings/presentation/privacy_screens.dart';
+import '../features/settings/presentation/security_screen.dart';
+import '../features/settings/presentation/settings_screen.dart';
+import '../features/settings/presentation/sign_in_methods_screen.dart';
 import '../features/start/start_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -56,6 +62,44 @@ final routerProvider = Provider<GoRouter>((ref) {
             _page(context, state, ResetPasswordScreen(token: state.uri.queryParameters['token'])),
       ),
       GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const SessionHomeScreen())),
+      GoRoute(
+        path: AppRoutes.settings,
+        pageBuilder: (context, state) => _page(context, state, const SettingsScreen()),
+        routes: [
+          GoRoute(
+            path: 'account',
+            pageBuilder: (context, state) => _page(context, state, const AccountScreen()),
+            routes: [
+              GoRoute(
+                path: 'password',
+                pageBuilder: (context, state) => _page(context, state, const ChangePasswordScreen()),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: 'sign-in-methods',
+            pageBuilder: (context, state) => _page(context, state, const SignInMethodsScreen()),
+          ),
+          GoRoute(path: 'security', pageBuilder: (context, state) => _page(context, state, const SecurityScreen())),
+          GoRoute(path: 'appearance', pageBuilder: (context, state) => _page(context, state, const AppearanceScreen())),
+          GoRoute(
+            path: 'navigation-app',
+            pageBuilder: (context, state) => _page(context, state, const NavigationAppScreen()),
+          ),
+          GoRoute(path: 'sounds', pageBuilder: (context, state) => _page(context, state, const SoundsScreen())),
+          GoRoute(
+            path: 'privacy',
+            pageBuilder: (context, state) => _page(context, state, const PrivacyScreen()),
+            routes: [
+              GoRoute(path: 'export', pageBuilder: (context, state) => _page(context, state, const ExportScreen())),
+              GoRoute(
+                path: 'delete-account',
+                pageBuilder: (context, state) => _page(context, state, const DeleteAccountScreen()),
+              ),
+            ],
+          ),
+        ],
+      ),
       if (devTools)
         GoRoute(
           path: AppRoutes.devTools,

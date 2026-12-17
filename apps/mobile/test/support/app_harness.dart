@@ -2,6 +2,7 @@ import 'package:delivery_intelligence/app/app.dart';
 import 'package:dio/dio.dart';
 import 'package:delivery_intelligence/core/api/api_providers.dart';
 import 'package:delivery_intelligence/core/config/app_config.dart';
+import 'package:delivery_intelligence/core/preferences/device_preferences.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -35,6 +36,7 @@ Future<FakeAdapter> pumpApp(
   WidgetTester tester, {
   TokenStore? store,
   AppConfig? config,
+  DevicePreferencesStore? preferences,
   List<Override> overrides = const [],
   Size size = const Size(390, 844),
   double textScale = 1,
@@ -53,6 +55,7 @@ Future<FakeAdapter> pumpApp(
       overrides: [
         appConfigProvider.overrideWithValue(config ?? devConfig),
         tokenStoreProvider.overrideWithValue(store ?? InMemoryTokenStore()),
+        devicePreferencesStoreProvider.overrideWithValue(preferences ?? InMemoryDevicePreferencesStore()),
         dioProvider.overrideWithValue(fakeDio(adapter)),
         ...overrides,
       ],

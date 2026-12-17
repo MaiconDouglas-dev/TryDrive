@@ -107,6 +107,8 @@ class CatalogContent extends StatelessWidget {
         const SizedBox(height: TdSpace.sm),
         TdSecondaryButton(label: 'Adicionar parada', icon: Icons.add, onPressed: () {}),
         const SizedBox(height: TdSpace.sm),
+        TdSecondaryButton(label: 'Excluir minha conta', destructive: true, onPressed: () {}),
+        const SizedBox(height: TdSpace.sm),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -136,6 +138,15 @@ class CatalogContent extends StatelessWidget {
               onTap: () {},
             ),
             TdSettingsTile(icon: Icons.logout, title: 'Sair da conta', destructive: true, onTap: () {}),
+          ],
+        ),
+        const SizedBox(height: TdSpace.lg),
+        TdGroupedSection(
+          header: 'Aparência',
+          children: [
+            TdChoiceTile(title: 'Igual ao sistema', selected: true, onTap: () {}),
+            TdChoiceTile(title: 'Escuro', selected: false, onTap: () {}),
+            TdSwitchTile(icon: Icons.vibration, title: 'Vibração ao tocar', value: true, onChanged: (_) {}),
           ],
         ),
         section('Feedback'),

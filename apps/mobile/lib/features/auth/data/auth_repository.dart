@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_providers.dart';
@@ -19,10 +19,25 @@ class AuthRepository {
 
   static String get _deviceLabel => defaultTargetPlatform.name;
 
+  /// Plataforma da sessão, para a lista de aparelhos em Ajustes → Segurança e sessões.
+  static LoginRequestPlatform get _platform => switch (defaultTargetPlatform) {
+    TargetPlatform.android => LoginRequestPlatform.android,
+    TargetPlatform.iOS => LoginRequestPlatform.ios,
+    _ => LoginRequestPlatform.other,
+  };
+
+  static FederatedLoginRequestPlatform get _federatedPlatform =>
+      FederatedLoginRequestPlatform.fromJson(_platform.toJson());
+
   Future<SessionTokens> login(String email, String password) => _guard(
     () async => _tokens(
       await _api.auth.authLogin(
-        body: LoginRequest(email: CredentialRules.normalizeEmail(email), password: password, deviceLabel: _deviceLabel),
+        body: LoginRequest(
+          email: CredentialRules.normalizeEmail(email),
+          password: password,
+          deviceLabel: _deviceLabel,
+          platform: _platform,
+        ),
       ),
     ),
   );
@@ -55,7 +70,7 @@ class AuthRepository {
   Future<SessionTokens> loginWithGoogle(String idToken) => _guard(
     () async => _tokens(
       await _api.auth.authFederatedGoogle(
-        body: FederatedLoginRequest(idToken: idToken, deviceLabel: _deviceLabel),
+        body: FederatedLoginRequest(idToken: idToken, deviceLabel: _deviceLabel, platform: _federatedPlatform),
       ),
     ),
   );
@@ -63,7 +78,12 @@ class AuthRepository {
   Future<SessionTokens> loginWithApple(String idToken, String nonce) => _guard(
     () async => _tokens(
       await _api.auth.authFederatedApple(
-        body: FederatedLoginRequest(idToken: idToken, nonce: nonce, deviceLabel: _deviceLabel),
+        body: FederatedLoginRequest(
+          idToken: idToken,
+          nonce: nonce,
+          deviceLabel: _deviceLabel,
+          platform: _federatedPlatform,
+        ),
       ),
     ),
   );

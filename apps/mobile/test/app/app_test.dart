@@ -1,5 +1,8 @@
+import 'package:delivery_intelligence/app/router.dart';
+import 'package:delivery_intelligence/app/routes.dart';
 import 'package:delivery_intelligence/core/network/api_failure.dart';
 import 'package:delivery_intelligence/features/diagnostics/backend_health.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,9 +18,10 @@ class _FakeHealth implements BackendHealth {
 void main() {
   Future<void> openDiagnostics(WidgetTester tester, HealthResult result) async {
     await pumpApp(tester, overrides: [backendHealthProvider.overrideWithValue(_FakeHealth(result))]);
-    await tester.tap(find.text('Ferramentas de desenvolvimento'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Diagnóstico técnico'));
+    // Fora do fluxo de autenticação (CTO REVIEW 010, M2): sem botão na entrada; em dev a rota segue acessível.
+    expect(find.text('Ferramentas de desenvolvimento'), findsNothing);
+    final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+    container.read(routerProvider).go(AppRoutes.devDiagnostics);
     await tester.pumpAndSettle();
   }
 
