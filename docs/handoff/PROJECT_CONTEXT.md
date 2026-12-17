@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.1 (Mobile Foundation) implementado; aguarda revisão do CTO**. Fase 2 aprovada pelo CTO (REVIEW 007; `docs/handoff/PHASE2_REVIEW.md`)._
+_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.2 (design system, splash, navegação) implementado; aguarda revisão do CTO**. 3.1.1 na `main` (`13c6652`). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -49,7 +49,12 @@ PO pede → CI → branch apagada.
   (usuário fora dos parâmetros, 201/202/204, Bearer, Problem, opcionais anuláveis), replay idempotente com aprovações
   corrigido, app Flutter em `apps/mobile` (config por ambiente, Dio, sessão com refresh único, erros RFC 9457, log
   seguro, pt-BR, cliente gerado por swagger_parser, tela técnica), CI `mobile-ci`. Roda no emulador Android 17;
-  roda também no simulador iOS 27.3 (sem exceção de ATS). Detalhes: `docs/handoff/LAST_SESSION.md`.
+  roda também no simulador iOS 27.3 (sem exceção de ATS). Na `main`.
+- **Ciclo 3.1.2 — Design System, Initialization & Navigation (CTO REVIEW 008, 2026-12-17, branch
+  `feat/design-system-navigation`, sem push):** correção de sessão (geração no `TokenStore`: logout e troca de conta),
+  design system (`docs/architecture/DESIGN_SYSTEM.md`), splash nativa, `AppSession` + go_router, Privacy by Design
+  (`docs/security/PRIVACY_BY_DESIGN.md`), cronograma novo da Fase 3 (OCR e Apple/Google no MVP; `docs/ROADMAP.md`).
+  Detalhes: `docs/handoff/LAST_SESSION.md`.
 
 **Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).

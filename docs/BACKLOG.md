@@ -98,6 +98,12 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1103 | Fundação Flutter (config, rede, sessão, erros, log, pt-BR) | analyze limpo; testes verdes; roda no emulador | P0 | ✅ 3.1.1 (Android) |
 | US-1104 | Cliente Dart gerado e reproduzível | `tool/generate_api.sh`; CI falha se divergir | P0 | ✅ 3.1.1 |
 | US-1105 | Build iOS no simulador | `flutter build ios --simulator` verde | P1 | ✅ 3.1.1 (simulador iOS 27.3, 2026-12-17) |
-| US-1106 | Telas de cadastro/login/logout e sessão expirada | fluxo completo no emulador; tokens só no armazenamento seguro | P0 | ⏳ 3.1.2 |
-| US-1107 | Design system mínimo provisório | componentes base sem branding definitivo | P1 | ⏳ 3.1.2 |
+| US-1106 | Telas de cadastro/login e recuperação; Apple e Google | fluxo completo no emulador e no simulador; tokens só no armazenamento seguro | P0 | ⏳ 3.1.3 |
+| US-1107 | Design system provisório | tokens, temas claro/escuro, componentes com estados, contraste ≥ 4,5, larguras 320–430 | P0 | ✅ 3.1.2 |
+| US-1109 | Sessão encerrada não volta e não vaza para outra conta | refresh antigo não grava após logout nem apaga sessão nova; pedido de A nunca repetido com B | P0 | ✅ 3.1.2 |
+| US-1110 | Splash nativa e estados de abertura | sem flash branco, sem atraso, sem rede; falha de leitura com "Tentar de novo" | P0 | ✅ 3.1.2 |
+| US-1111 | Navegação declarativa protegida | sem laços; logout limpa histórico; voltar do Android e gesto do iOS; dev só em dev | P0 | ✅ 3.1.2 |
+| US-1112 | Privacy by Design documentado | inventário, retenção proposta, exclusão/exportação, pontos jurídicos | P1 | ✅ 3.1.2 |
+| US-1113 | Configurações, privacidade e exclusão de conta | exportar/excluir dados; sessões | P1 | ⏳ 3.1.4 |
+| US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | ⏳ 3.2.2–3.2.3 |
 | US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |

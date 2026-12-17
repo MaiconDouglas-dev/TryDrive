@@ -17,7 +17,7 @@ travar posição, janela de horário); otimização via OR-Tools + matriz viári
 com estados; abrir navegação no Google Maps/Waze; memória privada de endereços; offline da rota atual
 com sincronização; entitlements de plano (sem pagamento).
 
-Fora do MVP: OCR, XLSX/PDF/áudio, pagamentos, IA generativa, colaboração de endereços, múltiplos
+Fora do MVP: ~~OCR~~ (entrou no MVP por decisão do PO em 2026-12-17, ciclos 3.2.2–3.2.3; também login com Apple e Google), XLSX/PDF/áudio, pagamentos, IA generativa, colaboração de endereços, múltiplos
 veículos/equipes, navegação turn-by-turn própria, mapas offline, roteamento específico para moto.
 
 ## 3. Requisitos funcionais

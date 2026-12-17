@@ -14,13 +14,13 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Nome comercial** | Não definido. "Delivery Intelligence" é nome interno provisório; "TryDrive" é o nome do repositório. Nenhum branding é definitivo. |
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
-| **Fase atual** | **Fase 3 — Mobile MVP**: ciclo 3.1.1 (fundação Flutter) ✅ no Android e no iOS, aguarda revisão do CTO · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
+| **Fase atual** | **Fase 3 — Mobile MVP**: 3.1.1 (fundação Flutter) ✅ · 3.1.2 (design system, splash e navegação) implementado no Android e no iOS, aguarda revisão do CTO · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
 | **Última atualização deste README** | 2026-12-17 — ver [Histórico de alterações](#histórico-de-alterações) |
 
 > ⚠️ **Estado real (2026-12-17):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
 > importação com geocodificação (CNEFE, só São Paulo + Campinas), revisão, paradas, otimização assíncrona (OSRM +
-> OR-Tools), reotimização, versões e execução das entregas. O **app** (`apps/mobile`) tem só a fundação técnica:
-> rede, sessão, erros, cliente gerado da API e uma tela de diagnóstico; as telas de produto começam no ciclo 3.1.2.
+> OR-Tools), reotimização, versões e execução das entregas. O **app** (`apps/mobile`) tem a fundação técnica, o
+> design system (temas claro/escuro), a splash, a tela de entrada e a navegação protegida; login e telas de produto começam no 3.1.3.
 > Não há produção: a licença comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
 
 ---
@@ -62,6 +62,12 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
+| 2026-12-17 | 3.1.2 | Documentação: design system, Privacy by Design, novo cronograma da Fase 3 (OCR e login com Apple/Google no MVP), capturas reais em `docs/handoff/evidence/ciclo-3.1.2/` e handoff da CTO REVIEW 008 | `docs(mobile): ciclo 3.1.2…` (o hash muda no próprio commit) |
+| 2026-12-17 | 3.1.2 | Ajustes vistos nas capturas reais: indicador de carregamento sempre visível e valor legível nas listas | `b946d3a` |
+| 2026-12-17 | 3.1.2 | CI do app formata o design system e pula as imagens de referência (geradas no macOS) | `4308716` |
+| 2026-12-17 | 3.1.2 | **Splash nativa** clara/escura no Android e no iOS, abertura sem rede, tela de entrada, navegação protegida (logout limpa o histórico, sessão expirada volta à entrada) | `61015ac` |
+| 2026-12-17 | 3.1.2 | **Design system**: cores, tipografia, espaçamentos, temas claro e escuro, 14 componentes, catálogo de desenvolvimento e testes de contraste e de telas de 320 a 430 pt | `291bc54` |
+| 2026-12-17 | 3.1.2 | Correção de segurança: depois de sair da conta, uma renovação antiga não traz a sessão de volta, e pedidos de uma conta nunca são repetidos com o login de outra | `c7ddb8c` |
 | 2026-12-17 | Processo | Este histórico de alterações no README, preenchido desde o início do projeto, e a regra de mantê-lo a cada mudança | `docs: histórico de alterações…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.1.1 | App validado no simulador iOS 27.3 (iPhone 18 Pro), sem exceção de segurança de rede (ATS) | `8f24db6` |
 | 2026-12-17 | 3.1.1 | Formatação do teste do app contra o backend (o primeiro `mobile-ci` falhou só nisso) | `06bd7d9` |
@@ -166,7 +172,7 @@ Mudança de arquitetura ou regra de negócio, avanço de fase, despesas, serviç
 | **0 — Discovery & Foundation** | Auditoria, pesquisa, arquitetura, custos, docs | ✅ Concluída (2026-12-12) |
 | **1 — Core Backend** | API segura: identidade, usuários, veículos, endereços, entregas, rotas, planos | ✅ Concluída |
 | 2 — Routing Engine | OSRM, geocodificação, OR-Tools, benchmarks | 🟡 Em andamento — 2.1 a 2.3 ✅ |
-| 3 — Mobile MVP | App Flutter offline-first | ⏳ |
+| 3 — Mobile MVP | App Flutter offline-first | 🟡 3.1.1 ✅ · 3.1.2 em revisão |
 | 4 — Beta | Testes de campo, OCR, financeiro básico | ⏳ |
 | 5 — Monetização | Pagamentos, publicação, landing page | ⏳ |
 | 6 — Inteligência | Address/Predictive/Parking/Package/Financial Intelligence, Copiloto IA | ⏳ |

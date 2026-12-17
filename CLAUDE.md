@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fases 1 e 2 concluídas** (Fase 2 aprovada pelo CTO na REVIEW 007; resumo em `docs/handoff/PHASE2_REVIEW.md`). ADRs 0001–0008 aceitas. **Fase 3 (Mobile MVP) iniciada: ciclo 3.1.1 (fundação Flutter em `apps/mobile`) implementado**; 3.1.2 só com aprovação. Licença comercial do CNEFE a confirmar (bloqueia produção). Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+**Fases 1 e 2 concluídas** (Fase 2 aprovada pelo CTO na REVIEW 007; resumo em `docs/handoff/PHASE2_REVIEW.md`). ADRs 0001–0008 aceitas. **Fase 3 (Mobile MVP): 3.1.1 (fundação Flutter) na `main`; 3.1.2 (design system, splash, navegação) implementado, aguarda revisão**; 3.1.3 só com aprovação. Cronograma da Fase 3: `docs/ROADMAP.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 No início da sessão ou ciclo, leia `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` se ainda não estiverem no contexto atualizado; não os releia sem necessidade.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -27,7 +27,8 @@ docker compose up -d --wait postgres     # banco de dev em 127.0.0.1:5433 (dados
 cd services/backend && ./mvnw spring-boot:run        # app em :8080 usando o compose
 cd services/backend && ./mvnw spring-boot:test-run   # app com PostGIS via Testcontainers
 export PATH="$HOME/development/flutter/bin:$PATH"   # Flutter 3.50.3 (clone oficial)
-cd apps/mobile && flutter analyze && flutter test --exclude-tags backend
+cd apps/mobile && flutter analyze && flutter test --exclude-tags backend   # inclui goldens (macOS); CI exclui golden
+cd apps/mobile && flutter test --tags golden --update-goldens   # após mudar visual de componente
 cd apps/mobile && flutter run --dart-define-from-file=config/dev.json   # emulador trydrive_api37 → API em 10.0.2.2:8080
 apps/mobile/tool/generate_api.sh     # regenera o cliente Dart após exportar docs/api/openapi.json (OpenApiExportIT)
 ```
@@ -60,6 +61,13 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Achado de revisão ⇒ teste de regressão ANTES da correção, rodado contra o código antigo para provar o problema.
 - Downloads (dados de mapa, imagens, ferramentas) só com autorização do PO; dados geográficos ficam fora do git.
 - Consultar Context7 antes de usar API de biblioteca. Não inventar APIs, versões ou benchmarks.
+- **Privacy by Design (permanente, `docs/security/PRIVACY_BY_DESIGN.md`):** permissões (câmera, localização) só no
+  momento do uso, com alternativa manual; OCR no aparelho e sem guardar foto de etiqueta por padrão; sem CPF de
+  destinatário; sem analytics de terceiros sem aprovação; nunca declarar conformidade jurídica sem parecer.
+- **App (Flutter):** cores, tamanhos, raios e durações só pelos tokens de `lib/core/design` (`DESIGN_SYSTEM.md`);
+  componente novo entra no catálogo de dev e nos testes de largura/contraste. Não rodar `dart format` em
+  `lib/core/api/generated` (o CI exige a saída do gerador). Sessão: toda escrita de token passa pela geração
+  (`TokenStore.start/rotate/clearIfCurrent`); pedido de uma sessão nunca é repetido em outra.
 
 ## Eficiência de contexto e consumo de tokens (obrigatório)
 

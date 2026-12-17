@@ -4,6 +4,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 3.1.2 — Design System, Initialization & Navigation, CTO REVIEW 008, 2026-12-17)
+- Design system em `apps/mobile/lib/core/design`: tokens (cores com contraste ajustado no tema claro, tipografia do
+  sistema, espaços, raios, movimento), `TdTheme`/`TdThemes` e 14 componentes com estados; catálogo só em dev.
+- Splash nativa Android (inclui API do Android 12+) e iOS, clara/escura, com a marca provisória gerada do mesmo desenho.
+- `AppSession` (estados de abertura sem rede) e `go_router` 18.2.1 com redirecionamento puro e testado.
+- Testes: componentes, acessibilidade (toque, rótulos, contraste), larguras 320–430 com texto 2x, navegação, goldens.
+- Docs: `DESIGN_SYSTEM.md`, `PRIVACY_BY_DESIGN.md`, cronograma novo da Fase 3.
+### Fixed (ciclo 3.1.2)
+- Renovação de sessão iniciada antes do logout regravava os tokens; a recusa de um refresh antigo apagava a sessão nova.
+- Pedido iniciado pela conta A podia ser repetido (após 401 ou falha transitória) com o login da conta B.
+- Indicador de carregamento quase invisível no tema claro; valor das linhas de configuração em texto pequeno.
+
 ### Added (ciclo 3.1.1 — Mobile Foundation, CTO REVIEW 007, 2026-12-17)
 - `apps/mobile`: fundação Flutter 3.50.3 (Android e iOS): `AppConfig` por ambiente com HTTPS obrigatório fora de dev,
   Dio com sessão Bearer (um único refresh para 401 simultâneos, rotação persistida no Keychain/Keystore), repetição

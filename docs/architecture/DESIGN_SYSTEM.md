@@ -1,0 +1,97 @@
+# Design system do app (Fase 3)
+
+_Criado no ciclo 3.1.2 (CTO REVIEW 008, 2026-12-17). Identidade visual **provisória**: nome, marca e paleta podem mudar
+sem afetar telas (tudo sai dos tokens). Código: `apps/mobile/lib/core/design/` (importe só `design.dart`)._
+
+## 1. Princípios
+- Simplicidade e consistência no estilo dos apps nativos da Apple; praticidade operacional no estilo do Waze;
+  identidade própria (nada de interface, asset ou marca de terceiros).
+- Poucos elementos por tela, uma ação principal destacada, listas agrupadas, fundos sólidos, painéis inferiores
+  contextuais. Verde-limão só onde há ação ou estado importante.
+- Evitar: excesso de cards, gamificação, 3D decorativo, gradientes, neon, glassmorphism, sombras pesadas, animações longas.
+- Nenhuma cor, tamanho ou raio solto nas telas: tudo vem dos tokens ou do tema.
+
+> A imagem de referência citada na CTO REVIEW 008 **não chegou a esta sessão**; a implementação seguiu a especificação
+> textual da revisão. Comparar com a imagem quando ela for enviada.
+
+## 2. Tokens (`tokens.dart`)
+### Cores
+| Token | Escuro | Claro | Uso |
+|---|---|---|---|
+| background | `#0D0D0F` | `#F5F5F7` | fundo das telas (igual ao da splash) |
+| surface | `#1C1C1E` | `#FFFFFF` | listas agrupadas, campos |
+| surfaceElevated | `#2C2C2E` | `#FFFFFF` | painéis inferiores, diálogos |
+| primary (lime) | `#C6F432` | `#C6F432` | fundo do botão principal, marca |
+| onLime | `#111113` | `#111113` | texto e ícones sobre o verde-limão |
+| textPrimary | `#FFFFFF` | `#111113` | texto |
+| textSecondary | `#A1A1AA` | `#606066` | texto secundário |
+| accentText | `#C6F432` | `#4A6B00` | links e destaques como **texto** |
+| success | `#34C759` | `#1E7F35` ¹ | |
+| warning | `#FF9F0A` | `#A35100` ¹ | |
+| error | `#FF453A` | `#C8102E` ¹ | |
+| outline | `#8E8E93` ² | `#8A8A90` | borda de campos e botões secundários |
+| separator | `#38383A` | `#E3E3E8` | divisórias (decorativas) |
+
+¹ **Ajuste de contraste** (a revisão pediu): no claro, os valores pedidos (`#34C759`, `#FF9F0A`, `#FF453A`) dão 2,2; 2,1
+e 3,4 contra o fundo e não servem como texto. Os ajustados passam de 4,5:1. O verde-limão sobre branco dá 1,28, por
+isso o texto de destaque no claro é oliva (`#4A6B00`, 5,7:1). ² `#636366` dava 2,8:1 contra o fundo escuro.
+
+### Contraste (WCAG, calculado)
+| Par | Razão | Mínimo |
+|---|---|---|
+| texto escuro sobre botão verde-limão | 14,7 | 4,5 |
+| textos dos dois temas sobre fundo e superfície | ≥ 4,5 | 4,5 |
+| sucesso/aviso/erro/destaque (claro, ajustados) | 4,7 / 5,2 / 5,4 / 5,7 | 4,5 |
+| borda de campo (claro sobre branco / escuro sobre fundo) | 3,4 / 6,0 | 3 (componente) |
+
+O teste `textContrastGuideline` do Flutter roda sobre o catálogo inteiro nos dois temas.
+
+### Tipografia
+Fonte do sistema (San Francisco no iOS, Roboto no Android). Nenhum arquivo de fonte é distribuído.
+Large Title 34 · Title 28 · Headline 22 · Section 20 · Body 17 · Secondary 15 · Caption 13. O tamanho escolhido pelo
+usuário no sistema é respeitado (testado até 2x).
+
+### Espaço, raio, toque e movimento
+- Espaçamento: 4, 8, 12, 16, 20, 24, 32, 40, 48 (`TdSpace`); margem de tela 24.
+- Raio: pequeno 10 · controles 14 · grupos 18 · painéis inferiores 26 (`TdRadius`).
+- Área mínima de toque: 48 (cobre 44 pt do iOS e 48 dp do Android).
+- Movimento: 150 / 220 / 300 ms (`TdMotion`); **zero** quando o sistema pede para reduzir movimento
+  (`TdMotion.of`, e a navegação troca a transição por nenhuma).
+
+## 3. Temas (`theme.dart`)
+`TdThemes.light()` e `TdThemes.dark()` montam o `ThemeData` (Material 3) com os tokens, e `TdTheme` (`ThemeExtension`)
+expõe as cores que o `ColorScheme` não tem. O app segue o tema do sistema. Diálogos usam o componente adaptativo
+(alerta do iOS no iPhone); transições de tela são as nativas de cada plataforma (gesto de voltar no iOS, voltar
+preditivo no Android). Não usamos um tema Cupertino separado: o mesmo visual nas duas plataformas, comportamento nativo.
+
+## 4. Componentes (`components/`)
+| Componente | Estados cobertos |
+|---|---|
+| `TdPrimaryButton` | normal, pressionado, desabilitado, carregando (com rótulo para leitor de tela), vibração leve ao tocar |
+| `TdSecondaryButton`, `TdTextButton`, `TdIconButton` | idem; ícone exige rótulo acessível |
+| `TdTextField`, `TdPasswordField` | foco (borda de destaque 2 px), erro abaixo do campo, desabilitado; senha sem sugestões e com mostrar/ocultar |
+| `TdGroupedSection`, `TdSettingsTile` | cabeçalho anunciado como título, valor à direita (até 45% da largura), destrutivo |
+| `TdScreenHeader` | título grande como cabeçalho |
+| `TdLoadingIndicator`, `TdInlineMessage`, `TdErrorView` | carregando, sucesso, aviso, erro, tentar de novo; anunciados ao aparecer |
+| `showTdConfirmDialog`, `showTdBottomSheet` | diálogo adaptativo; painel com alça, safe area e teclado |
+| `TdBrandMark` | marca provisória; a mesma geometria gera as splashes nativas |
+
+**Catálogo:** `Ferramentas de desenvolvimento → Catálogo de componentes`, só em `dev` e fora de builds de release
+(a rota nem existe nos outros ambientes). Os golden tests (`test/design/goldens/`) fixam o catálogo nos dois temas.
+
+## 5. Splash e marca
+- Android: `launch_background` (até o Android 11) e API oficial de splash (12+), claro/escuro por `values-night`.
+- iOS: `LaunchScreen.storyboard` com cor nomeada clara/escura e `LaunchImage` gerada pelo app
+  (`flutter test tool/render_brand_mark_test.dart`).
+- O primeiro frame do Flutter (`StartScreen`) repete fundo e marca: sem flash branco nem atraso artificial.
+- Trocar a marca: editar `BrandMarkPainter` e os vetores Android (`drawable/brand_mark.xml`, `splash_icon.xml`) e
+  regenerar a imagem do iOS.
+
+## 6. Responsividade e acessibilidade (testes)
+- Larguras 320, 360, 375, 390, 412 e 430 pt, com texto 1x e 2x, sem estouro (`test/design/accessibility_test.dart`).
+- Diretrizes automáticas: área de toque Android e iOS, rótulos de toque, contraste de texto.
+- Safe area em todas as telas; teclado aberto testado; leitores de tela: cabeçalhos, regiões anunciadas, rótulos.
+
+## 7. Pendências
+- Comparar com a imagem de referência quando ela chegar; identidade e nome definitivos (PO).
+- Medir em aparelho físico (contraste ao sol, toque com luva, 120 Hz) no beta.

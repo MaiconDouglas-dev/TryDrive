@@ -120,16 +120,26 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 | Figma MCP | implementar telas fiéis ao design | exige autorização e um arquivo de design |
 | MCP do SDK do Dart | análise/execução de testes pelo agente | a verificar na versão instalada |
 
-## 10. Marcos sugeridos (cada um com testes e handoff)
+## 10. Marcos (reorganizados pelo PO em 2026-12-17; fonte: `docs/ROADMAP.md`)
 | Ciclo | Entrega |
 |---|---|
-| 3.1.1 ✅ | Fundação: config por ambiente, Dio, sessão com refresh único, erros, log seguro, pt-BR, cliente gerado, CI (2026-12-17) |
-| 3.1.2 | Telas de auth (cadastro, login, logout, sessão expirada), design system mínimo, navegação |
-| 3.2 | Nova rota + revisão de endereços (candidatos, pino, grupos) |
-| 3.3 | Otimização assíncrona + proposta no mapa + aplicar |
-| 3.4 | Execução offline (Drift + fila com idempotência) + navegação externa |
-| 3.5 | Reotimização no expediente + decisões de restrição |
-| 3.6 | Veículos, configurações, testes de campo internos |
+| 3.1.1 ✅ | Fundação: config por ambiente, Dio, sessão com refresh único, erros, log seguro, pt-BR, cliente gerado, CI |
+| 3.1.2 🟡 | Design system (`DESIGN_SYSTEM.md`), splash nativa, estados de sessão, go_router, correções de sessão |
+| 3.1.3 | Auth: cadastro, login, recuperação, Apple e Google |
+| 3.1.4 | Configurações, segurança e privacidade |
+| 3.2.1–3.2.4 | Home e inserção manual · câmera e OCR · leitura contínua · revisão das paradas |
+| 3.3 | Mapas e otimização |
+| 3.4 | Execução, navegação externa e offline (Drift + fila idempotente) |
+| 3.5 | Reotimização |
+| 3.6 / 3.7 | Performance e acessibilidade · auditoria de segurança e privacidade |
+
+### 10.1 Abertura e navegação (implementado no 3.1.2)
+- `AppSession` decide a navegação: `initializing → unauthenticated | authenticated | failed`; `expired` quando o servidor
+  recusa a renovação. A abertura só lê o armazenamento seguro (nenhuma rede). "Sem conexão" é tratado por tela.
+- Restaurar a última rota em andamento (3.4): virá do banco local; o estado `authenticated` é o ponto de entrada
+  (sem persistência fictícia agora).
+- `go_router` 18.2.1: `redirectFor` é uma função pura testada para todo estado × caminho (sem laço); `go` no logout
+  limpa o histórico; rotas `/dev/*` só existem em dev e fora de release; deep links futuros usam `AppRoutes`.
 
 ## 11. Riscos e decisões pendentes
 - Provedor de tiles do mapa (custo e licença) — decisão do PO.

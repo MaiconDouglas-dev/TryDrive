@@ -54,7 +54,12 @@ host local; o Android libera HTTP apenas no build de debug (`src/debug/res/xml/n
 
 ```bash
 flutter analyze && flutter test --exclude-tags backend
+flutter test --tags golden --update-goldens          # após mudar o visual de um componente (gerar no macOS)
+flutter test tool/render_brand_mark_test.dart        # após mudar a marca: regenera a splash do iOS
 ```
+
+Ferramentas de desenvolvimento (só no ambiente `dev`, nunca em release): na tela de entrada, **Ferramentas de
+desenvolvimento** → catálogo de componentes e diagnóstico do servidor.
 
 Contra o backend local real (cria um usuário sintético `@example.test` a cada execução):
 
@@ -82,13 +87,20 @@ O CI `mobile-ci` falha se o código gerado estiver desatualizado em relação ao
 ```
 lib/
   main.dart                 lê o ambiente (--dart-define-from-file) e chama bootstrap
-  app/                      bootstrap (erros globais, ProviderScope) e MaterialApp pt-BR
+  app/                      bootstrap, MaterialApp (temas, pt-BR), router (go_router) e routes
   core/
-    config/                 AppConfig validado
-    api/                    providers (Dio, DeliveryApi) + generated/ (swagger_parser)
+    config/                 AppConfig validado (devToolsEnabled só em dev e fora de release)
+    design/                 design system: tokens, temas e componentes (docs/architecture/DESIGN_SYSTEM.md)
+    api/                    providers (Dio, DeliveryApi) + generated/ (swagger_parser; não formatar à mão)
     network/                ApiFailure (RFC 9457), repetição segura, log HTTP, Idempotency-Key
-    session/                TokenStore (secure storage) e AuthInterceptor (refresh único)
+    session/                TokenStore com geração, AuthInterceptor (refresh único) e AppSession (estados)
     logging/                AppLogger com mascaramento
-  features/diagnostics/     tela técnica temporária (GET /actuator/health)
+  features/
+    start/                  primeiro frame (igual à splash) e recuperação de falha
+    welcome/                entrada sem sessão (login no 3.1.3)
+    account/                destino provisório com sessão (Home no 3.2.1) e logout
+    dev_tools/              catálogo de componentes (só dev)
+    diagnostics/            diagnóstico do servidor (só dev)
   l10n/app_pt.arb           textos em português
+tool/render_brand_mark_test.dart   gera a LaunchImage do iOS a partir do desenho da marca
 ```
