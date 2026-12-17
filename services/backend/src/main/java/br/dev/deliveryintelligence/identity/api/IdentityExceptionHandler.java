@@ -9,6 +9,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import br.dev.deliveryintelligence.identity.application.EmailUnavailableException;
 import br.dev.deliveryintelligence.identity.application.InvalidCredentialsException;
+import br.dev.deliveryintelligence.identity.application.PasswordResetUnavailableException;
+import br.dev.deliveryintelligence.identity.application.ResetTokenExpiredException;
+import br.dev.deliveryintelligence.identity.application.ResetTokenInvalidException;
 import br.dev.deliveryintelligence.identity.application.TooManyAttemptsException;
 import br.dev.deliveryintelligence.identity.domain.InvalidEmailException;
 import br.dev.deliveryintelligence.identity.domain.WeakPasswordException;
@@ -52,6 +55,22 @@ class IdentityExceptionHandler {
 		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 			.header(HttpHeaders.RETRY_AFTER, String.valueOf(RetryAfter.seconds(ex.retryAfter())))
 			.body(problem(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Muitas tentativas. Tente mais tarde."));
+	}
+
+	@ExceptionHandler(ResetTokenInvalidException.class)
+	ProblemDetail resetTokenInvalid() {
+		return problem(HttpStatus.BAD_REQUEST, "RESET_TOKEN_INVALID", "Link de recuperação inválido ou já usado.");
+	}
+
+	@ExceptionHandler(ResetTokenExpiredException.class)
+	ProblemDetail resetTokenExpired() {
+		return problem(HttpStatus.BAD_REQUEST, "RESET_TOKEN_EXPIRED", "Link de recuperação expirado. Peça outro.");
+	}
+
+	@ExceptionHandler(PasswordResetUnavailableException.class)
+	ProblemDetail passwordResetUnavailable() {
+		return problem(HttpStatus.SERVICE_UNAVAILABLE, "PASSWORD_RESET_UNAVAILABLE",
+				"Recuperação de senha indisponível no momento.");
 	}
 
 	private static ProblemDetail problem(HttpStatus status, String code, String detail) {

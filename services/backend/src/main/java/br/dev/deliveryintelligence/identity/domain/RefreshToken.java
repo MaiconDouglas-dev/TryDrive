@@ -19,7 +19,7 @@ import jakarta.persistence.Version;
 @Table(name = "refresh_token")
 public class RefreshToken {
 
-	public enum RevokeReason { ROTATED, LOGOUT, LOGOUT_ALL, REUSE_DETECTED, USER_INACTIVE }
+	public enum RevokeReason { ROTATED, LOGOUT, LOGOUT_ALL, REUSE_DETECTED, USER_INACTIVE, PASSWORD_RESET }
 
 	@Id
 	private UUID id;

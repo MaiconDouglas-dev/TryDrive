@@ -38,6 +38,15 @@ final class AuthApi {
 		return mvc.perform(post("/api/v1/auth/logout-all").header("Authorization", "Bearer " + accessToken));
 	}
 
+	ResultActions forgot(String email) throws Exception {
+		return postJson("/api/v1/auth/password/forgot", "{\"email\":\"%s\"}".formatted(email));
+	}
+
+	ResultActions reset(String token, String newPassword) throws Exception {
+		return postJson("/api/v1/auth/password/reset",
+				"{\"token\":\"%s\",\"newPassword\":\"%s\"}".formatted(token, newPassword));
+	}
+
 	Tokens loginOk(String email, String password) throws Exception {
 		return Tokens.from(login(email, password).andReturn().getResponse().getContentAsString());
 	}

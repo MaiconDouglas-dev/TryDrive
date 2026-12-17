@@ -61,6 +61,8 @@ class ApiSecuritySweepIT {
 			Map.entry("POST /api/v1/auth/refresh", Access.PUBLIC),
 			Map.entry("POST /api/v1/auth/logout", Access.PUBLIC),
 			Map.entry("POST /api/v1/auth/logout-all", Access.SELF),
+			Map.entry("POST /api/v1/auth/password/forgot", Access.PUBLIC),
+			Map.entry("POST /api/v1/auth/password/reset", Access.PUBLIC),
 			Map.entry("GET /api/v1/me", Access.SELF),
 			Map.entry("PUT /api/v1/me", Access.SELF),
 			Map.entry("GET /api/v1/me/entitlements", Access.SELF),

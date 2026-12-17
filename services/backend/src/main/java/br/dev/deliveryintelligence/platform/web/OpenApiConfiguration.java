@@ -44,7 +44,8 @@ class OpenApiConfiguration {
 
 	/** Operações sem token: espelha SecurityConfiguration (POST de cadastro, login, refresh e logout). */
 	static final Set<String> PUBLIC_OPERATIONS = Set.of("POST /api/v1/auth/register", "POST /api/v1/auth/login",
-			"POST /api/v1/auth/refresh", "POST /api/v1/auth/logout");
+			"POST /api/v1/auth/refresh", "POST /api/v1/auth/logout", "POST /api/v1/auth/password/forgot",
+			"POST /api/v1/auth/password/reset");
 
 	static {
 		// Resolvido por CurrentUserArgumentResolver a partir do JWT: nunca é enviado pelo cliente.
@@ -124,15 +125,17 @@ class OpenApiConfiguration {
 	}
 
 	/** Erros que só algumas operações produzem (conferidos nos serviços: Entitlement, 422, rate limit, 503). */
-	static final Map<String, List<String>> EXTRA_ERRORS = Map.of(
-			"POST /api/v1/auth/register", List.of("429"),
-			"POST /api/v1/auth/login", List.of("429"),
-			"POST /api/v1/auth/refresh", List.of("429"),
-			"POST /api/v1/auth/logout", List.of("429"),
-			"POST /api/v1/auth/logout-all", List.of("429"),
-			"POST /api/v1/routes/{id}/imports/{batchId}/commit", List.of("403"),
-			"PUT /api/v1/imports/{id}/lines/{lineNo}/location", List.of("422", "503"),
-			"POST /api/v1/routes/{routeId}/optimizations", List.of("429", "503"));
+	static final Map<String, List<String>> EXTRA_ERRORS = Map.ofEntries(
+			Map.entry("POST /api/v1/auth/register", List.of("429")),
+			Map.entry("POST /api/v1/auth/login", List.of("429")),
+			Map.entry("POST /api/v1/auth/refresh", List.of("429")),
+			Map.entry("POST /api/v1/auth/logout", List.of("429")),
+			Map.entry("POST /api/v1/auth/logout-all", List.of("429")),
+			Map.entry("POST /api/v1/auth/password/forgot", List.of("429", "503")),
+			Map.entry("POST /api/v1/auth/password/reset", List.of("429")),
+			Map.entry("POST /api/v1/routes/{id}/imports/{batchId}/commit", List.of("403")),
+			Map.entry("PUT /api/v1/imports/{id}/lines/{lineNo}/location", List.of("422", "503")),
+			Map.entry("POST /api/v1/routes/{routeId}/optimizations", List.of("429", "503")));
 
 	private static ApiResponse withRetryAfter(ApiResponse response) {
 		return response.addHeaderObject("Retry-After", new Header().$ref("#/components/headers/Retry-After"));

@@ -18,3 +18,7 @@ di:
       private-key-pem: ${JWT_PRIVATE_KEY_PEM}   # obrigatório: RSA >= 2048 bits, PKCS#8 PEM
       key-id: ${JWT_KEY_ID}
       allow-ephemeral-key: false
+    # Sem provedor de e-mail aprovado: recuperação de senha responde 503 (nunca finge envio).
+    password-reset:
+      mail-adapter: none
+      link-base: ${PASSWORD_RESET_LINK_BASE:deliveryintelligence://reset-password}

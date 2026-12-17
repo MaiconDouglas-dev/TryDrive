@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.identity.api;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import br.dev.deliveryintelligence.identity.application.AuthService;
+import br.dev.deliveryintelligence.identity.application.PasswordResetService;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 import br.dev.deliveryintelligence.identity.application.RefreshOutcome;
 import br.dev.deliveryintelligence.identity.application.TokenPair;
@@ -30,10 +32,13 @@ class AuthController {
 
 	private final AuthService auth;
 
+	private final PasswordResetService passwordReset;
+
 	private final Clock clock;
 
-	AuthController(AuthService auth, Clock clock) {
+	AuthController(AuthService auth, PasswordResetService passwordReset, Clock clock) {
 		this.auth = auth;
+		this.passwordReset = passwordReset;
 		this.clock = clock;
 	}
 
@@ -69,6 +74,25 @@ class AuthController {
 		auth.logoutAll(user.id());
 	}
 
+	@PostMapping("/password/forgot")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	@Operation(summary = "Pede o e-mail de recuperação de senha",
+			description = "Resposta igual para conta existente ou não (não revela cadastro). Sem provedor de e-mail "
+					+ "configurado responde 503 PASSWORD_RESET_UNAVAILABLE.")
+	@ApiResponse(responseCode = "202", description = "Pedido aceito; se a conta existir, o e-mail é enviado.")
+	void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+		passwordReset.requestReset(request.email());
+	}
+
+	@PostMapping("/password/reset")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Define uma nova senha com o token do e-mail",
+			description = "Token de uso único. Revoga todas as sessões da conta; é preciso entrar de novo.")
+	@ApiResponse(responseCode = "204", description = "Senha redefinida; todas as sessões foram encerradas.")
+	void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+		passwordReset.resetPassword(request.token(), request.newPassword());
+	}
+
 	private TokenResponse toResponse(TokenPair tokens) {
 		long expiresIn = Math.max(0, Duration.between(clock.instant(), tokens.accessTokenExpiresAt()).toSeconds());
 		return new TokenResponse("Bearer", tokens.accessToken(), expiresIn, tokens.refreshToken(),
@@ -81,6 +105,25 @@ class AuthController {
 		public String toString() {
 			return "RegisterRequest[***]";
 		}
+	}
+
+	record ForgotPasswordRequest(@NotBlank @Size(max = 254) String email) {
+
+		@Override
+		public String toString() {
+			return "ForgotPasswordRequest[***]";
+		}
+
+	}
+
+	record ResetPasswordRequest(@NotBlank @Size(max = 128) String token,
+			@NotNull @Size(max = 512) String newPassword) {
+
+		@Override
+		public String toString() {
+			return "ResetPasswordRequest[***]";
+		}
+
 	}
 
 	record RegisterResponse(UUID userId) {

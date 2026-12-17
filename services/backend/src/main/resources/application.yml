@@ -37,6 +37,14 @@ di:
       ip-window: 1m
       login-failures-per-account: 5
       login-failure-window: 15m
+    password-reset:
+      token-ttl: 30m
+      requests-per-account: 3
+      request-window: 1h
+      link-base: ${PASSWORD_RESET_LINK_BASE:deliveryintelligence://reset-password}
+      # dev-outbox: grava o e-mail em arquivo local (nada é enviado). Produção: none até haver provedor aprovado.
+      mail-adapter: ${PASSWORD_RESET_MAIL_ADAPTER:dev-outbox}
+      dev-outbox-dir: ${DEV_MAIL_OUTBOX:target/dev-mail}
 
 server:
   error:

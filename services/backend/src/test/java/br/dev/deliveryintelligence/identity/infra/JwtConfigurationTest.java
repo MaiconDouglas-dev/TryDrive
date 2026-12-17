@@ -50,7 +50,7 @@ class JwtConfigurationTest {
 	private static IdentityProperties props(String pem, boolean ephemeral) {
 		return new IdentityProperties("test", java.time.Duration.ofMinutes(15), java.time.Duration.ofDays(30),
 				new IdentityProperties.Jwt(pem, "k1", ephemeral),
-				new IdentityProperties.RateLimit(30, java.time.Duration.ofMinutes(1), 5, java.time.Duration.ofMinutes(15), 100_000));
+				new IdentityProperties.RateLimit(30, java.time.Duration.ofMinutes(1), 5, java.time.Duration.ofMinutes(15), 100_000), null);
 	}
 
 }

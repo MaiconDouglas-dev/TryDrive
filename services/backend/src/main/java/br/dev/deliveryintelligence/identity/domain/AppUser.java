@@ -64,6 +64,10 @@ public class AppUser {
 		this.updatedAt = now;
 	}
 
+	public String getEmail() {
+		return email;
+	}
+
 	public UUID getId() {
 		return id;
 	}

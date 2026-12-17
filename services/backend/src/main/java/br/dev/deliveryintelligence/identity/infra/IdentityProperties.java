@@ -12,7 +12,8 @@ public record IdentityProperties(
 		@DefaultValue("15m") Duration accessTokenTtl,
 		@DefaultValue("30d") Duration refreshTokenTtl,
 		@DefaultValue Jwt jwt,
-		@DefaultValue RateLimit rateLimit) {
+		@DefaultValue RateLimit rateLimit,
+		@DefaultValue PasswordReset passwordReset) {
 
 	/**
 	 * @param privateKeyPem chave RSA privada PKCS#8 em PEM (obrigatória em produção, via variável de ambiente)
@@ -33,6 +34,25 @@ public record IdentityProperties(
 			@DefaultValue("15m") Duration loginFailureWindow,
 			/** Teto de chaves em memória por limitador (proteção contra esgotamento de memória). */
 			@DefaultValue("100000") int maxTrackedKeys) {
+	}
+
+	/**
+	 * Recuperação de senha (CTO REVIEW 009, M6).
+	 * @param tokenTtl validade do link (curta: o link circula por e-mail)
+	 * @param requestsPerAccount pedidos por conta na janela; acima disso a resposta continua 202, sem enviar e-mail
+	 * @param linkBase início do link no e-mail; o token vai no parâmetro {@code token}
+	 * @param mailAdapter {@code dev-outbox} grava o e-mail em {@code devOutboxDir} (somente dev/test); {@code none}
+	 * desliga o envio e a recuperação responde 503
+	 * @param retention por quanto tempo tokens vencidos ou usados ficam no banco antes de serem apagados
+	 */
+	public record PasswordReset(
+			@DefaultValue("30m") Duration tokenTtl,
+			@DefaultValue("3") int requestsPerAccount,
+			@DefaultValue("1h") Duration requestWindow,
+			@DefaultValue("deliveryintelligence://reset-password") String linkBase,
+			@DefaultValue("none") String mailAdapter,
+			@DefaultValue("target/dev-mail") String devOutboxDir,
+			@DefaultValue("1d") Duration retention) {
 	}
 
 }
