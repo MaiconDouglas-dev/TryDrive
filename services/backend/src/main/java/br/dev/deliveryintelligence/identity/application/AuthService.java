@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.dev.deliveryintelligence.identity.domain.AppUser;
+import br.dev.deliveryintelligence.identity.domain.AuthSession;
 import br.dev.deliveryintelligence.identity.domain.EmailAddress;
 import br.dev.deliveryintelligence.identity.domain.PasswordPolicy;
 import br.dev.deliveryintelligence.identity.domain.RefreshToken;
@@ -45,6 +46,8 @@ public class AuthService {
 
 	private final IdentityProperties properties;
 
+	private final SessionRegistry sessions;
+
 	private final Clock clock;
 
 	/** Hash descartável usado quando o e-mail não existe, para igualar o tempo de resposta do login. */
@@ -52,13 +55,14 @@ public class AuthService {
 
 	AuthService(AppUserRepository users, RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder,
 			AccessTokenIssuer accessTokens, @Qualifier("loginFailures") AttemptLimiter loginFailures,
-			IdentityProperties properties, Clock clock) {
+			IdentityProperties properties, SessionRegistry sessions, Clock clock) {
 		this.users = users;
 		this.refreshTokens = refreshTokens;
 		this.passwordEncoder = passwordEncoder;
 		this.accessTokens = accessTokens;
 		this.loginFailures = loginFailures;
 		this.properties = properties;
+		this.sessions = sessions;
 		this.clock = clock;
 		this.dummyHash = passwordEncoder.encode(TokenHashing.newOpaqueToken());
 	}
@@ -83,7 +87,7 @@ public class AuthService {
 	}
 
 	@Transactional
-	public TokenPair login(String rawEmail, String rawPassword, String deviceLabel) {
+	public TokenPair login(String rawEmail, String rawPassword, String deviceLabel, AuthSession.Platform platform) {
 		EmailAddress email;
 		try {
 			email = EmailAddress.parse(rawEmail);
@@ -114,7 +118,7 @@ public class AuthService {
 			user.replacePasswordHash(passwordEncoder.encode(rawPassword), now);
 		}
 		log.info("identity.login_succeeded userId={}", user.getId());
-		return issueTokens(user.getId(), Uuid7.next(now), sanitize(deviceLabel), now, null);
+		return openSession(user.getId(), deviceLabel, platform, now);
 	}
 
 	@Transactional
@@ -130,9 +134,9 @@ public class AuthService {
 		Instant now = clock.instant();
 		if (current.getRevokedAt() != null) {
 			if (current.wasRotated()) {
-				int revoked = refreshTokens.revokeFamily(current.getFamilyId(), RevokeReason.REUSE_DETECTED, now);
-				log.warn("identity.refresh_token_reuse_detected userId={} familyId={} revoked={}",
-						current.getUserId(), current.getFamilyId(), revoked);
+				sessions.revoke(current.getFamilyId(), RevokeReason.REUSE_DETECTED, now);
+				log.warn("identity.refresh_token_reuse_detected userId={} familyId={}", current.getUserId(),
+						current.getFamilyId());
 			}
 			return new RefreshOutcome.Rejected();
 		}
@@ -141,7 +145,11 @@ public class AuthService {
 		}
 		boolean active = users.findById(current.getUserId()).map(AppUser::isActive).orElse(false);
 		if (!active) {
-			refreshTokens.revokeFamily(current.getFamilyId(), RevokeReason.USER_INACTIVE, now);
+			sessions.revoke(current.getFamilyId(), RevokeReason.USER_INACTIVE, now);
+			return new RefreshOutcome.Rejected();
+		}
+		if (!sessions.seen(current.getFamilyId(), now)) { // sessão revogada por outro caminho (ex.: outro aparelho)
+			refreshTokens.revokeFamily(current.getFamilyId(), RevokeReason.REVOKED_BY_USER, now);
 			return new RefreshOutcome.Rejected();
 		}
 		return new RefreshOutcome.Renewed(
@@ -155,24 +163,27 @@ public class AuthService {
 			return;
 		}
 		refreshTokens.findByTokenHashForUpdate(TokenHashing.sha256Hex(rawRefreshToken))
-			.ifPresent(token -> token.revoke(RevokeReason.LOGOUT, clock.instant()));
+			.ifPresent(token -> sessions.revoke(token.getFamilyId(), RevokeReason.LOGOUT, clock.instant()));
 	}
 
-	/**
-	 * Revoga todos os refresh tokens do usuário. Access tokens já emitidos continuam válidos até expirar
-	 * (no máximo {@code di.identity.access-token-ttl}).
-	 */
+	/** Revoga todas as sessões do usuário; os access tokens já emitidos deixam de valer na hora. */
 	@Transactional
 	public void logoutAll(UUID userId) {
-		int revoked = refreshTokens.revokeAllOfUser(userId, RevokeReason.LOGOUT_ALL, clock.instant());
+		int revoked = sessions.revokeAll(userId, null, RevokeReason.LOGOUT_ALL, clock.instant());
 		log.info("identity.logout_all userId={} revoked={}", userId, revoked);
 	}
 
 	/** Abre uma sessão nova (família de refresh nova) para um usuário já autenticado por outro meio (login social). */
 	@Transactional
-	public TokenPair startSession(UUID userId, String deviceLabel) {
-		Instant now = clock.instant();
-		return issueTokens(userId, Uuid7.next(now), sanitize(deviceLabel), now, null);
+	public TokenPair startSession(UUID userId, String deviceLabel, AuthSession.Platform platform) {
+		return openSession(userId, deviceLabel, platform, clock.instant());
+	}
+
+	private TokenPair openSession(UUID userId, String deviceLabel, AuthSession.Platform platform, Instant now) {
+		UUID sessionId = Uuid7.next(now);
+		String label = sanitize(deviceLabel);
+		sessions.open(sessionId, userId, label, platform, now);
+		return issueTokens(userId, sessionId, label, now, null);
 	}
 
 	private TokenPair issueTokens(UUID userId, UUID familyId, String deviceLabel, Instant now,
@@ -185,7 +196,7 @@ public class AuthService {
 		if (predecessor != null) {
 			predecessor.rotateTo(next.getId(), now);
 		}
-		AccessTokenIssuer.IssuedAccessToken access = accessTokens.issue(userId, now);
+		AccessTokenIssuer.IssuedAccessToken access = accessTokens.issue(userId, familyId, now);
 		return new TokenPair(access.value(), access.expiresAt(), refreshValue, refreshExpiresAt);
 	}
 

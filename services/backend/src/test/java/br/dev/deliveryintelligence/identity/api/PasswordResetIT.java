@@ -117,6 +117,9 @@ class PasswordResetIT {
 		api.login("unico@example.com", PASSWORD).andExpect(status().isUnauthorized());
 		api.login("unico@example.com", NEW_PASSWORD).andExpect(status().isOk());
 		api.refresh(session.refresh()).andExpect(status().isUnauthorized()); // sessões antigas revogadas
+		// CTO REVIEW 010, 1.2: o access token já emitido também deixa de valer na hora
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/me")
+			.header("Authorization", "Bearer " + session.access())).andExpect(status().isUnauthorized());
 		api.reset(token, "outra-senha-segura-2028")
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("RESET_TOKEN_INVALID"));

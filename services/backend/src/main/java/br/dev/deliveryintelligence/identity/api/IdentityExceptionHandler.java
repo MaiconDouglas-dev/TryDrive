@@ -15,6 +15,7 @@ import br.dev.deliveryintelligence.identity.application.FederatedProviderUnavail
 import br.dev.deliveryintelligence.identity.application.FederatedTokenInvalidException;
 import br.dev.deliveryintelligence.identity.application.InvalidCredentialsException;
 import br.dev.deliveryintelligence.identity.application.PasswordResetUnavailableException;
+import br.dev.deliveryintelligence.identity.application.ReauthenticationRequiredException;
 import br.dev.deliveryintelligence.identity.application.ResetTokenExpiredException;
 import br.dev.deliveryintelligence.identity.application.ResetTokenInvalidException;
 import br.dev.deliveryintelligence.identity.application.TooManyAttemptsException;
@@ -24,7 +25,7 @@ import br.dev.deliveryintelligence.identity.infra.RetryAfter;
 
 /** Erros RFC 9457 com {@code code} estável (docs/api/API_CONTRACTS.md). */
 /** Precedência máxima: o handler global tem um {@code Exception.class} que, se viesse antes, engoliria estes. */
-@RestControllerAdvice(assignableTypes = AuthController.class)
+@RestControllerAdvice(assignableTypes = { AuthController.class, AccountController.class })
 @org.springframework.core.annotation.Order(org.springframework.core.Ordered.HIGHEST_PRECEDENCE)
 class IdentityExceptionHandler {
 
@@ -104,6 +105,11 @@ class IdentityExceptionHandler {
 	@ExceptionHandler(FederatedLoginConflictException.class)
 	ProblemDetail federatedConflict() {
 		return problem(HttpStatus.CONFLICT, "FEDERATED_LOGIN_CONFLICT", "Tente entrar de novo.");
+	}
+
+	@ExceptionHandler(ReauthenticationRequiredException.class)
+	ProblemDetail reauthenticationRequired() {
+		return problem(HttpStatus.FORBIDDEN, "REAUTHENTICATION_REQUIRED", "Confirme sua senha para continuar.");
 	}
 
 	private static ProblemDetail problem(HttpStatus status, String code, String detail) {

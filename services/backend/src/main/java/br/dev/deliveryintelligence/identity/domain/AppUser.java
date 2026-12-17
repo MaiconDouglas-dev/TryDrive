@@ -81,6 +81,20 @@ public class AppUser {
 		this.updatedAt = now;
 	}
 
+	/** Bloqueia a conta para exclusão: não entra, não renova e os access tokens deixam de valer. */
+	public void requestDeletion(Instant now) {
+		this.status = UserStatus.DELETION_PENDING;
+		this.updatedAt = now;
+	}
+
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
+	public Instant getEmailVerifiedAt() {
+		return emailVerifiedAt;
+	}
+
 	public String getEmail() {
 		return email;
 	}

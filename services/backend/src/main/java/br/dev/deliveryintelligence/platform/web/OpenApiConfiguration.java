@@ -10,6 +10,7 @@ import org.springdoc.core.utils.SpringDocUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import br.dev.deliveryintelligence.platform.CurrentSession;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -50,7 +51,7 @@ class OpenApiConfiguration {
 
 	static {
 		// Resolvido por CurrentUserArgumentResolver a partir do JWT: nunca é enviado pelo cliente.
-		SpringDocUtils.getConfig().addRequestWrapperToIgnore(CurrentUser.class);
+		SpringDocUtils.getConfig().addRequestWrapperToIgnore(CurrentUser.class, CurrentSession.class);
 	}
 
 	@Bean

@@ -13,7 +13,9 @@ public record IdentityProperties(
 		@DefaultValue("30d") Duration refreshTokenTtl,
 		@DefaultValue Jwt jwt,
 		@DefaultValue RateLimit rateLimit,
-		@DefaultValue PasswordReset passwordReset) {
+		@DefaultValue PasswordReset passwordReset,
+		@DefaultValue("5m") Duration recentAuthWindow,
+		@DefaultValue AccountDeletion accountDeletion) {
 
 	/**
 	 * @param privateKeyPem chave RSA privada PKCS#8 em PEM (obrigatória em produção, via variável de ambiente)
@@ -53,6 +55,14 @@ public record IdentityProperties(
 			@DefaultValue("none") String mailAdapter,
 			@DefaultValue("target/dev-mail") String devOutboxDir,
 			@DefaultValue("1d") Duration retention) {
+	}
+
+	/**
+	 * @param grace espera entre o pedido e a remoção dos dados (conta já bloqueada). 0 = remove logo após o pedido.
+	 * O prazo de produção é decisão do PO/jurídico (docs/security/PRIVACY_BY_DESIGN.md).
+	 * @param purgeInterval intervalo do job que conclui remoções pendentes (inclusive as que falharam)
+	 */
+	public record AccountDeletion(@DefaultValue("0s") Duration grace, @DefaultValue("5m") Duration purgeInterval) {
 	}
 
 }

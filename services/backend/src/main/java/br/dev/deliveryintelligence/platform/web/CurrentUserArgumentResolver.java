@@ -12,23 +12,30 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
 
+import br.dev.deliveryintelligence.platform.CurrentSession;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 
 class CurrentUserArgumentResolver implements HandlerMethodArgumentResolver {
 
 	@Override
 	public boolean supportsParameter(MethodParameter parameter) {
-		return CurrentUser.class.equals(parameter.getParameterType());
+		return CurrentUser.class.equals(parameter.getParameterType())
+				|| CurrentSession.class.equals(parameter.getParameterType());
 	}
 
 	@Override
-	public CurrentUser resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
+	public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
 			NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 		if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) {
 			throw new AuthenticationCredentialsNotFoundException("Bearer token required");
 		}
-		return new CurrentUser(UUID.fromString(jwt.getSubject()));
+		UUID userId = UUID.fromString(jwt.getSubject());
+		if (CurrentSession.class.equals(parameter.getParameterType())) {
+			// "sid" sempre presente: o decoder recusa token sem sessão ativa (SessionStatusValidator).
+			return new CurrentSession(userId, UUID.fromString(jwt.getClaimAsString("sid")));
+		}
+		return new CurrentUser(userId);
 	}
 
 }

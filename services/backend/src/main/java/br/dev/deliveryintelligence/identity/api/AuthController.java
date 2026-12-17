@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import br.dev.deliveryintelligence.identity.application.AuthService;
 import br.dev.deliveryintelligence.identity.application.FederatedLoginService;
 import br.dev.deliveryintelligence.identity.application.PasswordResetService;
+import br.dev.deliveryintelligence.identity.domain.AuthSession;
 import br.dev.deliveryintelligence.identity.domain.ExternalIdentity;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 import br.dev.deliveryintelligence.identity.application.RefreshOutcome;
@@ -56,7 +57,7 @@ class AuthController {
 
 	@PostMapping("/login")
 	TokenResponse login(@Valid @RequestBody LoginRequest request) {
-		return toResponse(auth.login(request.email(), request.password(), request.deviceLabel()));
+		return toResponse(auth.login(request.email(), request.password(), request.deviceLabel(), request.platform()));
 	}
 
 	@PostMapping("/refresh")
@@ -75,6 +76,8 @@ class AuthController {
 	}
 
 	@PostMapping("/logout-all")
+	@Operation(summary = "Encerra todas as sessões da conta",
+			description = "Inclui a sessão atual. Os access tokens já emitidos deixam de valer na hora.")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void logoutAll(CurrentUser user) {
 		auth.logoutAll(user.id());
@@ -114,7 +117,7 @@ class AuthController {
 					+ "a sessão do TryDrive. Conta nova é criada; conta existente com o mesmo e-mail NÃO é vinculada.")
 	TokenResponse federatedGoogle(@Valid @RequestBody FederatedLoginRequest request) {
 		return toResponse(federated.login(ExternalIdentity.Provider.GOOGLE, request.idToken(), request.nonce(),
-				request.deviceLabel()));
+				request.deviceLabel(), request.platform()));
 	}
 
 	@PostMapping("/federated/apple")
@@ -122,7 +125,7 @@ class AuthController {
 			description = "Como o Google, e o nonce (de /federated/nonce) é obrigatório: o token deve trazer o SHA-256 dele.")
 	TokenResponse federatedApple(@Valid @RequestBody FederatedLoginRequest request) {
 		return toResponse(federated.login(ExternalIdentity.Provider.APPLE, request.idToken(), request.nonce(),
-				request.deviceLabel()));
+				request.deviceLabel(), request.platform()));
 	}
 
 	private TokenResponse toResponse(TokenPair tokens) {
@@ -159,7 +162,7 @@ class AuthController {
 	}
 
 	record FederatedLoginRequest(@NotBlank @Size(max = 8192) String idToken, @Size(max = 128) String nonce,
-			@Size(max = 100) String deviceLabel) {
+			@Size(max = 100) String deviceLabel, AuthSession.Platform platform) {
 
 		@Override
 		public String toString() {
@@ -181,7 +184,7 @@ class AuthController {
 	}
 
 	record LoginRequest(@NotBlank @Size(max = 254) String email, @NotNull @Size(max = 512) String password,
-			@Size(max = 100) String deviceLabel) {
+			@Size(max = 100) String deviceLabel, AuthSession.Platform platform) {
 
 		@Override
 		public String toString() {

@@ -63,4 +63,24 @@ public class ExternalIdentity {
 		return userId;
 	}
 
+	public Provider getProvider() {
+		return provider;
+	}
+
+	public String getSubject() {
+		return subject;
+	}
+
+	public boolean isPrivateRelayEmail() {
+		return privateRelayEmail;
+	}
+
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
+	public Instant getLastLoginAt() {
+		return lastLoginAt;
+	}
+
 }

@@ -12,4 +12,8 @@ public interface ExternalIdentityRepository extends JpaRepository<ExternalIdenti
 
 	Optional<ExternalIdentity> findByProviderAndSubject(Provider provider, String subject);
 
+	java.util.List<ExternalIdentity> findByUserIdOrderByCreatedAt(UUID userId);
+
+	Optional<ExternalIdentity> findByUserIdAndProvider(UUID userId, Provider provider);
+
 }

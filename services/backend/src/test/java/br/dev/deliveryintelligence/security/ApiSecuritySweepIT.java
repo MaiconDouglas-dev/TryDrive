@@ -31,6 +31,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
+import br.dev.deliveryintelligence.platform.CurrentSession;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 
 /**
@@ -70,6 +71,18 @@ class ApiSecuritySweepIT {
 			Map.entry("PUT /api/v1/me", Access.SELF),
 			Map.entry("GET /api/v1/me/entitlements", Access.SELF),
 			Map.entry("GET /api/v1/plans", Access.CATALOG),
+			Map.entry("GET /api/v1/account", Access.SELF),
+			Map.entry("POST /api/v1/account/reauthenticate", Access.SELF),
+			Map.entry("POST /api/v1/account/reauthenticate/{provider}", Access.SELF),
+			Map.entry("POST /api/v1/account/password", Access.SELF),
+			Map.entry("GET /api/v1/account/sessions", Access.SELF),
+			Map.entry("DELETE /api/v1/account/sessions/{sessionId}", Access.OWNED),
+			Map.entry("POST /api/v1/account/sessions/revoke-others", Access.SELF),
+			Map.entry("GET /api/v1/account/sign-in-methods", Access.SELF),
+			Map.entry("POST /api/v1/account/sign-in-methods/{provider}", Access.SELF),
+			Map.entry("POST /api/v1/account/sign-in-methods/{provider}/unlink", Access.SELF),
+			Map.entry("POST /api/v1/account/export", Access.SELF),
+			Map.entry("POST /api/v1/account/deletion", Access.SELF),
 			Map.entry("GET /api/v1/vehicles", Access.SELF),
 			Map.entry("POST /api/v1/vehicles", Access.SELF),
 			Map.entry("GET /api/v1/vehicles/{id}", Access.OWNED),
@@ -113,7 +126,10 @@ class ApiSecuritySweepIT {
 			.containsExactlyInAnyOrderElementsOf(INVENTORY.keySet());
 	}
 
-	/** Todo endpoint de usuário recebe {@link CurrentUser}: o escopo vem do token, nunca de um id enviado. */
+	/**
+	 * Todo endpoint de usuário recebe {@link CurrentUser} ou {@link CurrentSession}: o escopo vem do token, nunca de um
+	 * id enviado.
+	 */
 	@Test
 	void everyUserScopedEndpointResolvesTheCurrentUser() {
 		discovered().forEach((endpoint, method) -> {
@@ -121,7 +137,7 @@ class ApiSecuritySweepIT {
 			if (access == Access.SELF || access == Access.OWNED) {
 				List<Class<?>> types = Arrays.stream(method.getMethodParameters())
 					.<Class<?>>map(p -> p.getParameterType()).toList();
-				assertThat(types).as(endpoint).anyMatch(CurrentUser.class::equals);
+				assertThat(types).as(endpoint).anyMatch(t -> CurrentUser.class.equals(t) || CurrentSession.class.equals(t));
 			}
 		});
 	}
@@ -220,7 +236,10 @@ class ApiSecuritySweepIT {
 				new Attempt("POST /api/v1/routes/{routeId}/optimizations/{optimizationId}/apply", "POST",
 						"/api/v1/routes/" + intruderRoute + "/optimizations/" + run + "/apply", null),
 				new Attempt("POST /api/v1/parcels/{id}/transitions", "POST", "/api/v1/parcels/" + parcel + "/transitions",
-						"{\"to\":\"EN_ROUTE\"}"));
+						"{\"to\":\"EN_ROUTE\"}"),
+				new Attempt("DELETE /api/v1/account/sessions/{sessionId}", "DELETE",
+						"/api/v1/account/sessions/" + JsonPath.read(new String(java.util.Base64.getUrlDecoder()
+							.decode(owner.split("\\.")[1]), java.nio.charset.StandardCharsets.UTF_8), "$.sid"), null));
 
 		Set<String> covered = new TreeSet<>();
 		List<String> failures = new ArrayList<>();

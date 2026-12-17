@@ -55,6 +55,9 @@ class LogPrivacyIT {
 		String refreshed = post(null, "/api/v1/auth/refresh", "{\"refreshToken\":\"%s\"}".formatted(refresh))
 			.andReturn().getResponse().getContentAsString();
 		post(null, "/api/v1/auth/refresh", "{\"refreshToken\":\"%s\"}".formatted(refresh)); // reuso: gera WARN
+		// O reuso revoga a família inteira e, desde o ciclo 3.1.4, também derruba o access token dela: entra de novo.
+		access = JsonPath.read(post(null, "/api/v1/auth/login", credentials).andReturn().getResponse()
+			.getContentAsString(), "$.accessToken");
 
 		String batch = JsonPath.read(post(access, "/api/v1/imports",
 				"{\"source\":\"PASTE\",\"text\":\"#%s %s, 77, Centro, Campinas - SP, %s\"}".formatted(parcelId, street, cep))

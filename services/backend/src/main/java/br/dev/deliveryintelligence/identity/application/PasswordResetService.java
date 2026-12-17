@@ -13,7 +13,6 @@ import br.dev.deliveryintelligence.identity.infra.AppUserRepository;
 import br.dev.deliveryintelligence.identity.infra.AttemptLimiter;
 import br.dev.deliveryintelligence.identity.infra.IdentityProperties;
 import br.dev.deliveryintelligence.identity.infra.PasswordResetTokenRepository;
-import br.dev.deliveryintelligence.identity.infra.RefreshTokenRepository;
 import br.dev.deliveryintelligence.identity.infra.TokenHashing;
 import br.dev.deliveryintelligence.platform.Uuid7;
 import org.slf4j.Logger;
@@ -38,7 +37,7 @@ public class PasswordResetService {
 
 	private final PasswordResetTokenRepository resetTokens;
 
-	private final RefreshTokenRepository refreshTokens;
+	private final SessionRegistry sessions;
 
 	private final PasswordEncoder passwordEncoder;
 
@@ -53,13 +52,13 @@ public class PasswordResetService {
 	private final java.time.Clock clock;
 
 	PasswordResetService(AppUserRepository users, PasswordResetTokenRepository resetTokens,
-			RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder,
+			SessionRegistry sessions, PasswordEncoder passwordEncoder,
 			ObjectProvider<PasswordResetMailer> mailer, @Qualifier("passwordResetRequests") AttemptLimiter requests,
 			@Qualifier("loginFailures") AttemptLimiter loginFailures, IdentityProperties properties,
 			java.time.Clock clock) {
 		this.users = users;
 		this.resetTokens = resetTokens;
-		this.refreshTokens = refreshTokens;
+		this.sessions = sessions;
 		this.passwordEncoder = passwordEncoder;
 		this.mailer = mailer;
 		this.requests = requests;
@@ -140,7 +139,7 @@ public class PasswordResetService {
 		user.replacePasswordHash(passwordEncoder.encode(newPassword), now);
 		token.markUsed(now);
 		resetTokens.invalidateOpen(user.getId(), now);
-		int revoked = refreshTokens.revokeAllOfUser(user.getId(), RevokeReason.PASSWORD_RESET, now);
+		int revoked = sessions.revokeAll(user.getId(), null, RevokeReason.PASSWORD_RESET, now);
 		loginFailures.reset(TokenHashing.sha256Hex("login:" + email.value()));
 		log.info("identity.password_reset_completed userId={} sessionsRevoked={}", user.getId(), revoked);
 	}

@@ -12,7 +12,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Component;
 
-/** Emite access tokens JWT curtos. O {@code sub} é o id do usuário; nenhum dado pessoal vai no token. */
+/**
+ * Emite access tokens JWT curtos. O {@code sub} é o id do usuário e {@code sid} o da sessão; nenhum dado pessoal vai
+ * no token.
+ */
 @Component
 public class AccessTokenIssuer {
 
@@ -28,7 +31,10 @@ public class AccessTokenIssuer {
 		this.keyId = jwtSigningKey.getKeyID();
 	}
 
-	public IssuedAccessToken issue(UUID userId, Instant now) {
+	/** Nome da claim com o id da sessão ({@code auth_session.id}). */
+	public static final String SESSION_CLAIM = "sid";
+
+	public IssuedAccessToken issue(UUID userId, UUID sessionId, Instant now) {
 		Instant expiresAt = now.plus(properties.accessTokenTtl());
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 			.issuer(properties.issuer())
@@ -36,6 +42,7 @@ public class AccessTokenIssuer {
 			.issuedAt(now)
 			.expiresAt(expiresAt)
 			.id(UUID.randomUUID().toString())
+			.claim(SESSION_CLAIM, sessionId.toString())
 			.build();
 		JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).keyId(keyId).build();
 		String value = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

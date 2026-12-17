@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import br.dev.deliveryintelligence.identity.domain.AppUser;
+import br.dev.deliveryintelligence.identity.domain.AuthSession;
 import br.dev.deliveryintelligence.identity.domain.EmailAddress;
 import br.dev.deliveryintelligence.identity.domain.ExternalIdentity;
 import br.dev.deliveryintelligence.identity.domain.ExternalIdentity.Provider;
@@ -70,7 +71,27 @@ public class FederatedLoginService {
 	}
 
 	@Transactional
-	public TokenPair login(Provider provider, String idToken, String rawNonce, String deviceLabel) {
+	public TokenPair login(Provider provider, String idToken, String rawNonce, String deviceLabel,
+			AuthSession.Platform platform) {
+		VerifiedIdToken token = verifyFresh(provider, idToken, rawNonce);
+		Instant now = clock.instant();
+		UUID userId = identities.findByProviderAndSubject(provider, token.subject())
+			.map(identity -> {
+				identity.loggedIn(now);
+				return identity.getUserId();
+			})
+			.orElseGet(() -> register(provider, token, now));
+		AppUser user = users.findById(userId).filter(AppUser::isActive).orElseThrow(InvalidCredentialsException::new);
+		log.info("identity.federated_login_succeeded provider={} userId={}", provider, user.getId());
+		return auth.startSession(user.getId(), deviceLabel, platform);
+	}
+
+	/**
+	 * Valida um ID token novo do provedor: assinatura, emissor, audiência, validade, nonce e uso único. Usado no login,
+	 * na autenticação recente e no vínculo de um provedor a uma conta já existente.
+	 */
+	@Transactional
+	public VerifiedIdToken verifyFresh(Provider provider, String idToken, String rawNonce) {
 		if (!verifier.enabled(provider)) {
 			throw new FederatedProviderUnavailableException();
 		}
@@ -88,15 +109,11 @@ public class FederatedLoginService {
 			log.warn("identity.federated_token_replay provider={}", provider);
 			throw new FederatedTokenInvalidException();
 		}
-		UUID userId = identities.findByProviderAndSubject(provider, token.subject())
-			.map(identity -> {
-				identity.loggedIn(now);
-				return identity.getUserId();
-			})
-			.orElseGet(() -> register(provider, token, now));
-		AppUser user = users.findById(userId).filter(AppUser::isActive).orElseThrow(InvalidCredentialsException::new);
-		log.info("identity.federated_login_succeeded provider={} userId={}", provider, user.getId());
-		return auth.startSession(user.getId(), deviceLabel);
+		return token;
+	}
+
+	public boolean enabled(Provider provider) {
+		return verifier.enabled(provider);
 	}
 
 	/**

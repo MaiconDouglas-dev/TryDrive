@@ -17,6 +17,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
@@ -58,9 +59,12 @@ class JwtConfiguration {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(RSAKey jwtSigningKey, IdentityProperties properties) throws Exception {
+	JwtDecoder jwtDecoder(RSAKey jwtSigningKey, IdentityProperties properties, SessionStatusValidator sessions)
+			throws Exception {
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(jwtSigningKey.toRSAPublicKey()).build();
-		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.issuer()));
+		// A sessão é conferida por último: só tokens com assinatura, emissor e validade corretos chegam ao banco.
+		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+				JwtValidators.createDefaultWithIssuer(properties.issuer()), sessions));
 		return decoder;
 	}
 

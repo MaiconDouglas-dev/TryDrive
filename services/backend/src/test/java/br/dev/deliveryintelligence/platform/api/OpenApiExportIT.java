@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
+import br.dev.deliveryintelligence.platform.CurrentSession;
 import br.dev.deliveryintelligence.platform.CurrentUser;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import tools.jackson.databind.JsonNode;
@@ -81,12 +82,15 @@ class OpenApiExportIT {
 		List<String> leaks = new ArrayList<>();
 		forEachOperation((key, op) -> op.path("parameters").forEach(p -> {
 			String ref = p.path("schema").path("$ref").asString("");
-			if ("user".equals(p.path("name").asString("")) || ref.endsWith("/" + CurrentUser.class.getSimpleName())) {
+			String name = p.path("name").asString("");
+			if ("user".equals(name) || "session".equals(name) || ref.endsWith("/" + CurrentUser.class.getSimpleName())
+					|| ref.endsWith("/" + CurrentSession.class.getSimpleName())) {
 				leaks.add(key);
 			}
 		}));
 		assertThat(leaks).isEmpty();
 		assertThat(spec.path("components").path("schemas").has(CurrentUser.class.getSimpleName())).isFalse();
+		assertThat(spec.path("components").path("schemas").has(CurrentSession.class.getSimpleName())).isFalse();
 	}
 
 	@Test
