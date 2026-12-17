@@ -90,3 +90,14 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | R6-4 (P1) | tentativa antiga da mesma instância gravava resultado/heartbeat; cancelamento esperava o limite do OR-Tools; teto global furado com usuários simultâneos (8 de 8 com teto 2); posição/aprovação inválidas ⇒ 500 | fencing por worker + nº da tentativa; `Solver.makeCustomLimit`; advisory lock da fila; validação ⇒ 400 | `OptimizationIT` (+4), `OptimizationQueueLimitIT` | DONE |
 | R6-5 | contratos desatualizados | `API_CONTRACTS.md` + `openapi.json` regenerado; offline/sync documentado como não implementado | `OpenApiExportIT` | DONE |
 
+## EPIC-11 App mobile — fundação e auth (Fase 3, ciclo 3.1)
+| ID | História / tarefa | Critério de aceitação | Prioridade | Status |
+|---|---|---|---|---|
+| US-1101 | Contrato OpenAPI fiel ao comportamento real | sem usuário como parâmetro; 201/202/204; Bearer; Problem; opcionais anuláveis; `OpenApiExportIT` cobra | P0 | ✅ 3.1.1 |
+| US-1102 | Replay idempotente com aprovações após mudança de revisão | mesma chave+corpo ⇒ pedido original; aprovação velha em pedido novo ⇒ 409 | P0 | ✅ 3.1.1 |
+| US-1103 | Fundação Flutter (config, rede, sessão, erros, log, pt-BR) | analyze limpo; testes verdes; roda no emulador | P0 | ✅ 3.1.1 (Android) |
+| US-1104 | Cliente Dart gerado e reproduzível | `tool/generate_api.sh`; CI falha se divergir | P0 | ✅ 3.1.1 |
+| US-1105 | Build iOS no simulador | `flutter build ios --simulator` verde | P1 | ⛔ bloqueado: `sudo xcodebuild -runFirstLaunch` + runtime do simulador |
+| US-1106 | Telas de cadastro/login/logout e sessão expirada | fluxo completo no emulador; tokens só no armazenamento seguro | P0 | ⏳ 3.1.2 |
+| US-1107 | Design system mínimo provisório | componentes base sem branding definitivo | P1 | ⏳ 3.1.2 |
+| US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |

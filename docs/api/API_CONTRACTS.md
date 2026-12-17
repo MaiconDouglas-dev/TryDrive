@@ -14,6 +14,18 @@ O OpenAPI definitivo será gerado pelo springdoc a partir do código (Fase 1); e
 - Mutações vindas do app offline aceitam `Idempotency-Key`.
 - Paginação por cursor: `?limit=&cursor=`.
 
+### Regras do contrato gerado (`openapi.json`, ciclo 3.1.1)
+O arquivo é gerado do código (`OpenApiExportIT`) e consumido pelo cliente Dart; o teste cobra estas regras:
+- O usuário autenticado vem do token; **nunca** é parâmetro.
+- Segurança global `bearerAuth` (HTTP Bearer, JWT); públicas (`security: []`): `POST /auth/register|login|refresh|logout`.
+- Sucesso com o status real: 201 + `Location` (`/imports`, `/vehicles`, `/routes`, `/auth/register`), 202 + `Location`
+  + `Retry-After` (`/routes/{routeId}/optimizations`), 204 (logout, exclusões).
+- Erros: `application/problem+json` com o schema `Problem` (`status` e `code` obrigatórios). Toda operação protegida
+  declara 401; 403/422/429/503 só onde os serviços os produzem; 429/503 com `Retry-After`.
+- Campo não obrigatório é **opcional e anulável** (`type: [X, "null"]`): o servidor envia `null` explícito.
+  Obrigatórios de entrada (Bean Validation) continuam obrigatórios.
+- `operationId` = funcionalidade + método (`optimizationCreate`), uma tag por controller (`Import` → `AddressImport`).
+
 ## Auth
 | Método | Caminho | Corpo → Resposta |
 |---|---|---|
@@ -204,7 +216,7 @@ automaticamente: o usuário chama `apply`.
 | 409 | `ROUTE_IN_PROGRESS` | `OPTIMIZE` com parada já concluída: use `REOPTIMIZE` |
 | 409 | `CURRENT_POSITION_REQUIRED` | `REOPTIMIZE` sem `currentPosition` |
 | 409 | `CONSTRAINT_DECISION_REQUIRED` (+ `conflicts:[{stopId, constraint}]`, `routeRevision`) | janela obrigatória vencida ou trava impossível sem aprovação |
-| 409 | `RELAXATION_OUTDATED` (+ `routeRevision`) | aprovação dada sobre outra revisão da rota |
+| 409 | `RELAXATION_OUTDATED` (+ `routeRevision`) | aprovação dada sobre outra revisão da rota, num pedido **novo** (o reenvio idêntico com a mesma `Idempotency-Key` devolve o pedido original, mesmo que a rota tenha mudado depois) |
 | 503 | `OPTIMIZATION_QUEUE_FULL` | teto global da fila atingido (vale também com pedidos simultâneos, ciclo 2.5.7) |
 | 400 | `currentPosition` | latitude fora de −90..90 ou longitude fora de −180..180 (ciclo 2.5.7; antes 500) |
 | 400 | `approvals` | `constraint` desconhecida ou que não exige decisão; `stopId` inválido (ciclo 2.5.7; antes 500) |

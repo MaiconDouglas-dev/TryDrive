@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-16 · Fase atual: **2 — Routing Engine, ciclos 2.1–2.5.7 implementados; encerramento aguarda revisão do CTO e aprovação do PO** (`docs/handoff/PHASE2_REVIEW.md`). Fase 3 não iniciada._
+_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.1 (Mobile Foundation) implementado; aguarda revisão do CTO**. Fase 2 aprovada pelo CTO (REVIEW 007; `docs/handoff/PHASE2_REVIEW.md`)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -44,10 +44,15 @@ PO pede → CI → branch apagada.
 - Geocodificação (2.4): CNEFE de São Paulo + Campinas carregado localmente (fora do Git; `infrastructure/geocoding/`),
   `CnefeGeocoder` com candidatos, precisão e confiança; medido em `docs/research/GEOCODING_RESEARCH.md` §8. Ligado à
   importação e às paradas no ciclo 2.5. Licença comercial do CNEFE a confirmar.
-- Sem app mobile ainda (Fase 3).
+- **Fase 2 encerrada tecnicamente** (CTO REVIEW 007, sobre `3c7c2b1`).
+- **Ciclo 3.1.1 — Mobile Foundation (2026-12-17, branch `feat/mobile-foundation`, sem push):** contrato OpenAPI fiel
+  (usuário fora dos parâmetros, 201/202/204, Bearer, Problem, opcionais anuláveis), replay idempotente com aprovações
+  corrigido, app Flutter em `apps/mobile` (config por ambiente, Dio, sessão com refresh único, erros RFC 9457, log
+  seguro, pt-BR, cliente gerado por swagger_parser, tela técnica), CI `mobile-ci`. Roda no emulador Android 17;
+  iOS bloqueado pela configuração inicial do Xcode. Detalhes: `docs/handoff/LAST_SESSION.md`.
 
 **Stack (ADRs 0001–0008 aceitas):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
-modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter + Riverpod + Drift (Fase 3).
+modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).
 
 **Descoberta mais importante:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google).
 Roteamento é self-hosted. Ver `docs/architecture/COST_MODEL.md`.
@@ -63,4 +68,4 @@ política de retenção (mecanismo pronto e desligado), exemplos reais de listas
 custos `docs/architecture/COST_MODEL.md` · otimização `docs/architecture/OPTIMIZATION_PLAN.md` · integração
 `docs/architecture/INTEGRATION_REQUIREMENTS.md` · API `docs/api/API_CONTRACTS.md` · ADRs `docs/adr/` · segurança
 `docs/security/` · pesquisa `docs/research/` · OSRM `infrastructure/routing/README.md` · roadmap `docs/ROADMAP.md` ·
-backlog `docs/BACKLOG.md` · última sessão `docs/handoff/LAST_SESSION.md`.
+app `apps/mobile/README.md` · plano mobile `docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md` · backlog `docs/BACKLOG.md` · última sessão `docs/handoff/LAST_SESSION.md`.

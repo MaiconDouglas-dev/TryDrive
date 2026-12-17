@@ -4,6 +4,18 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 3.1.1 — Mobile Foundation, CTO REVIEW 007, 2026-12-17)
+- `apps/mobile`: fundação Flutter 3.50.3 (Android e iOS): `AppConfig` por ambiente com HTTPS obrigatório fora de dev,
+  Dio com sessão Bearer (um único refresh para 401 simultâneos, rotação persistida no Keychain/Keystore), repetição
+  limitada só onde é segura, `ApiFailure` a partir de RFC 9457, log sem tokens/corpo/endereços, pt-BR, tela técnica.
+- Cliente Dart gerado do contrato por `swagger_parser` 2.4.0 (`tool/generate_api.sh`); CI `mobile-ci` confere se está
+  em dia. 31 testes de unidade/widget + 3 contra o backend real.
+### Fixed (ciclo 3.1.1)
+- OpenAPI: usuário autenticado não aparece mais como parâmetro em 30 operações; status reais 201/202/204 com
+  `Location`/`Retry-After`; esquema Bearer JWT e operações públicas; erros como Problem Details; campos opcionais
+  anuláveis (o backend envia `null` explícito e o cliente gerado quebrava); `operationId`/tags estáveis.
+- Otimização: reenvio idêntico com `Idempotency-Key` e aprovações, depois de a rota mudar, devolvia 409
+  `RELAXATION_OUTDATED` em vez do pedido original.
 ### Fixed (ciclo 2.5.7 — CTO REVIEW 006, 2026-12-16)
 - Revisão da rota passa a mudar com o plano (partida, destino, `endMode`, veículo, data, arquivamento; V12): proposta
   antiga não é aplicada; respostas de planejamento devolvem a revisão atual.

@@ -82,3 +82,10 @@ Problemas reproduzidos e corrigidos antes de abrir a Fase 3 (detalhes em `LAST_S
 
 Ressalvas que continuam: o cancelamento não interrompe uma chamada ao OSRM já em curso; memórias gravadas antes do
 2.5.7 deixam de ser aplicadas sozinhas (viram sugestão ou nada); offline/sincronização não implementados.
+
+## 8. Encerramento (2026-12-17)
+A CTO REVIEW 007 aprovou tecnicamente a Fase 2 sobre `3c7c2b1` (CI: 287 unitários, 152 de integração, 4 ignorados do
+OSRM real, 0 falhas; 14 migrações). Duas correções vieram no ciclo 3.1.1 por afetarem o contrato do app: o OpenAPI
+passou a refletir o comportamento real e o reenvio idempotente com aprovações deixou de dar 409 depois de a rota mudar.
+As pendências comerciais e geográficas das seções anteriores continuam valendo.
+

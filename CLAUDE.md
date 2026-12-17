@@ -10,7 +10,7 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fase 1 concluída.** ADRs 0001–0008 aceitas. **Fase 2 (Routing Engine): ciclos 2.1–2.5.6 implementados** (motor completo: geocodificação CNEFE na importação, memória privada, agrupamento seguro, fila/API assíncrona de otimização, reotimização, versões imutáveis, ponta a ponta real); **aguarda revisão do CTO e aprovação do PO para encerrar** — resumo em `docs/handoff/PHASE2_REVIEW.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Fase 3 (app) NÃO iniciada. Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+**Fases 1 e 2 concluídas** (Fase 2 aprovada pelo CTO na REVIEW 007; resumo em `docs/handoff/PHASE2_REVIEW.md`). ADRs 0001–0008 aceitas. **Fase 3 (Mobile MVP) iniciada: ciclo 3.1.1 (fundação Flutter em `apps/mobile`) implementado**; 3.1.2 só com aprovação. Licença comercial do CNEFE a confirmar (bloqueia produção). Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
 No início da sessão ou ciclo, leia `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` se ainda não estiverem no contexto atualizado; não os releia sem necessidade.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -26,7 +26,12 @@ cd services/backend && ./mvnw verify     # build + unit (surefire) + integraçã
 docker compose up -d --wait postgres     # banco de dev em 127.0.0.1:5433 (dados fictícios)
 cd services/backend && ./mvnw spring-boot:run        # app em :8080 usando o compose
 cd services/backend && ./mvnw spring-boot:test-run   # app com PostGIS via Testcontainers
+export PATH="$HOME/development/flutter/bin:$PATH"   # Flutter 3.50.3 (clone oficial)
+cd apps/mobile && flutter analyze && flutter test --exclude-tags backend
+cd apps/mobile && flutter run --dart-define-from-file=config/dev.json   # emulador trydrive_api37 → API em 10.0.2.2:8080
+apps/mobile/tool/generate_api.sh     # regenera o cliente Dart após exportar docs/api/openapi.json (OpenApiExportIT)
 ```
+App: `apps/mobile/README.md`. O cliente em `apps/mobile/lib/core/api/generated` é gerado — nunca editar à mão.
 Stack fixada: Spring Boot 4.2.0, Spring Modulith 2.2.0, springdoc 3.3.0, PostgreSQL 18 + PostGIS 3.7
 (imagem própria `infrastructure/docker/postgis`, nativa arm64/amd64). Pacote base `br.dev.deliveryintelligence`;
 cada subpacote direto é um módulo verificado por `ModularityTests`.

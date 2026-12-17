@@ -35,21 +35,40 @@ para sol forte; modo claro/escuro; durações sempre com o rótulo "estimativa s
 |---|---|---|
 | Estado | Riverpod | testável sem `BuildContext` |
 | HTTP | Dio + interceptors | auth, `Idempotency-Key`, retry só em idempotentes |
-| Cliente da API | gerado de [`docs/api/openapi.json`](../api/openapi.json) | gerador e versões a verificar via Context7 no scaffold |
-| Banco local | Drift (SQLite) | rota, paradas, encomendas, eventos pendentes; criptografia (SQLCipher) a avaliar (contém PII) |
+| Cliente da API | gerado de [`docs/api/openapi.json`](../api/openapi.json) por **swagger_parser 2.4.0** (`http_client: dio`, `serializer: plain`, enums desconhecidos preservados) | ✅ 3.1.1 — Dart puro, sem build_runner; `apps/mobile/tool/generate_api.sh`; CI confere |
+| Banco local | Drift (SQLite) | entra no 3.4 (execução offline); decisões de criptografia em §6.1 |
 | Segredos | flutter_secure_storage | refresh token no Keystore/Keychain |
 | Mapa | MapLibre | **provedor de tiles pendente** (custo/licença — decisão do PO) |
 | Navegação externa | intents Google Maps / Waze | integrações oficiais por URL; sem navegação própria |
 | Localização | permissão explícita, só em uso | posição atual para reotimização |
 
 Organização por funcionalidade (`auth`, `routes`, `imports`, `optimization`, `execution`, `vehicles`, `settings`,
-`sync`), cada uma com `data` (API + Drift), `domain` (modelos) e `ui`.
+`sync`), cada uma com `data` (API + Drift), `domain` (modelos) e `ui`. No 3.1.1 só existem `core/` (config, api,
+network, session, logging) e `features/diagnostics` (tela técnica temporária); as demais pastas nascem com a
+funcionalidade, sem estruturas vazias. Versões e estrutura: `apps/mobile/README.md`.
 
 ## 4. Autenticação e sessão (backend já pronto)
 - `POST /auth/register` → `POST /auth/login {email, password, deviceLabel}` → `{accessToken (15 min), refreshToken}`.
 - `POST /auth/refresh` troca o refresh a cada uso; reuso de refresh antigo revoga a família (o app volta ao login).
 - `POST /auth/logout` (sessão) e `/auth/logout-all`. 401 ⇒ tentar um refresh; falhou ⇒ login.
 - Nunca logar tokens; refresh só no armazenamento seguro.
+
+**Regras técnicas implementadas no 3.1.1** (`apps/mobile/lib/core`, com testes):
+
+| Regra | Como |
+|---|---|
+| Armazenamento dos tokens | `SecureTokenStore`: Keychain (`first_unlock_this_device`, não migra para outro aparelho) e Keystore (RSA OAEP + AES-GCM); Android com `allowBackup=false` e `data_extraction_rules` excluindo tudo |
+| Refresh rotativo | cada refresh grava o par novo; reuso do antigo é recusado pelo servidor (teste real) |
+| Um refresh por sessão | `AuthInterceptor`: N 401 simultâneos compartilham um único refresh; quem já tem o token novo só repete |
+| Múltiplos 401 / laço | cada requisição é repetida no máximo 1 vez; operação pública (`openapi.security: []`) nunca dispara refresh |
+| Encerramento de sessão | refresh rejeitado (400/401) apaga os tokens e sinaliza `sessionExpiredProvider`; sem rede no refresh, a sessão fica |
+| Logout e limpeza | `TokenStore.clear()`; no 3.4 também apaga o banco local (ver §6.1) |
+| Isolamento | um único `TokenStore`; trocar de conta = logout + limpeza; nenhum dado de outro usuário fica em memória/disco |
+| Sem tokens em log | `AppLogger` mascara Bearer/JWT e chaves sensíveis; log HTTP só com método, caminho sem query, status e tempo; nada em release |
+| Dados de destinatários | endereço, texto colado e coordenadas são chaves mascaradas; a UI nunca mostra `detail` cru do servidor |
+| Timeouts e retries | conexão 10 s, envio/recebimento 20 s; até 2 repetições (0,5 s, 1 s) só em GET/HEAD ou com `Idempotency-Key`, em falha de rede/timeout/503 com `Retry-After` ≤ 5 s; 429 e 4xx nunca |
+| Idempotência | `newIdempotencyKey()` (128 bits); uma chave por ação do usuário, reutilizada em todas as tentativas |
+| Transporte | `AppConfig` exige HTTPS em staging/prod; HTTP só em dev e só para host local; Android libera HTTP só no build de debug |
 
 ## 5. Estados assíncronos e erros (backend já pronto)
 - Geocodificação: após `POST /imports`, consultar `GET /imports/{id}` até nenhuma linha `PENDING`/`PROCESSING`
@@ -68,6 +87,18 @@ Organização por funcionalidade (`auth`, `routes`, `imports`, `optimization`, `
   rejeitado e mostrar ao usuário); a revisão da rota (`revision`) indica que a ordem mudou em outro lugar.
 - Endpoint de lote `/sync` previsto no contrato, **não implementado** (Fase 3). Mapas e navegação offline completos
   **não** são prometidos.
+
+### 6.1 Armazenamento offline criptografado — decisões para o ciclo 3.4 (não implementado)
+O banco local terá PII de destinatários (endereço, complemento, nome do ponto). Decisões a fechar antes de codar:
+
+| Tema | Proposta | Quem decide |
+|---|---|---|
+| Criptografia em repouso | Drift sobre SQLCipher (`sqlite3` com SQLCipher); chave aleatória de 256 bits gerada no 1º uso e guardada no `flutter_secure_storage`; sem chave derivada de senha | CTO (técnico) |
+| Proteção do arquivo | Android: armazenamento interno + backup desligado (já feito); iOS: `NSFileProtectionCompleteUntilFirstUserAuthentication` | CTO |
+| O que guardar | só a rota em execução e as pendentes de envio; nada de histórico antigo no aparelho | PO |
+| Retenção local | apagar a rota N dias após concluída e tudo no logout ou troca de conta | PO (N) |
+| Chave perdida (reinstalação/restauração) | banco descartado e baixado de novo; eventos não enviados são o único risco → avisar antes do logout | CTO |
+| Desempenho | medir custo do SQLCipher com 200 paradas em aparelho de entrada antes de fixar | engenharia (3.4) |
 
 ## 7. Fixtures de desenvolvimento
 `scripts/dev-fixtures.sh` (com o backend rodando localmente): cria um usuário de teste, uma rota e importa 10 endereços
@@ -92,7 +123,8 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 ## 10. Marcos sugeridos (cada um com testes e handoff)
 | Ciclo | Entrega |
 |---|---|
-| 3.1 | Scaffold, design system mínimo, auth com refresh, cliente gerado |
+| 3.1.1 ✅ | Fundação: config por ambiente, Dio, sessão com refresh único, erros, log seguro, pt-BR, cliente gerado, CI (2026-12-17) |
+| 3.1.2 | Telas de auth (cadastro, login, logout, sessão expirada), design system mínimo, navegação |
 | 3.2 | Nova rota + revisão de endereços (candidatos, pino, grupos) |
 | 3.3 | Otimização assíncrona + proposta no mapa + aplicar |
 | 3.4 | Execução offline (Drift + fila com idempotência) + navegação externa |
@@ -101,7 +133,9 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 
 ## 11. Riscos e decisões pendentes
 - Provedor de tiles do mapa (custo e licença) — decisão do PO.
-- Criptografia do banco local (PII) — SQLCipher a avaliar.
+- Criptografia do banco local (PII) — proposta em §6.1; retenção local depende do PO.
+- iOS ainda não compilado: falta `sudo xcodebuild -runFirstLaunch` (PO) e o runtime do simulador (~8–9 GB, autorizar).
+- ATS do iOS para `http://localhost` em dev: decidir junto com o primeiro build iOS (preferência: liberar só no Debug).
 - Contas nas lojas (Play/App Store) e política de dados — PO.
 - Bateria/dados móveis — medir no beta.
 - Licença comercial do CNEFE continua bloqueando produção (não o desenvolvimento do app).

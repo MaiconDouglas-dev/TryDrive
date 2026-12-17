@@ -1,104 +1,105 @@
-# Última sessão — 2026-12-16 (Fase 2, ciclo 2.5.7: CTO REVIEW 006 — Final Backend Hardening)
+# Última sessão — 2026-12-17 (Fase 3, ciclo 3.1.1: CTO REVIEW 007 — Mobile Foundation)
 
-_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) · Revisão da fase: [`PHASE2_REVIEW.md`](PHASE2_REVIEW.md) §7 ·
-Handoff anterior: [ciclo 2.5](SESSION_2026-12-15_FASE2_CICLO2_5.md)._
+_Contexto: [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) · Plano mobile: [`MOBILE_IMPLEMENTATION_PLAN.md`](../architecture/MOBILE_IMPLEMENTATION_PLAN.md) ·
+App: [`apps/mobile/README.md`](../../apps/mobile/README.md) · Handoff anterior: [ciclo 2.5.7](SESSION_2026-12-16_FASE2_CICLO2_5_7.md)._
 
 # HANDOFF — CHATGPT CTO
 
 **Projeto:** Delivery Intelligence (nome interno) · repositório `MaiconDouglas-dev/TryDrive`
-**Fase atual:** 2 — Routing Engine, ciclo 2.5.7 (Final Backend Hardening)
-**Branch:** `fix/backend-hardening`, a partir de `main` `2e94a30`. Commits locais, **sem push** (aguarda o PO).
-**Objetivo da sessão:** estabilizar o backend antes da Fase 3: as Missões 1–7 da CTO REVIEW 006.
+**Fase atual:** 3 — Mobile MVP, ciclo 3.1.1 (Mobile Foundation). Fase 2 encerrada tecnicamente pela CTO REVIEW 007.
+**Branch:** `feat/mobile-foundation`, a partir de `main` `3c7c2b1`. Commits locais, **sem push** (aguarda o PO).
+**Objetivo:** fundação Flutter testável e segura, integrada ao backend, e contratos corrigidos (Missões 1–9).
 
-## 1. Problemas identificados e reproduzidos
-| # | Problema | Como foi reproduzido |
-|---|---|---|
-| M1 (P0) | Mudar partida, destino ou `endMode` não mudava `route.revision`. Uma proposta calculada sobre o plano antigo continuava aplicável e o resultado de uma execução em curso não virava `STALE`. As respostas de planejamento devolviam a revisão antiga (7 com o banco em 8). | 3 testes novos em `OptimizationIT` falharam contra o código anterior. |
-| M2 (P1) | Linha de importação ficava em `PENDING` para sempre depois de `maxAttempts` (a reivindicação filtra `geo_attempts < max` e nada mudava o estado). O app consultaria indefinidamente. | Leitura do código + teste antigo que fixava `PENDING`; os testes novos não compilavam contra a API anterior. |
-| M2 | Resultado de uma tentativa antiga podia sobrescrever a atual. | Teste `resultOfAnOldClaimIsDiscarded`. |
-| M3 (P1) | Chave da memória sem bairro e sem UF (sem CEP, só a cidade) e sem complemento. Ruas homônimas em bairros diferentes, cidades homônimas em UFs diferentes e entradas diferentes do mesmo imóvel colidiam e a memória era aplicada sozinha. O sufixo do número já era preservado. | Leitura da chave + `AddressMemoryKeyTest`. |
-| M4 (P1) | Tentativa antiga da **mesma instância** (pedido recuperado e reivindicado de novo) conseguia gravar resultado e manter o pedido vivo com heartbeat: o fencing usava só o nome do worker, que é fixo por instância. | `oldAttemptOfTheSameInstanceIsFencedOut` falhou. |
-| M4 | Cancelar durante o OR-Tools não parava a busca: consumia CPU até o limite (10 s com 60 paradas). | `cancellingDuringTheSolverStopsTheSearchEarly` falhou (16,9 s). |
-| M4 | Teto global da fila furava com pedidos simultâneos de usuários diferentes: 8 de 8 aceitos com teto 2 (a contagem só era serializada por usuário). | `OptimizationQueueLimitIT` falhou 2 de 2 vezes. |
-| M4 | `currentPosition` fora de faixa e `constraint` desconhecida nas aprovações davam **500**. | `invalidOptimizationInputsAreRejectedWith4xx` falhou com 500. |
-| M4 | Idempotência após mudança da revisão: **não era problema**. A mesma chave devolve o pedido original, que fica `STALE`; nenhum segundo pedido é criado. | Teste novo passou já no código anterior; ficou como regressão. |
-| M4 | Heartbeat, recuperação, expiração e descarte de resultado de outro worker já funcionavam (testes do ciclo 2.5). | — |
-
-## 2. Correções implementadas
-- **M1:** trigger `V12__route_plan_revision.sql` (BEFORE UPDATE em `route`) incrementa a revisão quando mudam partida, destino, `endMode`, veículo, data ou arquivamento; nome e rótulos não contam. As respostas de `replacePlan`, `commitImport`, `reorder` e `planStop` leem a revisão do banco após o flush (o campo JPA é só leitura).
-- **M2:** estado `FAILED` (V13). O worker move para `FAILED` as linhas que esgotaram tentativas e não estão reivindicadas. `POST /imports/{id}/geocoding/retry` volta as linhas a `PENDING` com tentativas zeradas (lote de outro usuário ⇒ 404, lote confirmado ⇒ 409). O pino manual funciona a partir de `FAILED`. Fencing por `geo_claimed_at`: gravação, nova tentativa e memória só valem para a reivindicação atual e a mesma `inputKey`. Recuperação após falha de infraestrutura: a linha volta a `PENDING` até o limite e depois `FAILED`, sempre com saída para o usuário.
-- **M3:** chave = logradouro + número com sufixo + bairro + cidade + UF + CEP; complemento guardado à parte (V14). Memória aplicada sozinha só com tudo igual e CEP presente; senão vira **sugestão**: linha `NEEDS_REVIEW` com o 1º candidato `USER_MEMORY` e os motivos `MEMORY_NEEDS_CONFIRMATION` + `NO_POSTAL_CODE`/`COMPLEMENT_DIFFERS`. Continua privada por usuário.
-- **M4:** heartbeat, término e nova tentativa exigem worker **e** número da tentativa (fencing token). O cancelamento vira um limite customizado do solver (`Solver.makeCustomLimit`, OR-Tools 9.15) que consulta o banco no máximo a cada 250 ms. O teto global da fila é checado sob advisory lock próprio (sempre depois do lock do usuário, para não haver deadlock). Validação ⇒ 400 para coordenadas fora de faixa e `constraint` que não existe ou não pede decisão.
-- **M5:** `openapi.json` regenerado (27 caminhos) e `API_CONTRACTS.md` atualizado: `FAILED`, nova tentativa, sugestão de memória, revisão cobrindo o plano, novos 400/503, cancelamento no meio do OR-Tools e a lista do que falta para o offline/sincronização.
-
-## 3. Arquivos modificados
-- **Migrações novas:** `V12__route_plan_revision.sql`, `V13__geo_status_failed.sql`, `V14__address_memory_complement.sql` (nenhuma migração existente foi alterada).
-- **addresses:** `ImportGeocoding`, `ImportController`, `ImportGeocodingService`, `AddressMemory`, `GeoStatus`, `ImportBatch`, `ImportLine`.
-- **geocoding:** `ImportGeocodingWorker`.
-- **routes:** `RouteService`, `RouteViews`, `RouteRepository`, `OptimizationRunStore`, `OptimizationService`, `OptimizationWorker`.
-- **optimization:** `ConstraintConflict` (acessor `requiresDecision()`), `RouteOptimizer` e `OrToolsSolver` (sobrecarga com sinal de parada).
-- **Testes:** `OptimizationIT`, `ImportGeocodingIT`, `ApiSecuritySweepIT`, `RouteOptimizerTest`; novos `AddressMemoryKeyTest` e `OptimizationQueueLimitIT`.
-- **Docs:** `CLAUDE.md`, `API_CONTRACTS.md`, `openapi.json`, `ROADMAP.md`, `BACKLOG.md` (EPIC-R6), `PHASE2_REVIEW.md` (§7), `PROJECT_CONTEXT.md`, `CHANGELOG.md`, `END_TO_END_BENCHMARK.md` (regressão).
-
-## 4. Decisões técnicas
-- **Revisão do plano no banco (trigger), não no JPA:** mantém o mesmo mecanismo de V10 e cobre qualquer caminho de escrita. Nome e rótulos não invalidam propostas, porque não mudam a rota.
-- **Fencing por número da tentativa** em vez de um token novo: `attempts` já é incrementado na reivindicação e é único por tentativa; não exigiu migração.
-- **Cancelamento por limite customizado do OR-Tools:** a API Java 9.15 oferece `Solver.makeCustomLimit(BooleanSupplier)` (conferido no jar). O supplier é chamado com muita frequência (~770 mil vezes em 3 s), então ele só consulta o banco a cada 250 ms. Medido: não piora a solução (seção 6).
-- **Teto global com advisory lock dedicado:** serializa só a criação de pedidos (operação curta), sem broker. O teto de execução simultânea já usava lock próprio.
-- **Memórias antigas não são migradas:** sem bairro/UF/complemento gravados, não há como reconstruir a chave nova com segurança. Elas deixam de ser aplicadas sozinhas (o usuário regrava ao confirmar). Decisão conservadora; ver pendências.
-- **Idempotência após mudança de revisão:** mantida como está (devolve o pedido original, que vira `STALE`). O app precisa de uma chave nova para pedir outra otimização depois de mudar a rota.
-
-## 5. Testes adicionados
-- `OptimizationIT` +7: plano muda ⇒ proposta inválida e revisão nova nas respostas; plano muda durante a execução ⇒ `STALE`; toda resposta de planejamento traz a revisão atual; fencing da tentativa antiga; cancelamento no meio do OR-Tools (< 5 s); entradas inválidas ⇒ 4xx (9 casos); mesma chave após mudança ⇒ pedido original `STALE`.
-- `OptimizationQueueLimitIT` (novo): 8 usuários simultâneos com teto 2 ⇒ 2 aceitos, 6 recebem 503.
-- `ImportGeocodingIT` +4: tentativas esgotadas ⇒ `FAILED` + nova tentativa + pino manual; linhas já além do limite ⇒ `FAILED`; resultado de reivindicação antiga descartado; memória ambígua só sugerida.
-- `AddressMemoryKeyTest` (novo, 4): bairro, UF, sufixo e complemento separam as chaves.
-- `ApiSecuritySweepIT`: novo endpoint classificado como `OWNED` e testado contra outro usuário.
-
-## 6. Resultados consolidados dos testes
-| O quê | Resultado | Situação |
-|---|---|---|
-| `./mvnw -B verify` completo | **287 unitários + 156 de integração, 0 falhas**, BUILD SUCCESS | executado |
-| Testes do OSRM real (`OsrmContractIT`, `OSRM_URL=http://127.0.0.1:5000`) | 4/4 | executado à parte (pulados no `verify`) |
-| Varredura cross-tenant (`ApiSecuritySweepIT`) | aprovada, incluindo o endpoint novo | executado |
-| Concorrência (`OptimizationQueueLimitIT`, idempotência simultânea, corrida do limitador) | aprovados | executado |
-| Benchmark ponta a ponta (CNEFE + OSRM real + OR-Tools, 10–200) | 1/1; nenhuma encomenda perdida; revisão manual igual ao 2.5; km +1,0% (100) e +0,5% (200) | executado (2ª rodada, com `caffeinate`) |
-| Qualidade com e sem o limite de cancelamento (100 e 139 paradas, 3 rodadas) | mesma pontuação (uma rodada com 0,08% de diferença) | executado (teste temporário, removido) |
-| Workflow `osrm-real` no GitHub | não executado | não verificado (consome minutos; sem autorização) |
-| CI do branch | não executado | sem push |
-
-**Ressalva de medição:** a 1ª rodada do benchmark mostrou a reotimização de 200 em 10,8 s em vez de ~20 s. Investiguei: com o Mac dormindo, o limite do OR-Tools (tempo de relógio) expira enquanto o benchmark (tempo monotônico) não conta o sono; o banco registrou 8,5 min de relógio para 10,5 s medidos. Com `caffeinate -i`, 20,0 s. Não é defeito do código. O tempo do caso de 10 endereços (16,6 s ponta a ponta) é a carga fria da biblioteca nativa (13,4 s; 4,3 s na rodada anterior do mesmo dia).
-
-## 7. Problemas ainda pendentes
-- **Licença comercial do CNEFE** não confirmada (bloqueia produção).
-- **Memórias gravadas antes do 2.5.7** não são mais aplicadas sozinhas. Em desenvolvimento não há dados reais; antes do beta, decidir se basta (proposta: sim).
-- **Offline e sincronização** não implementados (`/sync`, cursor de mudanças, conflitos): Fase 3.
-- Comparação com geocodificadores externos e provedor de tiles: exigem contas (autorização).
-
-## 8. Limitações e riscos restantes
-- O cancelamento interrompe o OR-Tools, mas não uma chamada ao OSRM (matriz ou geometria) já em curso; ela termina e o resultado é descartado.
-- O limite de tempo do OR-Tools conta tempo de relógio: em servidor isso não importa, mas benchmarks locais precisam de `caffeinate`.
-- O advisory lock da fila serializa a criação de pedidos entre todos os usuários. Barato hoje (operação de milissegundos); reavaliar acima de milhares de pedidos por minuto.
-- A primeira otimização após subir a JVM paga a carga da biblioteca nativa (4–14 s medidos). Proposta para a Fase 3/beta: aquecer na inicialização.
-- Cobertura geográfica continua só São Paulo + Campinas.
-
-## 9. Prontidão para a Fase 3 — ciclo 3.1
-O backend está pronto para o ciclo 3.1 (estrutura Flutter, autenticação, dashboard), na minha avaliação: os contratos usados pelo app (auth/refresh, importação, revisão geográfica, candidatos, pino manual, otimização assíncrona, cancelamento, aplicação, eventos de entrega, reotimização, versões) estão implementados, testados e documentados em `API_CONTRACTS.md` e `openapi.json`. O offline completo depende de `/sync`, que está documentado como não implementado e deve entrar na Fase 3. A decisão de abrir a Fase 3 é do CTO e do PO.
-
-## 10. Commits realizados (branch `fix/backend-hardening`, sem push)
-| Commit | Conteúdo |
+## 1. Estado do ambiente (Missão 1)
+| Item | Estado |
 |---|---|
-| `f79c26c` | docs(claude): regras de eficiência da CTO REVIEW 006 que faltavam no `CLAUDE.md` |
-| `fc91086` | fix(routes): revisão da rota inclui o plano e as respostas trazem a revisão atual (M1) |
-| `b799faa` | fix(geocoding): estado `FAILED`, nova tentativa e fencing das tentativas antigas (M2) |
-| `77001fc` | fix(addresses): chave da memória sem colisões e memória ambígua só sugerida (M3) |
-| `020ced8` | fix(optimization): fencing por tentativa, cancelamento interrompe o OR-Tools e teto global sob concorrência (M4) |
-| `f4f4534` | docs(api): contratos do ciclo 2.5.7 e OpenAPI regenerado (M5) |
-| (este) | docs: handoff, revisão da Fase 2 e documentos de status do ciclo 2.5.7 (M7) |
+| macOS 27.4, Apple Silicon (arm64), 555 GB livres | ok |
+| Java | Temurin 21 |
+| Flutter / Dart | **instalado neste ciclo** (autorizado): 3.50.3 / 3.14.3 em `~/development/flutter`, telemetria desligada |
+| Android SDK | já existia (`/opt/homebrew/share/android-commandlinetools`); o 1º build baixou Platform 35, NDK r28c e CMake 3.22.1 |
+| Emulador | criado `trydrive_api37` (Android 17, arm64, imagem já presente) |
+| Licenças Android | `flutter doctor` ainda acusa licenças não aceitas no sdkmanager (o Gradle aceitou as dos pacotes que baixou). Aceitar é decisão do PO: `flutter doctor --android-licenses` |
+| Xcode | 27.3 instalado, **configuração inicial pendente** (`xcodebuild -checkFirstLaunchStatus` = 69; CoreSimulator ausente) |
+| Simulador iOS | nenhum runtime instalado (~8–9 GB) |
+| CocoaPods | ausente; **não necessário**: Flutter 3.50 usa Swift Package Manager por padrão e o único plugin nativo (secure storage) tem `Package.swift` |
 
-**MCPs usados:** Context7 (OR-Tools: interrupção da busca por callback/limite). Nenhum serviço externo, download ou deploy.
+## 2. Problemas confirmados e corrigidos
+| # | Problema | Evidência | Correção |
+|---|---|---|---|
+| M2.1 | `CurrentUser` aparecia como parâmetro de query obrigatório em 30 operações | `OpenApiExportIT.authenticatedUserIsNeverAParameter` falhou | springdoc ignora `CurrentUser` (`OpenApiConfiguration`) |
+| M2.2/3 | `POST /optimizations` documentado 200 (real 202); `POST /imports` 200 (real 201); idem `/vehicles`, `/routes`, exclusão de memória (204) | teste por reflexão compara cada handler com o contrato | `@ApiResponse` com status, `Location` e `Retry-After` |
+| M2.4/5 | Sem esquema Bearer; públicas e protegidas indistintas | teste | `bearerAuth` global; `security: []` em register/login/refresh/logout |
+| M2.6 | Erros sem Problem Details; `Retry-After`/`Idempotency-Key` sem documentação | teste | schema `Problem`; 400/401/404/409 e 403/422/429/503 onde existem |
+| novo | Cabeçalhos sem schema: o gerador Dart recusava o contrato | erro do swagger_parser | cabeçalhos tipados; teste cobra |
+| novo | **Campos opcionais chegam como `null` explícito, mas não eram anuláveis no contrato**: o cliente gerado quebrava em `/me`, `/me/entitlements`, `/plans` | teste contra o backend real: `type 'Null' is not a subtype of 'String'` | opcional ⇒ `type: [X, "null"]` / `anyOf [$ref, null]`; teste `optionalPropertiesAcceptNull` |
+| novo | Tag `Import` gera identificador inválido em Dart | geração | tag `AddressImport` |
+| M3 | Reenvio idêntico (mesma `Idempotency-Key` e corpo) com aprovações, depois de a rota mudar, dava **409 `RELAXATION_OUTDATED`** em vez do pedido original | `replayOfAnAcceptedRequestWithApprovalsSurvivesARouteRevisionChange` falhou (409) | conferência de revisão das aprovações movida para depois da busca da chave. Mantido: 409 para chave com corpo diferente, 409 para aprovação velha em pedido novo, 404 para outro usuário, pedido original vira `STALE` |
 
-## 11. Próxima ação necessária
-1. **PO:** autorizar o push do branch `fix/backend-hardening` e o merge na `main` (depois do CI verde, apagar o branch).
-2. **CTO:** revisar o ciclo 2.5.7 e decidir o encerramento da Fase 2.
-3. **PO/CTO:** aprovar o início da Fase 3 (ciclo 3.1), que não foi iniciado.
+## 3. Tecnologias e versões
+Flutter 3.50.3 · Dart 3.14.3 · flutter_riverpod ^3.5.0 · dio ^5.11.1 · flutter_secure_storage ^11.2.0 ·
+flutter_localizations (pt-BR) · **swagger_parser 2.4.0** (fixado) · mocktail ^1.0.5 · flutter_lints ^6.0.0.
+Cliente gerado: comparei swagger_parser, openapi_generator (dart-dio, precisa de Java e build_runner) e
+openapi-generator-cli. Escolhi swagger_parser: Dart puro, Dio nativo, DTOs sem build_runner, enums desconhecidos
+preservados (`RunViewStatusUnknown`), marca de segurança por operação usada pelo interceptor. Comando:
+`apps/mobile/tool/generate_api.sh`. **Drift não entrou** (sem estrutura vazia; entra no 3.4). MapLibre fica para o 3.3.
+
+## 4. Estrutura implementada
+`apps/mobile/lib`: `app/` (bootstrap, MaterialApp pt-BR) · `core/config` (AppConfig) · `core/api` (providers +
+`generated/`, 116 arquivos) · `core/network` (ApiFailure, retry, log HTTP, Idempotency-Key) · `core/session` (TokenStore,
+AuthInterceptor) · `core/logging` · `features/diagnostics` (tela técnica temporária) · `l10n/`. Detalhes no README do app.
+
+**Regras de segurança (Missão 6)** — tabela completa em MOBILE_IMPLEMENTATION_PLAN §4: tokens no Keychain
+(`first_unlock_this_device`) e Keystore; um único refresh para N 401 simultâneos; no máximo 1 repetição por requisição;
+refresh rejeitado apaga a sessão, falha de rede não; nada de token/corpo/query/endereço em log (nenhum log em release);
+repetição só em GET/HEAD ou com `Idempotency-Key`; HTTPS obrigatório fora de dev; Android sem backup e com HTTP só no
+build de debug. Armazenamento offline criptografado: proposta (SQLCipher, chave no secure storage, retenção curta) em
+§6.1 do plano, sem implementar.
+
+## 5. Arquivos
+- **Backend (modificados):** `platform/web/OpenApiConfiguration.java` (novo), `ImportController`, `VehicleController`,
+  `RouteController`, `OptimizationController`, `AddressMemoryController`, `AuthController`, `OptimizationService`,
+  `application.yml`, `OpenApiExportIT` (7 testes), `OptimizationIT` (+1), `docs/api/openapi.json` (regenerado).
+- **Mobile (novos):** `apps/mobile/**` (sem `build/`, sem segredos), `.github/workflows/mobile-ci.yml`.
+- **Docs:** CLAUDE.md, ROADMAP, BACKLOG (EPIC-11), CHANGELOG, PROJECT_CONTEXT, PHASE2_REVIEW §8,
+  MOBILE_IMPLEMENTATION_PLAN, API_CONTRACTS, este handoff; anterior arquivado.
+
+## 6. Testes e builds executados
+| Verificação | Resultado |
+|---|---|
+| `./mvnw -B verify` (completo) | ✅ **287 unitários, 163 de integração**, 0 falhas; 4 ignorados (OSRM real) |
+| `OpenApiExportIT` | ✅ 7/7 |
+| `OptimizationIT` | ✅ 22/22 (inclui o caso da Missão 3) |
+| `flutter analyze` | ✅ sem problemas |
+| `flutter test --exclude-tags backend` | ✅ 31/31 (sessão, retry, falhas, config, log, cliente gerado: UUID, datas UTC, enums, opcionais nulos, 201/202/204, RFC 9457) |
+| `flutter test --tags backend` contra o backend local | ✅ 3/3 (cadastro → login → refresh rotativo → refresh antigo recusado; perfil; servidor fora ⇒ falha de rede) |
+| `flutter build apk --debug` | ✅ |
+| Emulador Android 17 | ✅ app abre em pt-BR; "Servidor disponível." com backend no ar (GET /actuator/health 200); "Sem conexão com o servidor…" com backend parado |
+| `flutter build ios --simulator` | ⛔ **não executado com sucesso**: xcodebuild exige `-runFirstLaunch` |
+| `dart format` | ✅ código escrito à mão (largura 120); gerado fica como sai do gerador |
+| CI `mobile-ci` | **nunca rodou** (só roda após push) |
+| OSRM real / benchmark ponta a ponta | não reexecutados: o motor não mudou neste ciclo |
+
+## 7. Pendências e bloqueios
+- **iOS (bloqueio):** o PO precisa rodar `sudo xcodebuild -runFirstLaunch` (pede senha). Depois, com autorização,
+  baixar o runtime do simulador (`xcodebuild -downloadPlatform iOS`, ~8–9 GB), compilar e decidir a exceção ATS para
+  `http://localhost` só no Debug.
+- Licenças do Android SDK: aceitar via `flutter doctor --android-licenses` (decisão do PO).
+- `required` no contrato: hoje só os validados por Bean Validation; campos sempre presentes aparecem como opcionais
+  anuláveis (US-1108, P2).
+- `applicationId`/bundle provisório `br.dev.deliveryintelligence.delivery_intelligence` — muda com o nome comercial.
+- Tela de diagnóstico é temporária; sai quando as telas de auth chegarem.
+- Licença comercial do CNEFE continua bloqueando produção.
+
+## 8. Commits (locais)
+`10f9858` fix(api) contrato fiel · `5cc3b55` fix(optimization) replay idempotente · `d0b3847` fix(api) contrato
+consumível pelo gerador · `64c5b1f` feat(mobile) fundação · `421d5ef` ci(mobile) · + docs deste ciclo.
+
+## 9. Prontidão para o ciclo 3.1.2
+Pronto no Android: cliente tipado, sessão e erros testados contra o backend real. O 3.1.2 (telas de auth, design
+system mínimo provisório, navegação) não foi iniciado. Pendente para paridade iOS: o desbloqueio do Xcode acima.
+
+## 10. Decisões pendentes
+1. PO: push e merge desta branch.
+2. PO: rodar `sudo xcodebuild -runFirstLaunch` e autorizar o runtime do simulador iOS (~8–9 GB).
+3. PO: aceitar as licenças do Android SDK.
+4. CTO: aprovar swagger_parser como gerador e a proposta de criptografia local (§6.1).
