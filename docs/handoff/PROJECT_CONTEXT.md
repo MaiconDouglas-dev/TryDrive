@@ -62,7 +62,7 @@ PO pede → CI → branch apagada.
   `docs/handoff/SESSION_2026-12-17_FASE3_CICLO3_1_3.md`.
 - **Ciclo 3.1.4 — Settings, Security & Privacy (CTO REVIEW 010, 2026-12-17, branch `feat/settings-privacy`, sem
   push):** logout que não "volta" após falha do armazenamento; sessões revogáveis com efeito imediato (`auth_session`
-  + claim `sid`, V17, ADR-0010 proposta); Ajustes, preferências (tema, navegação, vibração), conta, sessões por
+  + claim `sid`, V17, ADR-0010 proposta); Ajustes, preferências (tema claro por padrão, navegação, vibração), conta, sessões por
   aparelho, métodos de acesso (Google/Apple prontos, desligados sem credenciais), Centro de privacidade, exportação
   JSON e exclusão real de conta; cliente Dart protegido contra enum `null` (`tool/patch_nullable_enums.dart`). Pendências jurídicas em
   `docs/security/PRIVACY_BY_DESIGN.md` §7. Detalhes: `docs/handoff/LAST_SESSION.md`.

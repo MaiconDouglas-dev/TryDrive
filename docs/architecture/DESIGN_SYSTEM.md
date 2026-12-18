@@ -70,7 +70,10 @@ usuário no sistema é respeitado (testado até 2x).
 
 ## 3. Temas (`theme.dart`)
 `TdThemes.light()` e `TdThemes.dark()` montam o `ThemeData` (Material 3) com os tokens, e `TdTheme` (`ThemeExtension`)
-expõe as cores que o `ColorScheme` não tem. O app segue o tema do sistema. Diálogos usam o componente adaptativo
+expõe as cores que o `ColorScheme` não tem. O app usa o modo **Claro** por padrão, mesmo em aparelhos no modo
+escuro. Em **Ajustes → Aparência**, o usuário pode escolher **Claro**, **Escuro** ou **Igual ao sistema**.
+A escolha fica no aparelho e é lida antes do primeiro quadro do Flutter. Se estiver ausente, inválida ou
+indisponível, o app abre no modo claro. Diálogos usam o componente adaptativo
 (alerta do iOS no iPhone); transições de tela são as nativas de cada plataforma (gesto de voltar no iOS, voltar
 preditivo no Android). Não usamos um tema Cupertino separado: o mesmo visual nas duas plataformas, comportamento nativo.
 
@@ -100,7 +103,8 @@ entrar no 3.1.4), só em `dev` e fora de builds de release
 - Android: `launch_background` (até o Android 11) e API oficial de splash (12+), claro/escuro por `values-night`.
 - iOS: `LaunchScreen.storyboard` com cor nomeada clara/escura e `LaunchImage` gerada pelo app
   (`flutter test tool/render_brand_mark_test.dart`).
-- O primeiro frame do Flutter (`StartScreen`) repete fundo e marca: sem flash branco nem atraso artificial.
+- A abertura nativa segue o sistema. O primeiro quadro do Flutter (`StartScreen`) mantém a marca e usa o tema
+  do app, que pode ter um fundo diferente.
 - Trocar a marca: editar `BrandMarkPainter` e os vetores Android (`drawable/brand_mark.xml`, `splash_icon.xml`) e
   regenerar a imagem do iOS.
 

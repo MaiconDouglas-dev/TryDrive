@@ -32,7 +32,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets('entrar ${brightness.name}', (tester) async {
-      await pumpApp(tester, brightness: brightness, config: prodConfig);
+      await pumpApp(tester, brightness: brightness, config: prodConfig, overrides: [followSystemTheme]);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/login_${brightness.name}.png'));
     });
   }
@@ -42,6 +42,7 @@ void main() {
       await pumpApp(
         tester,
         brightness: brightness,
+        overrides: [followSystemTheme],
         config: prodConfig,
         store: InMemoryTokenStore(testTokens),
         size: const Size(390, 1500),

@@ -164,6 +164,23 @@ void main() {
   });
 
   group('preferências do aparelho', () {
+    testWidgets('sem preferência, abre em modo claro mesmo com o aparelho no escuro', (tester) async {
+      await pumpApp(tester, brightness: Brightness.dark);
+      expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.light);
+      expect(Theme.of(tester.element(find.byType(Scaffold).first)).brightness, Brightness.light);
+    });
+
+    testWidgets('Igual ao sistema acompanha o aparelho e fica gravado', (tester) async {
+      final preferences = InMemoryDevicePreferencesStore();
+      await _open(tester, AppRoutes.settingsAppearance, _Server(), preferences: preferences);
+      await tester.tap(find.text('Igual ao sistema'));
+      await tester.pumpAndSettle();
+      expect(preferences.saved.theme, ThemeMode.system);
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(Theme.of(tester.element(find.byType(Scaffold).last)).brightness, Brightness.dark);
+    });
+
     testWidgets('tema escuro vale na hora e fica gravado no aparelho', (tester) async {
       final preferences = InMemoryDevicePreferencesStore();
       await _open(tester, AppRoutes.settingsAppearance, _Server(), preferences: preferences);
@@ -177,9 +194,9 @@ void main() {
     testWidgets('falha ao gravar: aplica e avisa que vale até fechar o app', (tester) async {
       final preferences = InMemoryDevicePreferencesStore()..failWrites = true;
       await _open(tester, AppRoutes.settingsAppearance, _Server(), preferences: preferences);
-      await tester.tap(find.text('Claro'));
+      await tester.tap(find.text('Escuro'));
       await tester.pumpAndSettle();
-      expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.light);
+      expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
       expect(find.textContaining('A escolha vale até você fechar o app'), findsOneWidget);
     });
 

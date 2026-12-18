@@ -27,7 +27,7 @@ void main() {
   for (final brightness in Brightness.values) {
     testWidgets('tela de entrar atende às diretrizes de acessibilidade (${brightness.name})', (tester) async {
       final semantics = tester.ensureSemantics();
-      await pumpApp(tester, brightness: brightness);
+      await pumpApp(tester, brightness: brightness, overrides: [followSystemTheme]);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

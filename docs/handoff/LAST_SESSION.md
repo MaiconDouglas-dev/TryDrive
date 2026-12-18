@@ -12,6 +12,9 @@ Ajustes, preferências, conta, sessões, métodos de acesso, privacidade, export
 
 ## 1. Resumo das alterações
 
+- **Aparência (ajuste do PO)** — O app abre em modo claro para uso diurno, inclusive em celulares no modo
+  escuro. Ajustes → Aparência mantém as três opções e respeita o tema salvo no aparelho.
+
 - **Backend (identity + platform):** sessões com id (`auth_session`, claim `sid`) que derrubam o access token na
   hora; 12 endpoints em `/api/v1/account` (conta, reautenticação, troca de senha, sessões, métodos de acesso,
   exportação, exclusão); SPI `PersonalDataContributor` para cada módulo entregar os próprios dados na exportação;
@@ -62,8 +65,11 @@ sintética no emulador (conta some do banco, recibo `COMPLETED` sem e-mail, app 
 
 ## 5. Dependentes de configuração (código pronto, desligado)
 
-Vincular/desvincular **Google** (client IDs) e **Apple** (Apple Developer); revogação Apple no servidor (chave `.p8`,
-Team ID, Key ID); e-mail de recuperação real (provedor + domínio); links de Termos e Política (ocultos até existirem).
+Vincular/desvincular **Google** (client IDs) e **Apple** (Apple Developer), e-mail de recuperação real
+(provedor + domínio) e links de Termos e Política (ocultos até existirem).
+
+**Pendente de implementação** — A revogação da credencial Apple no servidor ainda devolve `NOT_CONFIGURED`.
+Além da chave `.p8`, Team ID e Key ID, falta implementar e testar a integração com a Apple.
 Nenhuma conta externa foi criada; nenhum custo.
 
 ## 6. Mudanças no banco

@@ -34,7 +34,7 @@ _Atualizado 2026-12-17 · Não avançar de fase sem aprovação do PO. Estimativ
 | 3.1.1 | Mobile Foundation (CTO REVIEW 007): OpenAPI fiel (usuário fora dos parâmetros, 201/202/204, Bearer, Problem, opcionais anuláveis), replay idempotente com aprovações, fundação Flutter (config, Dio, sessão com refresh único, erros, log seguro, pt-BR), cliente Dart gerado, CI mobile | EPIC-11 | ✅ Android (emulador) e iOS (simulador) (2026-12-17; na `main`) |
 | 3.1.2 | Design system, splash, estados de sessão e navegação | EPIC-11 | ✅ (na `main`, `e5e4f25`) |
 | 3.1.3 | Autenticação: e-mail/senha, recuperação de senha, Google e Apple validados no servidor | EPIC-11 | ✅ revisado pelo CTO (REVIEW 010; na `main`, `81a8b8e`); login social e e-mail real aguardam credenciais do PO |
-| 3.1.4 | Ajustes, preferências, sessões revogáveis, métodos de acesso, exportação e exclusão de conta (ADR-0010) | EPIC-11 | 🟡 implementado, aguarda revisão do CTO |
+| 3.1.4 | Ajustes, tema claro por padrão, preferências, sessões revogáveis, métodos de acesso, exportação e exclusão de conta (ADR-0010) | EPIC-11 | 🟡 implementado, aguarda revisão do CTO |
 
 
 ## Detalhamento Fase 3 (reorganizado pelo PO em 2026-12-17, CTO REVIEW 008)

@@ -26,7 +26,7 @@ class AppearanceScreen extends ConsumerWidget {
         TdGroupedSection(
           footer: l10n.settingsDeviceOnly,
           children: [
-            for (final mode in const [ThemeMode.system, ThemeMode.light, ThemeMode.dark])
+            for (final mode in const [ThemeMode.light, ThemeMode.dark, ThemeMode.system])
               TdChoiceTile(
                 title: themeLabel(l10n, mode),
                 selected: current.theme == mode,

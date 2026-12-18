@@ -31,6 +31,10 @@ class FailingTokenStore extends InMemoryTokenStore {
   }
 }
 
+/// Usa o brilho simulado do aparelho nos testes que cobrem os dois temas.
+Override get followSystemTheme =>
+    initialDevicePreferencesProvider.overrideWithValue(const DevicePreferences(theme: ThemeMode.system));
+
 /// Sobe o app inteiro (router, temas, sessão) com armazenamento em memória e servidor falso.
 Future<FakeAdapter> pumpApp(
   WidgetTester tester, {

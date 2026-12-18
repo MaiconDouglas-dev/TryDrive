@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Preferências deste aparelho (não da conta): tema e vibração. Ficam no armazenamento comum do app, porque não são
 /// dados sensíveis, e não vão para o servidor. Preferências da conta (nome, app de navegação) ficam em `/me`.
 class DevicePreferences {
-  const DevicePreferences({this.theme = ThemeMode.system, this.haptics = true});
+  const DevicePreferences({this.theme = defaultTheme, this.haptics = true});
+
+  static const defaultTheme = ThemeMode.light;
 
   final ThemeMode theme;
   final bool haptics;
@@ -40,7 +42,7 @@ class SharedDevicePreferencesStore implements DevicePreferencesStore {
     final theme = await _preferences.getString(_themeKey);
     final haptics = await _preferences.getBool(_hapticsKey);
     return DevicePreferences(
-      theme: ThemeMode.values.where((mode) => mode.name == theme).firstOrNull ?? ThemeMode.system,
+      theme: ThemeMode.values.where((mode) => mode.name == theme).firstOrNull ?? DevicePreferences.defaultTheme,
       haptics: haptics ?? true,
     );
   }
