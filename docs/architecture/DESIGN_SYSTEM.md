@@ -68,6 +68,35 @@ usuário no sistema é respeitado (testado até 2x).
 - Movimento: 150 / 220 / 300 ms (`TdMotion`); **zero** quando o sistema pede para reduzir movimento
   (`TdMotion.of`, e a navegação troca a transição por nenhuma).
 
+### Quando usar movimento
+
+Cada interação precisa responder a uma pergunta do entregador. A ação ocorre ao soltar o botão, sem esperar
+a animação. Durante o deslocamento, a interface deve permanecer estável. Nenhuma ação exige precisão ou um
+gesto escondido como única opção. Com movimento reduzido, manter texto, estado e alternativa por toque.
+
+**Implementado no ciclo 3.1.4**
+
+- **Botão elástico.** O botão principal encolhe até 97% ao pressionar (150 ms) e volta com leve elasticidade
+  ao soltar ou cancelar (220 ms). A área de toque permanece a mesma. Arrastar para rolar não confirma a ação.
+  Manter os botões destrutivos sóbrios e respeitar a preferência de vibração.
+- **Botão que vira progresso.** Enquanto a operação estiver em andamento, o botão preserva o rótulo,
+  mostra a espera no próprio controle e bloqueia outro envio. Com movimento reduzido, usar uma ampulheta
+  estática e anunciar o carregamento. Só exibir uma porcentagem se houver progresso mensurável.
+
+**Planejado para os fluxos correspondentes**
+
+| Interação | Onde e por quê | Critério de uso |
+|---|---|---|
+| Menu que nasce do botão | Ao adicionar uma parada (3.2), escolher digitar, colar ou ler etiqueta sem sair da lista. | Abrir junto ao botão, apenas com opções disponíveis. Manter os atalhos principais visíveis na tela inicial. Ao fechar, devolver o foco ao botão. |
+| Carregar e revelar | Na leitura da etiqueta (3.2.2), revelar o endereço para conferência assim que o reconhecimento local terminar. | Manter o enquadramento estável. Em caso de falha, oferecer digitação. Nunca atrasar o resultado para completar uma animação. |
+| Busca que abre | Na revisão (3.2.4), localizar rua ou número em uma lista longa sem ocupar a tela o tempo todo. | Expandir no cabeçalho, focar o campo, manter uma saída visível e recuperar a posição da lista ao fechar. |
+| Aba deslizante | Em mapa e otimização (3.3), alternar entre o resumo e a lista de paradas sem perder a região do mapa. | Painel inferior com posições definidas, alça, botão de expandir/recolher e estado anunciado ao leitor de tela. |
+| Balão com peso | No mapa (3.3), associar o endereço e o número da parada ao marcador selecionado. | O balão se acomoda uma vez junto ao pino, sem oscilar com o GPS nem cobrir a próxima manobra. Fechar ao trocar a seleção. |
+| Segurar para confirmar | Na execução (3.4), evitar marcar uma entrega por engano, com o veículo parado. | Exibir instrução e avanço. Soltar antes do fim cancela. Oferecer confirmação por toque em duas etapas e uma alternativa acessível. Preservar a reautenticação de conta. |
+
+Validar os dois temas, texto ampliado, toque cancelado, leitor de tela e movimento reduzido em cada fluxo.
+Testar em aparelho físico antes de aprovar o uso em campo.
+
 ## 3. Temas (`theme.dart`)
 `TdThemes.light()` e `TdThemes.dark()` montam o `ThemeData` (Material 3) com os tokens, e `TdTheme` (`ThemeExtension`)
 expõe as cores que o `ColorScheme` não tem. O app usa o modo **Claro** por padrão, mesmo em aparelhos no modo

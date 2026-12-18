@@ -2,11 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../theme.dart';
+import '../tokens.dart';
 import 'haptics.dart';
 
 /// Ação principal da tela (verde-limão, texto escuro). Uma por tela. Ocupa a largura disponível.
 /// `onPressed == null` desabilita; [loading] desabilita e mostra progresso mantendo o rótulo para leitores de tela.
-class TdPrimaryButton extends StatelessWidget {
+class TdPrimaryButton extends StatefulWidget {
   const TdPrimaryButton({required this.label, required this.onPressed, this.loading = false, this.icon, super.key});
 
   final String label;
@@ -15,16 +16,64 @@ class TdPrimaryButton extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: FilledButton(
-      onPressed: loading || onPressed == null
-          ? null
-          : () {
-              TdHapticsScope.lightImpact(context);
-              onPressed!();
-            },
-      child: _ButtonContent(label: label, icon: icon, loading: loading),
+  State<TdPrimaryButton> createState() => _TdPrimaryButtonState();
+}
+
+class _TdPrimaryButtonState extends State<TdPrimaryButton> with SingleTickerProviderStateMixin {
+  final _states = WidgetStatesController();
+  late final _scale = AnimationController.unbounded(vsync: this, value: 1);
+  bool _pressed = false;
+  bool _reduceMotion = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_onStateChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion) _scale.value = 1;
+  }
+
+  void _onStateChanged() {
+    // Usa a pressão do próprio botão. Rolagem e cancelamento também soltam a mola.
+    final pressed = _states.value.contains(WidgetState.pressed);
+    if (pressed == _pressed) return;
+    _pressed = pressed;
+    if (_reduceMotion) return;
+    _scale.animateTo(
+      pressed ? 0.97 : 1,
+      duration: pressed ? TdMotion.quick : TdMotion.standard,
+      curve: pressed ? Curves.easeOut : Curves.easeOutBack,
+    );
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    _scale.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _scale,
+    builder: (context, child) => Transform.scale(scale: _scale.value, transformHitTests: false, child: child),
+    child: SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        statesController: _states,
+        onPressed: widget.loading || widget.onPressed == null
+            ? null
+            : () {
+                TdHapticsScope.lightImpact(context);
+                widget.onPressed!();
+              },
+        child: _ButtonContent(label: widget.label, icon: widget.icon, loading: widget.loading),
+      ),
     ),
   );
 }
@@ -98,24 +147,33 @@ class _ButtonContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Flexible(child: Text(label, textAlign: TextAlign.center));
+    final Widget leading;
     if (loading) {
       final color = DefaultTextStyle.of(context).style.color;
-      return Semantics(
-        label: AppLocalizations.of(context).commonLoading,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2, color: color)),
-            const SizedBox(width: 12),
-            text,
-          ],
+      leading = Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: SizedBox.square(
+          dimension: 18,
+          child: MediaQuery.disableAnimationsOf(context)
+              ? Icon(Icons.hourglass_empty, size: 18, color: color)
+              : CircularProgressIndicator(strokeWidth: 2, color: color),
         ),
       );
+    } else if (icon != null) {
+      leading = Padding(padding: const EdgeInsets.only(right: 8), child: Icon(icon, size: 20));
+    } else {
+      leading = const SizedBox.shrink();
     }
-    if (icon == null) {
-      return Text(label, textAlign: TextAlign.center);
-    }
-    return Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 20), const SizedBox(width: 8), text]);
+    return Semantics(
+      liveRegion: loading,
+      label: loading ? AppLocalizations.of(context).commonLoading : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSize(duration: TdMotion.of(context, TdMotion.quick), curve: Curves.easeOut, child: leading),
+          Flexible(child: Text(label, textAlign: TextAlign.center)),
+        ],
+      ),
+    );
   }
 }

@@ -66,6 +66,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
+| 2026-12-17 | 3.1.4 | O botão principal responde à pressão e os botões mostram a espera sem perder o texto. Com movimento reduzido, a espera usa um ícone estático. | `feat(mobile): adiciona resposta elástica e progresso nos botões` |
 | 2026-12-17 | 3.1.4 | O app abre em modo claro para facilitar o uso durante o dia. Em Ajustes → Aparência, é possível escolher Escuro ou Igual ao sistema. O app respeita a opção já salva no aparelho. | `feat(mobile): usa o tema claro por padrão` |
 | 2026-12-17 | 3.1.4 | Documentação: ADR-0010, contratos, modelo de dados, ameaças, privacidade (exclusão e exportação), design system, plano mobile, capturas reais em `docs/handoff/evidence/ciclo-3.1.4/` e handoff da CTO REVIEW 010 | `docs: ciclo 3.1.4…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.1.4 | Correção no app: um campo vazio (`null`) vindo do servidor derrubava telas como a de sessões; achado por um teste do app contra o backend real | `3a78209` |
