@@ -320,4 +320,32 @@ void main() {
     final result = await routes.commit(first.id!, batchId);
     expect(result.parcelsCreated, 2);
   });
+
+  test('CTO 012 A2: lote sem encomenda ativa não fica pronto nem é associado', () async {
+    final email = 'a2-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    final token = (await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password),
+    )).accessToken!;
+    final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token');
+    final imports = ImportsRepository(api);
+    final routes = RoutesRepository(api);
+    final route = await routes.create(DateTime.now(), idempotencyKey: newIntentKey());
+
+    var batch = await imports.create(
+      'Pedido: SINT-0201 | Logradouro: Avenida Paulista | Número: 1578 | Cidade: São Paulo | UF: SP | CEP: 01310200',
+    );
+    batch = await imports.ignoreLine(batch.id!, 1, version: batch.version);
+    expect(batch.readyToCommit, isFalse);
+    expect(batch.blockers, contains('NO_ACTIVE_LINES'));
+    final refused = await routes
+        .commit(route.id!, batch.id!)
+        .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
+    expect(refused, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_NOT_READY'));
+    expect((await imports.get(batch.id!)).committedRouteId, isNull);
+  });
 }

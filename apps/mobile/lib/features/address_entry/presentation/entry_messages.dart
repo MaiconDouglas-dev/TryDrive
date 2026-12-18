@@ -35,6 +35,7 @@ String? geoMessage(AppLocalizations l10n, GeoStatus? status) => switch (status) 
 String blockerMessage(AppLocalizations l10n, String code) => switch (code) {
   'LOCATION_PENDING' => l10n.blockerLocationPending,
   'GROUP_NOT_CONFIRMED' => l10n.blockerGroupNotConfirmed,
+  'NO_ACTIVE_LINES' => l10n.blockerNoActiveLines,
   _ => l10n.blockerNotReady,
 };
 

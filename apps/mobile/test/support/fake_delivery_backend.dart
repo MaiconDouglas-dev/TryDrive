@@ -31,6 +31,13 @@ class FakeDeliveryBackend {
   /// `Idempotency-Key` de `POST /routes` → rota criada (repetir a chave devolve a mesma rota).
   final Map<String, String> routeKeys = {};
 
+  /// Linhas que o servidor deixa sem grupo (viram paradas individuais e contam em `stats.stops`).
+  Set<int> ungroupedLines = {};
+
+  /// Lote sem encomenda ativa fica bloqueado (`NO_ACTIVE_LINES`), como no servidor depois da CTO REVIEW 012.
+  /// Falso reproduz o servidor antigo, que o dava como pronto.
+  bool emptyBlocker = true;
+
   /// Resposta pontual: devolva algo para substituir o comportamento normal, ou null para seguir.
   Future<ResponseBody?> Function(RequestOptions request)? override;
 
@@ -89,6 +96,10 @@ class FakeDeliveryBackend {
       }
       if (batch['committedRouteId'] != null) {
         return problem(409, 'IMPORT_ALREADY_COMMITTED');
+      }
+      final view = _batch(commit.group(2)!);
+      if (view['readyToCommit'] != true) {
+        return problem(409, 'IMPORT_NOT_READY', extra: {'blockers': view['blockers']});
       }
       batch['committedRouteId'] = route['id'];
       final groups = (batch['stopGroups'] as List).length;
@@ -207,11 +218,19 @@ class FakeDeliveryBackend {
     final needsReview = lines.any((l) => l['status'] == 'NEEDS_REVIEW');
     // Mesmo logradouro + número = mesma parada (como a chave textual confirmada pela geocodificação).
     final groups = <String, List<int>>{};
+    final ungrouped = lines.where((l) => ungroupedLines.contains(l['lineNo'])).length;
     for (final l in lines) {
+      if (ungroupedLines.contains(l['lineNo'])) {
+        continue;
+      }
       final f = l['fields'] as Map;
       groups.putIfAbsent('${f['street']}|${f['number']}', () => []).add(l['lineNo'] as int);
     }
-    final blockers = [if (needsReview) 'IMPORT_NOT_READY', if (unlocated && !pending) 'LOCATION_PENDING'];
+    final blockers = [
+      if (needsReview) 'IMPORT_NOT_READY',
+      if (unlocated && !pending) 'LOCATION_PENDING',
+      if (emptyBlocker && lines.isEmpty) 'NO_ACTIVE_LINES',
+    ];
     b['stopGroups'] = [
       for (final (i, g) in groups.values.indexed)
         {'stopGroup': i + 1, 'lineNos': g, 'parcels': g.length, 'basis': g.length > 1 ? 'GEO_CONFIRMED' : 'SINGLE'},
@@ -225,7 +244,7 @@ class FakeDeliveryBackend {
         'warnings': 0,
         'needsReview': 0,
         'ignored': all.length - lines.length,
-        'stops': groups.length,
+        'stops': groups.length + ungrouped,
       },
       'readyToCommit': !pending && blockers.isEmpty && b['committedRouteId'] == null,
       'blockers': pending ? <String>[] : blockers,

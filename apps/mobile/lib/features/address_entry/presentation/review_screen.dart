@@ -166,17 +166,61 @@ class ReviewScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final batch = state.batch!;
     final lines = batch.lines ?? const <LineResponse>[];
-    final ready = batch.readyToCommit == true;
+    final empty = state.activeLines == 0;
+    final ready = batch.readyToCommit == true && !empty;
     final blockers = batch.blockers ?? const <String>[];
     final failed = lines.any((l) => l.geo?.status == GeoStatus.failed);
     final entry = ref.read(addressEntryProvider.notifier);
     final committing = state.phase == EntryPhase.committing;
     final parcels = lines.where((l) => l.resolution != LineResponseResolution.ignored).length;
-    final stops = batch.stopGroups?.length ?? batch.stats?.stops ?? 0;
+    // stats.stops inclui as linhas sem grupo (paradas individuais); stopGroups não.
+    final stops = batch.stats?.stops ?? batch.stopGroups?.length ?? 0;
+    final checking = state.sync == BatchSync.checking || state.correcting;
+    final pending = state.pendingCorrection;
     return [
-      Text(l10n.entrySummary(lines.length, stops, parcels), style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: TdSpace.md),
-      if (ready)
+      if (!empty) Text(l10n.entrySummary(lines.length, stops, parcels), style: Theme.of(context).textTheme.titleMedium),
+      if (!empty) const SizedBox(height: TdSpace.md),
+      // Conferência do lote depois de uma resposta perdida (CTO REVIEW 012, A1).
+      if (checking && state.sync == BatchSync.checking) ...[
+        TdLoadingIndicator(label: l10n.entryBatchChecking),
+        const SizedBox(height: TdSpace.md),
+      ] else if (state.sync == BatchSync.failed) ...[
+        TdInlineMessage.warning(l10n.entryBatchCheckFailed),
+        const SizedBox(height: TdSpace.sm),
+        TdSecondaryButton(label: l10n.entryBatchCheckAgain, icon: Icons.refresh, onPressed: entry.resyncBatch),
+        const SizedBox(height: TdSpace.md),
+      ] else ...[
+        if (pending != null) ...[
+          TdInlineMessage.warning(l10n.entryCorrectionNotSaved(_position(state, pending.lineNo))),
+          const SizedBox(height: TdSpace.sm),
+          TdSecondaryButton(
+            label: l10n.entryCorrectionRetry,
+            icon: Icons.refresh,
+            onPressed: checking ? null : entry.retryPendingCorrection,
+          ),
+          const SizedBox(height: TdSpace.md),
+        ],
+        if (state.reviewAgain && !empty) ...[
+          TdInlineMessage.warning(l10n.entryBatchChanged),
+          const SizedBox(height: TdSpace.sm),
+          TdSecondaryButton(
+            label: l10n.entryBatchReviewed,
+            icon: Icons.fact_check_outlined,
+            onPressed: checking ? null : entry.acknowledgeReview,
+          ),
+          const SizedBox(height: TdSpace.md),
+        ],
+      ],
+      if (empty) ...[
+        // Lote sem encomenda ativa: nada a confirmar (CTO REVIEW 012, A2).
+        TdInlineMessage.info(l10n.entryEmptyBatch),
+        const SizedBox(height: TdSpace.md),
+        TdPrimaryButton(
+          label: l10n.entryAddAddresses,
+          icon: Icons.add,
+          onPressed: committing ? null : () => context.pushReplacement(AppRoutes.entryPaste),
+        ),
+      ] else if (ready)
         TdInlineMessage.success(l10n.entryReadyTitle)
       else ...[
         TdInlineMessage.warning(l10n.entryBlockedTitle),
@@ -216,7 +260,9 @@ class ReviewScreen extends ConsumerWidget {
         const SizedBox(height: TdSpace.sm),
       ],
       if (ready) ...[_ConfirmSection(committing: committing), const SizedBox(height: TdSpace.sm)],
-      if (!ready)
+      if (empty)
+        const SizedBox.shrink()
+      else if (!ready)
         TdPrimaryButton(
           label: l10n.entryFixInText,
           icon: Icons.edit_note,
@@ -344,18 +390,24 @@ class _ConfirmSection extends ConsumerWidget {
       null => false,
     };
     // Sem escolha explícita: lista vazia = rota nova; uma rota só = ela (ambas aparecem marcadas antes do toque).
+    // Depois que um destino deixou de valer, nada é marcado sozinho (CTO REVIEW 012, A2).
+    final invalidated = state.targetInvalidated;
     final String? selectedId;
     final bool selectedNew;
     if (explicit != null) {
       selectedId = !stale && explicit is ExistingRouteTarget ? explicit.routeId : null;
       selectedNew = !stale && explicit is NewRouteTarget;
+    } else if (invalidated) {
+      selectedId = null;
+      selectedNew = false;
     } else {
       selectedId = listReady && routes.length == 1 ? routes.single.id : null;
       selectedNew = listReady && routes.isEmpty;
     }
-    final canConfirm = (listReady || committing) && !stale && (selectedId != null || selectedNew);
+    final canConfirm =
+        (listReady || committing) && !stale && (selectedId != null || selectedNew) && (state.confirmable || committing);
     final createNew = selectedNew || (selectedId == null && routes.isEmpty);
-    final showChoices = routes.isNotEmpty || stale;
+    final showChoices = routes.isNotEmpty || stale || (invalidated && listReady);
 
     void confirm() {
       if (explicit == null) {
@@ -404,7 +456,7 @@ class _ConfirmSection extends ConsumerWidget {
           TdInlineMessage.info(l10n.entryNoRouteToday),
           const SizedBox(height: TdSpace.md),
         ],
-        if (stale) ...[
+        if (stale || (invalidated && explicit == null && state.failure == null)) ...[
           TdInlineMessage.warning(l10n.entryTargetGone),
           const SizedBox(height: TdSpace.md),
         ] else if (listReady && selectedId == null && !selectedNew) ...[
@@ -420,6 +472,12 @@ class _ConfirmSection extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Posição (1, 2, …) da linha [lineNo] no rascunho, como a pessoa a vê; o próprio número quando não há correspondência.
+int _position(AddressEntryState state, int lineNo) {
+  final i = state.lineNos?.indexOf(lineNo) ?? -1;
+  return i >= 0 ? i + 1 : lineNo;
 }
 
 String routeSubtitleShort(AppLocalizations l10n, RouteSummary route) {

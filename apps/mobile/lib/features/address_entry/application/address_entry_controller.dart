@@ -68,6 +68,26 @@ final class NewRouteTarget extends EntryTarget {
   int get hashCode => Object.hash(key, day);
 }
 
+/// Correção de linha pedida e ainda não confirmada pelo servidor ('' = tirar a linha).
+class PendingCorrection {
+  const PendingCorrection({required this.lineNo, required this.text});
+
+  final int lineNo;
+  final String text;
+}
+
+/// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
+enum BatchSync {
+  /// Sim (última resposta recebida).
+  inSync,
+
+  /// Uma mudança pode ter sido gravada sem resposta: consultando o mesmo lote.
+  checking,
+
+  /// A consulta falhou: a cópia local pode estar velha; nada é confirmado até conferir.
+  failed,
+}
+
 /// Resultado real da confirmação, como o servidor o informou.
 class CommitOutcome {
   const CommitOutcome({
@@ -103,6 +123,10 @@ class AddressEntryState {
     this.createUncertain = false,
     this.retryingLocate = false,
     this.correcting = false,
+    this.pendingCorrection,
+    this.sync = BatchSync.inSync,
+    this.reviewAgain = false,
+    this.targetInvalidated = false,
     this.outcome,
   });
 
@@ -133,11 +157,37 @@ class AddressEntryState {
 
   /// Correção de uma linha no mesmo lote em andamento.
   final bool correcting;
+
+  /// Correção que o servidor ainda não confirmou (resposta perdida ou conflito de versão).
+  final PendingCorrection? pendingCorrection;
+
+  final BatchSync sync;
+
+  /// O lote foi atualizado a partir do servidor depois de uma resposta perdida: a pessoa precisa conferir de novo.
+  final bool reviewAgain;
+
+  /// O destino escolhido deixou de valer (rota sumiu): a tela não marca nenhum destino sozinha.
+  final bool targetInvalidated;
   final CommitOutcome? outcome;
 
   DraftPreview get preview => DraftPreview.of(text);
   bool get hasDraft => text.trim().isNotEmpty || batch != null;
-  bool get busy => phase == EntryPhase.submitting || phase == EntryPhase.committing || correcting;
+  bool get busy =>
+      phase == EntryPhase.submitting || phase == EntryPhase.committing || correcting || sync == BatchSync.checking;
+
+  /// Linhas do lote que viram encomenda.
+  int get activeLines =>
+      (batch?.lines ?? const <LineResponse>[]).where((l) => l.resolution != LineResponseResolution.ignored).length;
+
+  /// O que está na tela pode ser confirmado: o servidor diz pronto, há encomenda, a cópia é a do servidor e foi
+  /// conferida, e não há correção pendente.
+  bool get confirmable =>
+      batch?.readyToCommit == true &&
+      activeLines > 0 &&
+      sync == BatchSync.inSync &&
+      !reviewAgain &&
+      pendingCorrection == null &&
+      !correcting;
 
   /// Dá para corrigir linhas no mesmo lote (o rascunho corresponde ao lote linha a linha).
   bool get canCorrectInBatch =>
@@ -157,6 +207,11 @@ class AddressEntryState {
     bool? createUncertain,
     bool? retryingLocate,
     bool? correcting,
+    PendingCorrection? pendingCorrection,
+    bool clearPending = false,
+    BatchSync? sync,
+    bool? reviewAgain,
+    bool? targetInvalidated,
     CommitOutcome? outcome,
     bool clearOutcome = false,
   }) => AddressEntryState(
@@ -170,6 +225,10 @@ class AddressEntryState {
     createUncertain: createUncertain ?? this.createUncertain,
     retryingLocate: retryingLocate ?? this.retryingLocate,
     correcting: correcting ?? this.correcting,
+    pendingCorrection: clearBatch || clearPending ? null : pendingCorrection ?? this.pendingCorrection,
+    sync: clearBatch ? BatchSync.inSync : sync ?? this.sync,
+    reviewAgain: clearBatch ? false : reviewAgain ?? this.reviewAgain,
+    targetInvalidated: targetInvalidated ?? this.targetInvalidated,
     outcome: clearOutcome ? null : outcome ?? this.outcome,
   );
 }
@@ -201,6 +260,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   /// Muda a cada envio, descarte, troca de rascunho ou de conta: respostas de uma etapa anterior são ignoradas.
   int _epoch = 0;
+
+  /// Muda a cada correção ou consulta de conferência: só a resposta da mais recente vale.
+  int _syncSeq = 0;
 
   ImportsRepository get _imports => ref.read(importsRepositoryProvider);
   RoutesRepository get _routes => ref.read(routesRepositoryProvider);
@@ -266,7 +328,12 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     if (state.busy) {
       return;
     }
-    state = state.copyWith(target: ExistingRouteTarget(routeId), createUncertain: false, clearFailure: true);
+    state = state.copyWith(
+      target: ExistingRouteTarget(routeId),
+      createUncertain: false,
+      targetInvalidated: false,
+      clearFailure: true,
+    );
   }
 
   /// Escolhe criar uma rota nova no dia [day]. Repetir a escolha já feita mantém a mesma intenção (e a mesma chave);
@@ -282,16 +349,17 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     state = state.copyWith(
       target: NewRouteTarget(key: newIntentKey(), day: day),
       createUncertain: false,
+      targetInvalidated: false,
       clearFailure: true,
     );
   }
 
   /// Esquece o destino (ele deixou de valer: rota sumiu ou o dia mudou).
   void clearTarget() {
-    if (state.busy || state.target == null) {
+    if (state.busy || (state.target == null && !state.targetInvalidated)) {
       return;
     }
-    state = state.copyWith(clearTarget: true, createUncertain: false);
+    state = state.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: false);
   }
 
   /// Descarta tudo (rascunho, lote e consulta). O lote não usado fica no servidor até a retenção apagá-lo.
@@ -373,6 +441,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   /// Corrige a linha [lineNo] do lote no próprio lote (CTO REVIEW 011-R1, item 5): texto vazio tira a linha da rota
   /// (`IGNORED`, guardada no servidor); outro texto é relido pelo servidor (`FIXED`). O rascunho acompanha.
+  ///
+  /// Resposta perdida ou conflito de versão (CTO REVIEW 012, A1): a correção pretendida fica guardada, a confirmação
+  /// é bloqueada e o mesmo lote é consultado; nada é reenviado sozinho.
   Future<void> correctLine(int lineNo, String text) async {
     final batch = state.batch;
     final lineNos = state.lineNos;
@@ -387,12 +458,13 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
     _stopPolling();
     final epoch = _epoch;
+    final seq = ++_syncSeq;
     state = state.copyWith(correcting: true, clearFailure: true, stalled: false);
     try {
       final updated = clean.isEmpty
           ? await _imports.ignoreLine(batch!.id!, lineNo, version: batch.version)
           : await _imports.fixLine(batch!.id!, lineNo, clean, version: batch.version);
-      if (epoch != _epoch || updated.id != state.batch?.id) {
+      if (epoch != _epoch || seq != _syncSeq || updated.id != state.batch?.id) {
         return;
       }
       final nos = [...lineNos];
@@ -402,18 +474,132 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       } else {
         draft[index] = clean;
       }
-      state = state.copyWith(text: draft.join('\n'), lineNos: nos, correcting: false);
+      state = state.copyWith(text: draft.join('\n'), lineNos: nos, correcting: false, clearPending: true);
       _applyBatch(updated);
     } on ApiFailure catch (failure) {
-      if (epoch != _epoch) {
+      if (epoch != _epoch || seq != _syncSeq) {
         return;
       }
-      state = state.copyWith(correcting: false, failure: failure);
-      if (state.phase == EntryPhase.verifying) {
-        _schedule();
+      final uncertain = failure is TimeoutFailure || failure is NetworkFailure || failure is ServerFailure;
+      final conflict = failure is ConflictFailure && failure.code == 'VERSION_CONFLICT';
+      if (!uncertain && !conflict) {
+        // O servidor recusou: nada mudou no lote.
+        state = state.copyWith(correcting: false, failure: failure);
+        if (state.phase == EntryPhase.verifying) {
+          _schedule();
+        }
+        return;
       }
+      state = state.copyWith(
+        correcting: false,
+        pendingCorrection: PendingCorrection(lineNo: lineNo, text: clean),
+        sync: BatchSync.checking,
+      );
+      await _resync(epoch);
     }
   }
+
+  /// "Salvar correção de novo": reenvia a correção pendente, a pedido, com a versão atual do lote.
+  Future<void> retryPendingCorrection() async {
+    final pending = state.pendingCorrection;
+    if (pending == null || state.sync != BatchSync.inSync) {
+      return;
+    }
+    await correctLine(pending.lineNo, pending.text);
+  }
+
+  /// "Conferir de novo": consulta o mesmo lote depois de uma falha na conferência.
+  Future<void> resyncBatch() async {
+    if (state.batch?.id == null || state.sync == BatchSync.checking || state.busy) {
+      return;
+    }
+    state = state.copyWith(sync: BatchSync.checking, clearFailure: true);
+    await _resync(_epoch);
+  }
+
+  /// A pessoa conferiu as linhas atualizadas.
+  void acknowledgeReview() {
+    if (state.sync == BatchSync.inSync) {
+      state = state.copyWith(reviewAgain: false);
+    }
+  }
+
+  Future<void> _resync(int epoch) async {
+    final id = state.batch?.id;
+    if (id == null) {
+      return;
+    }
+    final seq = ++_syncSeq;
+    try {
+      final fresh = await _imports.get(id);
+      if (epoch != _epoch || seq != _syncSeq || fresh.id != state.batch?.id) {
+        return;
+      }
+      _reconcile(fresh);
+    } on ApiFailure catch (failure) {
+      if (epoch != _epoch || seq != _syncSeq) {
+        return;
+      }
+      state = state.copyWith(sync: BatchSync.failed, failure: failure);
+    }
+  }
+
+  /// Ajusta o rascunho ao lote do servidor: linhas tiradas lá saem daqui (e nunca voltam), uma correção pendente que
+  /// o servidor gravou entra no rascunho, e a que não gravou continua pendente. Exige nova conferência.
+  void _reconcile(BatchResponse fresh) {
+    final old = state.batch!;
+    final pending = state.pendingCorrection;
+    final oldLines = {for (final l in old.lines ?? const <LineResponse>[]) l.lineNo: l};
+    final freshLines = {for (final l in fresh.lines ?? const <LineResponse>[]) l.lineNo: l};
+    final draft = state.preview.lines.map((l) => l.text).toList();
+    final nos = [...?state.lineNos];
+    for (var i = nos.length - 1; i >= 0; i--) {
+      final line = freshLines[nos[i]];
+      if (line == null || line.resolution == LineResponseResolution.ignored) {
+        if (i < draft.length) {
+          draft.removeAt(i);
+        }
+        nos.removeAt(i);
+      }
+    }
+    var applied = false;
+    if (pending != null) {
+      final now = freshLines[pending.lineNo];
+      if (pending.text.isEmpty) {
+        applied = now == null || now.resolution == LineResponseResolution.ignored;
+      } else {
+        final before = oldLines[pending.lineNo];
+        applied =
+            now != null &&
+            now.resolution == LineResponseResolution.fixed &&
+            (before?.resolution != LineResponseResolution.fixed || !_sameFields(before?.fields, now.fields));
+        final i = nos.indexOf(pending.lineNo);
+        if (applied && i >= 0 && i < draft.length) {
+          draft[i] = pending.text;
+        }
+      }
+    }
+    final active = (fresh.lines ?? const <LineResponse>[]).where((l) => l.resolution != LineResponseResolution.ignored);
+    state = state.copyWith(
+      text: draft.join('\n'),
+      // Sem correspondência linha a linha, a correção no mesmo lote fica indisponível (resta corrigir pelo texto).
+      lineNos: active.length == nos.length && draft.length == nos.length ? nos : const [],
+      sync: BatchSync.inSync,
+      reviewAgain: true,
+      clearPending: applied || pending == null,
+    );
+    _applyBatch(fresh);
+  }
+
+  static bool _sameFields(Fields? a, Fields? b) =>
+      a?.street == b?.street &&
+      a?.number == b?.number &&
+      a?.complement == b?.complement &&
+      a?.district == b?.district &&
+      a?.city == b?.city &&
+      a?.state == b?.state &&
+      a?.postalCode == b?.postalCode &&
+      a?.parcelId == b?.parcelId;
 
   void _applyBatch(BatchResponse batch) {
     final pending = isLocating(batch);
@@ -512,15 +698,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   Future<void> confirm(DateTime day) async {
     final batch = state.batch;
     final target = state.target;
-    if (state.busy ||
-        state.phase != EntryPhase.reviewed ||
-        batch?.id == null ||
-        batch!.readyToCommit != true ||
-        target == null) {
+    if (state.busy || state.phase != EntryPhase.reviewed || batch?.id == null || !state.confirmable || target == null) {
       return;
     }
     if (target is NewRouteTarget && target.day != day) {
-      state = state.copyWith(clearTarget: true, createUncertain: false);
+      state = state.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: true);
       return;
     }
     final epoch = _epoch;
@@ -537,7 +719,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         routeId = created;
     }
     try {
-      final outcome = await _commit(routeId, batch.id!);
+      final outcome = await _commit(routeId, batch!.id!);
       if (epoch != _epoch) {
         return;
       }
@@ -579,6 +761,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         createUncertain: uncertain,
         // A intenção não vale mais (rota arquivada ou chave de outro pedido): exige escolher de novo.
         clearTarget: stale,
+        targetInvalidated: stale ? true : null,
       );
       if (uncertain || stale) {
         ref.invalidate(todayRoutesProvider);
@@ -591,7 +774,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     var next = state.copyWith(phase: EntryPhase.reviewed, failure: failure);
     if (failure is NotFoundFailure) {
       // A rota sumiu (arquivada em outro aparelho): esquece a escolha; o lote continua intacto.
-      next = next.copyWith(clearTarget: true, createUncertain: false);
+      next = next.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: true);
       ref.invalidate(todayRoutesProvider);
     }
     state = next;
@@ -634,7 +817,8 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       return CommitOutcome(
         routeId: routeId,
         routeName: route?.name,
-        stops: batch.stopGroups?.length ?? batch.stats?.stops ?? 0,
+        // stats.stops inclui as linhas sem grupo (paradas individuais); stopGroups não.
+        stops: batch.stats?.stops ?? batch.stopGroups?.length ?? 0,
         parcels: used,
         mergedIntoExistingStops: 0,
         reconciled: true,
