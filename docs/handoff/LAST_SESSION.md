@@ -1,102 +1,118 @@
-# HANDOFF — CHATGPT CTO · ciclo 3.2.1
+# HANDOFF — CHATGPT CTO · correções do ciclo 3.2.1 (CTO REVIEW 011-R1)
 
-_Sessão de 2026-12-17/18 · Branch `feat/home-entrada-enderecos` (a partir de `878458f`, a `main` com o 3.1.4 e o
-PR #1) · **sem push** (aguarda PO). Handoff anterior: `SESSION_2026-12-17_FASE3_CICLO3_1_4.md`._
+_Sessão de 2026-12-18 · Branch local `fix/confirmacao-rotas-3-2-1`, criada a partir da `main` em `b283181` (nenhuma
+mudança posterior na `main`) · **sem push** (aguarda o PO). Handoff anterior:
+`SESSION_2026-12-18_FASE3_CICLO3_2_1.md`. O ciclo 3.2.2 (câmera e OCR) **não** foi iniciado._
 
-**Projeto:** Delivery Intelligence / TryDrive (nomes provisórios).
+**Objetivo:** corrigir o fluxo de importação e confirmação de rotas do 3.2.1. Cada cenário foi reproduzido antes da
+correção com um teste de regressão que falhava no código de `b283181`.
 
-**Fase atual:** Fase 3 — Mobile MVP, ciclo **3.2.1 — Home e entrada de endereços** (CTO REVIEW 011).
+## 1. Reproduções (antes) e resultado (depois)
 
-**Objetivo:** trocar a tela provisória "Sessão ativa" por uma Home real do dia e permitir digitar ou colar
-endereços, verificá-los pela importação do servidor e adicioná-los a uma rota, sem mapa, otimização nem execução.
+Arquivo: `apps/mobile/test/features/address_entry/confirmation_regression_test.dart` (17 testes, dados sintéticos).
+"Antes" rodou numa worktree temporária em `b283181`, com o mesmo teste e o mesmo servidor falso; a worktree foi
+removida depois.
 
-## 1. O que foi implementado
+| # | Cenário | Antes (`b283181`) | Depois |
+|---|---|---|---|
+| 1a | Resposta da criação de A perdida; rota B criada em outro aparelho | ❌ lote enviado a B (inferência por diferença na lista) | ✅ nada associado; nova tentativa com a mesma chave devolve A |
+| 1b | Gravação tardia + falha da consulta + nova tentativa | ❌ 2 rotas | ✅ 1 rota (a gravação tardia é a mesma intenção) |
+| 2a | Lista do dia com erro | ❌ "Criar rota e adicionar" habilitado sem a lista | ✅ bloqueado, com mensagem e "Tentar de novo" |
+| 2b | A criada, associação falhou, pessoa escolhe "Nova rota" | ❌ lote foi para A (a escolha foi ignorada) | ✅ outra rota, com outra chave |
+| 2c | Rota escolhida arquivada em outro aparelho | ❌ troca silenciosa para a outra rota do dia | ✅ "A rota escolhida não está mais disponível…", botão bloqueado |
+| 2d | Virada do dia durante a conferência | ❌ passava a criar rota do dia 18 sem escolha | ✅ exige nova escolha |
+| 3a | Rascunho após o sucesso, antes de qualquer toque | ❌ texto continuava no estado | ✅ vazio (texto, lote, destino, tentativa) |
+| 3b | Seta / voltar nativo e nova colagem | ❌ o texto antigo reaparecia | ✅ campo vazio |
+| 3b' | "Voltar ao início" | ✅ já limpava | ✅ |
+| 3c | Sucesso com o app em segundo plano | ❌ texto continuava | ✅ vazio |
+| 3d | Troca de conta com resposta atrasada | ✅ já coberto (geração da sessão) | ✅ e sem resultado da outra conta |
+| 4a | Dois toques rápidos em "Tentar localizar de novo" | ❌ 2 pedidos | ✅ 1 pedido; botão em andamento |
+| 4b | Falha e depois nova tentativa | ✅ já funcionava | ✅ |
+| 4c | Descarte durante a espera | ✅ já funcionava | ✅ |
+| 5a | Corrigir e tirar linhas na conferência | ❌ impossível sem criar lote novo | ✅ `PUT` no mesmo lote; 1 `POST /imports` |
+| 5b | `IMPORT_LIMIT_REACHED` | ✅ mensagem e rascunho preservados | ✅ |
 
-| Área | Entrega |
+Saída "antes": 12 falhas, 5 aprovados. Saída "depois": 17 aprovados.
+
+O teste antigo "timeout ao criar a rota: acha a rota criada" esperava a associação por inferência. Esse comportamento
+foi retirado de propósito: o teste agora exige que nada seja associado e que o segundo toque use a mesma rota.
+
+## 2. O que mudou
+
+**Backend**
+- `POST /routes` aceita `Idempotency-Key` opcional. A migração V18 adiciona `route.idempotency_key` e
+  `request_fingerprint`, com índice único parcial `(user_id, idempotency_key)`. O código segue o padrão das transições
+  de encomenda: quem perde a corrida reavalia numa transação nova.
+  - Mesma chave e mesmo corpo: a mesma rota.
+  - Corpo diferente: 409 `IDEMPOTENCY_KEY_REUSED`.
+  - Rota da chave arquivada: 404.
+  - Sem chave: nada muda para clientes antigos.
+- `PUT /imports/{id}/lines/{lineNo}` aceita `text` com `FIXED`: o servidor relê a linha com o mesmo leitor da colagem e
+  recalcula os problemas. Um texto ainda incompleto continua `NEEDS_REVIEW`, e o `raw` original fica guardado.
+- `docs/api/openapi.json` foi exportado e o cliente Dart regenerado com `tool/generate_api.sh`. Só mudaram
+  `route_client.dart` (parâmetro `idempotencyKey`) e `resolve_request.dart` (campo `text`). Nenhuma edição manual.
+
+**App** (`address_entry_controller.dart`, `review_screen.dart`, `home_screen.dart`, repositórios, l10n)
+- **Destino:** `EntryTarget` selado com dois casos, `ExistingRouteTarget(routeId)` e `NewRouteTarget(key, day)`; null
+  significa "sem escolha".
+  - Saíram `newRouteChoice`, `createdRouteId`, `_routesBeforeCreate` e `_routeCreatedSince`.
+  - Escolher "Nova rota" a partir de outro destino gera uma chave nova; repetir a mesma escolha mantém a chave.
+- **Criação da rota:**
+  - Criada, a rota vira `ExistingRouteTarget`, e uma nova tentativa usa A.
+  - Sem resposta (timeout, rede, 5xx): o destino e a chave ficam, e aparece "Não deu para confirmar se a rota foi
+    criada. Toque de novo: a mesma rota será usada, sem duplicar.".
+  - 404 ou `IDEMPOTENCY_KEY_REUSED`: o destino é esquecido e a pessoa escolhe de novo.
+- **Tela de confirmação:**
+  - Lista carregando ou com erro: confirmação bloqueada, com "Tentar de novo".
+  - Destino que deixou de valer (rota fora da lista, outro dia): mensagem e botão bloqueado.
+  - Sem escolha explícita, o que aparece marcado (lista vazia → nova; uma rota só → ela) é gravado como escolha no
+    toque, antes de confirmar.
+- **Sucesso:** o controlador troca o estado inteiro por `AddressEntryState(phase: done, outcome: …)`. A limpeza não
+  depende mais do botão.
+- **Localização:** `retryGeocoding` com `retryingLocate`: um pedido por vez, e a resposta só vale para o mesmo lote e a
+  mesma etapa.
+- **Correção no mesmo lote:** `lineNos` liga cada linha do rascunho à `lineNo` do lote.
+  - Tocar numa linha da conferência abre o diálogo de edição. Texto novo → `FIXED` + `text`; "Remover" → `IGNORED`
+    (a linha continua guardada no servidor).
+  - O rascunho acompanha a mudança, a versão do lote protege contra edição concorrente, e linhas `IGNORED` saem da
+    lista.
+  - "Corrigir no texto" (editar tudo ou acrescentar linhas) continua criando lote novo.
+
+## 3. Evidências (executadas nesta sessão)
+
+| Verificação | Resultado |
 |---|---|
-| ADR-0010 | Status "Aceita tecnicamente pelo CTO — aceite do PO pendente". O item 7 separa a revogação na Apple planejada do comportamento atual (`NotConfiguredAppleCredentialRevoker`, sempre `NOT_CONFIGURED`; a chave .p8 sozinha não basta). |
-| Backend | `GET /routes` devolve `status` e `progress` (paradas, concluídas, encomendas, entregues, falhas, abertas) em cada resumo. Um `@EntityGraph` evita N+1. Contrato, OpenAPI e cliente Dart regenerados. |
-| Home | Data local ("Hoje" + data por extenso). Carregando, vazio ("Monte sua rota" com Digitar endereço e Colar lista) e erro com "Tentar de novo". Nenhuma rota é criada ao abrir. Com várias rotas, o entregador escolhe o destino (seleção anunciada ao leitor de tela). O botão "Adicionar parada" abre um menu ancorado nele, e o foco volta ao botão quando o menu fecha. O dia é atualizado quando o app volta ao primeiro plano e à meia-noite. Quando há rascunho, aparece o cartão "Endereços em conferência" (continuar ou descartar, com confirmação). |
-| Digitar | Logradouro, número (ou S/N), complemento, bairro, cidade, UF, CEP e código da encomenda, montados no formato rotulado do parser (`Pedido: … \| Logradouro: … \| Número: …`). Validação no aparelho: número, UF entre as 27, CEP com 8 dígitos, cidade+UF ou CEP, código de 4 a 30 caracteres. A ajuda do CEP avisa que não há preenchimento automático. "Próximo" no número vai direto ao complemento. |
-| Colar | Uma linha por endereço, contagem das linhas não vazias, área de transferência lida **só** no toque. Limites: 50.000 caracteres, 500 linhas, 300 por linha (sinalizada antes de o servidor truncar). Duplicidades são sinalizadas e nunca removidas em silêncio. |
-| Conferência local | Lista editável (corrigir ou remover), "Adicionar mais", "Editar como texto" e o aviso de que verificar envia os endereços ao servidor. Nada sai do aparelho antes do toque em "Verificar endereços". |
-| Verificação | `POST /imports {"source":"PASTE","text"}`: o lote existe antes da rota. Consulta `GET /imports/{id}` a 1, 2, 3, 4 e depois 5 s. Pausa em segundo plano e retoma o mesmo lote. Respostas antigas são ignoradas (época + `CancelToken`). Depois de 3 min sem terminar, mostra "Verificar de novo" em vez de girar para sempre. Linhas, paradas e encomendas aparecem separadas. Pendências por linha e bloqueios do lote vêm em português. `FAILED` → `POST /imports/{id}/geocoding/retry`. Pendências levam de volta ao texto (revisão avançada fica para o 3.2.4). |
-| Confirmação | Só para lote com `readyToCommit`. Usa a rota escolhida ou cria a do dia (`POST /routes`) e associa (`POST /routes/{id}/imports/{batchId}/commit`, `onDuplicateParcel=REJECT`). Toques repetidos são bloqueados. Se a rota foi criada e a associação falhou, a nova tentativa usa a mesma rota. Depois de um timeout, o app confere antes de repetir: na criação, procura a rota nova na lista do dia; na associação, lê `committedRouteId` do lote. Trata 409 (encomenda já na rota com as linhas, lote já associado, lote não pronto), 403 de plano, 404, indisponibilidade e sessão expirada. A Home é atualizada a partir do resultado real. |
-| Rascunho | Só em memória (sem persistência offline). Sobrevive à navegação, a erros e ao segundo plano. É apagado ao concluir, descartar (com confirmação), sair ou trocar de conta. |
+| `flutter analyze` | sem problemas |
+| `dart format --set-exit-if-changed` (caminhos do CI) | 0 mudanças |
+| `flutter test --exclude-tags backend` | **270 aprovados** (253 + 17 novos) |
+| Contrato contra o backend local (V18 aplicada) | **8 aprovados**; o novo cobre chave repetida, outra intenção, `IDEMPOTENCY_KEY_REUSED`, correção por texto e `IGNORED` no mesmo lote, e commit com 2 encomendas |
+| `RouteIT` / `ImportIT` / `OpenApiExportIT` / `ModularityTests` (direcionados) | 13 / 10 / 7 / 1, sem falhas; inclui 8 criações simultâneas com a mesma chave → 1 rota |
+| `./mvnw -B verify` (suíte completa) | exit 0 · **291 unitários (2 ignorados) + 198 de integração (4 ignorados: dependem do OSRM real), 0 falhas** |
+| `flutter build apk --debug` / `flutter build ios --simulator --debug` | ✅ / ✅ |
+| Aparelho ou simulador | **não executado** neste ciclo; nenhuma evidência de dispositivo é declarada |
 
-## 2. Decisões
-- **Sem fonte `MANUAL` nova:** o formulário gera a linha rotulada e envia como `PASTE`, como pede a REVIEW. O backend
-  não mudou para isso.
-- **Sem autocompletar de CEP:** não há fonte aprovada. O app pede o CEP completo e não consulta terceiros. A lacuna
-  ficou registrada no PRD (RF-04.1) e no backlog (US-1205).
-- **Correção = lote novo:** corrigir o texto e verificar de novo cria outro lote. É simples e correto, mas consome o
-  limite de 20 lotes não usados (`IMPORT_LIMIT_REACHED`). Ver US-1207.
-- **Commit e `POST /routes` não são idempotentes no servidor:** a reconciliação é feita no cliente e nunca repete às
-  cegas. Resta um caso: se o `POST /routes` estourar o tempo e o servidor só gravar a rota **depois** da conferência, a
-  nova tentativa cria uma segunda rota.
+Context7 não carregou nesta sessão (falha do servidor MCP) e não foi usado. Nenhuma API nova de biblioteca foi
+introduzida: só os padrões já presentes no código (Riverpod, Dio e Spring `TransactionTemplate`).
 
-## 3. Arquivos
-- `apps/mobile/lib/features/routes/{application/home_providers.dart,data/routes_repository.dart,presentation/home_screen.dart}`
-- `apps/mobile/lib/features/address_entry/{domain/address_input.dart,data/imports_repository.dart,application/address_entry_controller.dart}`
-- `apps/mobile/lib/features/address_entry/presentation/{address_form_screen,paste_screen,review_screen,entry_messages}.dart`
-- `apps/mobile/lib/app/{router,routes}.dart`, `lib/core/network/api_failure.dart`, `lib/core/design/components/{fields,buttons}.dart`, `lib/l10n/app_pt.arb`
-- Removido: `lib/features/account/session_home_screen.dart` (e `test/features/account_plan_test.dart`; o plano é coberto em Ajustes).
-- Backend: `routes/application/RouteViews.java`, `routes/infra/RouteRepository.java`, `RouteIT.java`; `docs/api/{API_CONTRACTS.md,openapi.json}`; cliente gerado (`route_summary*.dart`).
-- Testes: `test/features/routes/home_test.dart` (19), `test/features/address_entry/address_input_test.dart` (9),
-  `test/features/address_entry/address_entry_flow_test.dart` (24), `test/support/fake_delivery_backend.dart`, e um teste novo em `test/integration/backend_contract_test.dart`.
+## 4. Pendências e riscos
 
-## 4. Evidências (comandos e resultados)
-| O quê | Comando | Resultado |
-|---|---|---|
-| Formatação | `dart format --line-length 120 --set-exit-if-changed` (pastas do CI) | 0 alterações |
-| Análise | `flutter analyze` | sem problemas |
-| Testes do app | `flutter test --exclude-tags backend` | **253 aprovados** |
-| Contrato real | `flutter test --tags backend --dart-define=BACKEND_URL=http://localhost:8080 …` | **7 aprovados** (inclui o fluxo 3.2.1: 3 encomendas sintéticas → 1 parada, rota criada na confirmação, repetição recusada com `IMPORT_ALREADY_COMMITTED`, lista do dia com 1 parada e 3 encomendas) |
-| Backend completo | `./mvnw -q -B verify` | exit 0 · **291 unitários** (2 ignorados) + **195 de integração** (4 ignorados, dependem do OSRM real) · 0 falhas |
-| Build Android | `flutter build apk --debug` | ok |
-| Build iOS | `flutter build ios --simulator --debug` | ok |
-| E2E Android (emulador API 37) | backend local, dados sintéticos | 3 encomendas digitadas no formulário → "3 linhas · 1 parada · 3 encomendas" → "Tudo pronto" → rota criada → Home "Planejando · 1 parada · 3 encomendas"; **a rota continua lá depois de fechar e reabrir o app** |
-| E2E iOS (iPhone 18 Pro) | backend local, dados sintéticos | lista colada sem CEP → lote **bloqueado** ("precisa confirmar o local") → "Corrigir no texto" com o texto preservado → linhas antigas removidas na conferência → "Tudo pronto" → rota do dia criada; **a rota continua lá depois de relançar o app**, já no dia seguinte (virada de meia-noite real) |
+- **US-1209 (decisão do PO):** o limite é de 20 lotes abertos e a limpeza programada vem desligada. Editar o texto
+  inteiro ou acrescentar linhas ainda cria lote novo. Falta definir o prazo de expiração ou um descarte explícito do
+  lote pelo app. Nada foi expurgado, nenhuma cota mudou e nada foi apagado.
+- O commit do lote continua sem chave de idempotência. A reconciliação por `committedRouteId` foi mantida.
+- Uma linha corrigida por texto é relida pelo leitor do servidor. Se o texto mudar o pedido (`Pedido:`), a duplicidade é
+  recalculada no lote.
+- As pendências anteriores do PO seguem: aceite da ADR-0010, fonte de CEP (US-1205), credenciais Google/Apple, provedor
+  de e-mail, domínio, textos jurídicos e licença do CNEFE.
 
-Capturas em `docs/handoff/evidence/ciclo-3.2.1/` (`android-02…07`, `ios-01…05`). Só dados sintéticos (códigos
-`SINT-000x` num endereço público); nenhuma conta, token ou e-mail aparece nas telas.
+## 5. Commits locais (branch `fix/confirmacao-rotas-3-2-1`, sem push)
 
-## 5. Problemas encontrados e corrigidos neste ciclo
-- O diálogo de corrigir linha descartava o controlador de texto durante a animação de saída (erro ao salvar). O
-  controlador agora vive no próprio diálogo.
-- "Próximo" no Número parava no interruptor S/N e fechava o teclado (achado no emulador). Agora vai ao Complemento,
-  e há um teste para isso.
-- Depois de criar a rota, ela passa a ser o destino escolhido e a lista do dia é recarregada.
-- A mensagem da área de transferência dizia "não tem texto" também quando o iOS **negava** o acesso (visto no
-  simulador, com "Colar de Outros Apps" negado). O texto agora cobre os dois casos e lembra que dá para colar direto no
-  campo.
-
-## 6. Limitações e riscos
-- Casos `GROUP_NOT_CONFIRMED` e `NEEDS_REVIEW` só se resolvem corrigindo o texto até o 3.2.4 (sem escolher candidato,
-  confirmar agrupamento ou pino no app).
-- No iOS, o botão "Colar da área de transferência" depende da permissão do sistema "Colar de Outros Apps". Negada, o
-  usuário cola direto no campo (menu do sistema).
-- A prévia local mostra a linha rotulada inteira (`Pedido: … | Logradouro: …`), que é longa para leitura. Melhorar no
-  3.2.4, junto da revisão.
-- O parser do servidor pode ler "pacote", "pedido" ou "código" num nome de rua como rótulo de encomenda (limitação
-  conhecida do 2.5).
-- Cada correção cria um lote novo, e 20 lotes não usados bloqueiam novas importações (US-1207).
-- Context7 não carregou nesta sessão: as APIs usadas (Flutter, Riverpod, go_router, Dio) seguiram o código já
-  existente no projeto.
-
-## 7. Pendências do PO
-- Aceite da ADR-0010.
-- Fonte para o autocompletar de CEP (US-1205).
-- Mantidas: credenciais Google/Apple, provedor de e-mail, domínio, textos legais, licença do CNEFE.
-
-## 8. Commits (branch `feat/home-entrada-enderecos`)
-| Hash | Mensagem |
+| Commit | Conteúdo |
 |---|---|
-| `c24b821` | docs(adr): parecer do CTO na ADR-0010 e item 7 da Apple |
-| `a9db0a7` | feat(routes): estado e progresso no resumo da lista de rotas |
-| `35b4de3` | feat(mobile): Home do dia e entrada de endereços |
-| `7bbe41f` | test(mobile): Home e entrada de endereços |
-| _este_ | docs: ciclo 3.2.1 (handoff, evidências, roadmap, backlog) |
+| `dee6821` | `feat(backend)`: `Idempotency-Key` em `POST /routes` (V18), `text` em `PUT /imports/{id}/lines/{n}`, ITs, `openapi.json`, cliente Dart regenerado |
+| `e1af2a3` | `fix(mobile)`: controlador, conferência, Home, repositórios, mensagens, 17 testes de regressão, contrato novo |
+| `docs: correções 3.2.1…` | este handoff, README, CHANGELOG, backlog (US-1207/1208/1209), roadmap, contratos, modelo de dados, contexto |
 
-## 9. Próxima ação
-Revisão do CTO e autorização de push/merge pelo PO. **Não iniciar o 3.2.2** (câmera e OCR) antes disso.
+## 6. Próxima ação
+
+Revisão do CTO destas correções. Push e merge só com autorização do PO. O 3.2.2 (câmera e OCR) aguarda essa revisão.

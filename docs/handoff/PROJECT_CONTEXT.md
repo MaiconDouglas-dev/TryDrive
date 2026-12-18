@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-18 · Fase atual: **3 — Mobile MVP, ciclo 3.2.1 (Home e entrada de endereços) implementado; aguarda revisão do CTO**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
+_Atualizado: 2026-12-18 · Fase atual: **3 — Mobile MVP, ciclo 3.2.1 na `main` (`b283181`); correções da CTO REVIEW 011-R1 na branch local `fix/confirmacao-rotas-3-2-1`, aguardando revisão**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -69,7 +69,12 @@ PO pede → CI → branch apagada.
   push):** Home do dia com rotas e progresso reais (`GET /routes` ganhou `status`/`progress`), digitar e colar
   endereços, prévia local, verificação pela importação (`POST /imports`), nova tentativa de localização e confirmação
   na rota escolhida ou na nova rota do dia (`REJECT`). Rascunho só em memória. ADR-0010 aceita pelo CTO (aceite do PO
-  pendente). Sem autocompletar de CEP (RF-04.1). Detalhes: `docs/handoff/LAST_SESSION.md`.
+  pendente). Sem autocompletar de CEP (RF-04.1). Handoff: `SESSION_2026-12-18_FASE3_CICLO3_2_1.md`.
+- **Correções 3.2.1 (CTO REVIEW 011-R1, 2026-12-18, branch `fix/confirmacao-rotas-3-2-1`, sem push):** criação de rota
+  por intenção com `Idempotency-Key` (V18), sem inferência pela lista do dia; destino confirmado igual ao da tela
+  (lista carregando/erro bloqueia, rota sumida ou virada do dia pedem nova escolha); sucesso limpa o rascunho no
+  controlador; retry de localização único; corrigir/tirar linha no mesmo lote (`PUT …/lines/{n}` com `text`).
+  Retenção de lotes abandonados é decisão do PO (US-1209). Detalhes: `docs/handoff/LAST_SESSION.md`.
 
 **Stack (ADRs 0001–0009 aceitas; 0010 aceita pelo CTO, aceite do PO pendente):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).

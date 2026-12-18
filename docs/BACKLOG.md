@@ -127,4 +127,6 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1204 | Verificar e adicionar à rota | lote antes da rota; consulta 1–5 s com pausa; `FAILED` com nova tentativa; `REJECT`; reconciliação após timeout | P0 | ✅ 3.2.1 |
 | US-1205 | Autocompletar de CEP (RF-04.1) | fonte aprovada pelo PO, sem enviar dados a terceiros sem base legal | P1 | ⏳ PO (sem fonte aprovada) |
 | US-1206 | Revisão avançada: candidatos, confirmar agrupamento, pino, remover linha no servidor | `GROUP_NOT_CONFIRMED` e `NEEDS_REVIEW` resolvidos no app | P0 | ⏳ 3.2.4 |
-| US-1207 | Reaproveitar o lote ao corrigir (evitar `IMPORT_LIMIT_REACHED`) | correção não cria lote novo a cada verificação, ou lotes abandonados expiram | P1 | ⏳ |
+| US-1207 | Reaproveitar o lote ao corrigir (evitar `IMPORT_LIMIT_REACHED`) | correção não cria lote novo a cada verificação, ou lotes abandonados expiram | P1 | 🟡 R1: corrigir/tirar linha na conferência usa o mesmo lote; editar o texto inteiro ou acrescentar linhas ainda cria lote novo |
+| US-1208 | Destino e idempotência da confirmação (CTO REVIEW 011-R1) | criação de rota por intenção (`Idempotency-Key`), sem inferência; destino na tela = destino confirmado; sucesso limpa o rascunho; retry de localização único | P0 | 🟡 implementado, aguarda revisão |
+| US-1209 | Retenção dos lotes abandonados | decisão do PO: prazo de expiração ou descarte explícito do lote pelo app (hoje a limpeza vem desligada e o limite é 20 abertos) | P1 | ⏳ PO |

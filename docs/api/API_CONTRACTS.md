@@ -138,7 +138,7 @@ warnings[], createdAt, version}`.
 | Operação acima do plano (ex.: paradas na rota) | 403 | `ENTITLEMENT_EXCEEDED` + `entitlement`, `limit` |
 
 ## Rotas e importação
-| POST ✅ | `/routes` | `{serviceDate, name?, vehicleId?, start?:{lat,lng,label?}, endMode?, end?}` → 201 `Route` |
+| POST ✅ | `/routes` | `{serviceDate, name?, vehicleId?, start?:{lat,lng,label?}, endMode?, end?}` + `Idempotency-Key` opcional (8–100 `[A-Za-z0-9_.:-]`) → 201 `Route`. Mesma chave + mesmo corpo: a mesma rota (resposta perdida, tentativas simultâneas); corpo diferente: 409 `IDEMPOTENCY_KEY_REUSED`; rota da chave arquivada: 404. A chave é por usuário (CTO REVIEW 011-R1) |
 | GET ✅ | `/routes?from=&to=` | resumos `[{id, serviceDate, name, vehicleId, createdAt, status, progress}]` (padrão: hoje ± 30 dias; máx. 366 dias). `status` e `progress` desde o ciclo 3.2.1 |
 | GET ✅ | `/routes/{id}` | `Route` com versão atual, paradas na sequência e encomendas |
 | PUT ✅ | `/routes/{id}` | plano completo (+ `version`) → `Route` |
@@ -146,7 +146,7 @@ warnings[], createdAt, version}`.
 | GET ✅ | `/routes/{id}/versions` | histórico `[{number, kind, quality, stopCount, createdAt}]` |
 | POST ✅ | `/imports` | `{source:"PASTE", text}` → 201 `ImportBatch` |
 | GET ✅ | `/imports/{batchId}` | → `ImportBatch` |
-| PUT ✅ | `/imports/{batchId}/lines/{lineNo}` | `{resolution, fields?, version?}` → `ImportBatch` |
+| PUT ✅ | `/imports/{batchId}/lines/{lineNo}` | `{resolution, fields?, text?, version?}` → `ImportBatch`. `text` (só com `FIXED`, sem `fields`, até 300 caracteres, uma linha): o servidor relê a linha com o leitor da colagem; o `raw` original fica guardado (CTO REVIEW 011-R1) |
 | POST ✅ | `/routes/{id}/imports/{batchId}/commit?onDuplicateParcel=REJECT|SKIP` | → `{stopsCreated, parcelsCreated, mergedIntoExistingStops, skippedDuplicateLineNos, route}` |
 | POST ⏳ | `/imports` (multipart CSV) | mapeamento de colunas (US-402) |
 | PUT ✅ | `/routes/{id}/stops/{stopId}` | `{priority, locked, windowStart?, windowEnd?, serviceTimeS?, notes?, version?}` → `Route` |

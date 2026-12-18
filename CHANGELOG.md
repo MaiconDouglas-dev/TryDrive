@@ -4,6 +4,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Fixed (correções do ciclo 3.2.1, CTO REVIEW 011-R1, 2026-12-18)
+- Criação de rota sem inferência: o app não procura mais "a rota nova" por diferença na lista do dia. Cada intenção de
+  criar leva uma `Idempotency-Key`; com a resposta perdida, a nova tentativa devolve a mesma rota e nada é ligado por
+  suposição (antes, uma rota criada em outro aparelho podia receber o lote).
+- Destino da confirmação: estados distintos para lista carregando, com erro, vazia, rota escolhida, rota nova e
+  repetição da mesma tentativa. Escolher "Nova rota" depois de uma rota criada começa outra intenção. Rota arquivada ou
+  virada do dia pedem nova escolha, sem troca silenciosa.
+- Sucesso limpa texto, lote, destino e tentativa no próprio controlador, por qualquer saída (seta, voltar nativo, botão,
+  tela fora de foco). Só o resultado mínimo da mensagem fica.
+- "Tentar localizar de novo": um pedido por vez, botão em andamento, resposta de outro lote ignorada.
+### Added (CTO REVIEW 011-R1)
+- `POST /routes` aceita `Idempotency-Key` opcional (V18: `route.idempotency_key`, `request_fingerprint`, índice único
+  por usuário). Mesma chave e mesmo pedido: a mesma rota; outro pedido: 409 `IDEMPOTENCY_KEY_REUSED`; rota da chave
+  arquivada: 404. Sem chave, nada muda.
+- `PUT /imports/{id}/lines/{lineNo}` aceita `text` (com `FIXED`): a linha é relida pelo mesmo leitor da colagem, no
+  mesmo lote. No app, tocar numa linha da conferência corrige ou tira a linha sem criar lote novo (US-1207, parcial).
 ### Added (ciclo 3.2.1 — Home e entrada de endereços, CTO REVIEW 011, 2026-12-18)
 - Home do dia: rotas da data local (`GET /routes?from=&to=`) com estado e progresso reais; carregando, vazio
   ("Monte sua rota") e erro com nova tentativa; nenhuma rota criada ao abrir; menu "Adicionar parada" ancorado no

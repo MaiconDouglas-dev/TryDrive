@@ -145,3 +145,9 @@ Mudanças em restrições: `app_user.status` ganha `DELETION_PENDING` (`ck_app_u
 ganha `PASSWORD_CHANGED`, `REVOKED_BY_USER`, `ACCOUNT_DELETION`. Migrações anteriores não foram alteradas.
 Exclusão: todas as tabelas com dado do titular já tinham `ON DELETE CASCADE` até `app_user` (conferido no banco,
 inclusive `optimization_run` via `route`); a remoção é um `DELETE` em `app_user` filtrado por `DELETION_PENDING`.
+
+## 9. Correções do ciclo 3.2.1 — criação de rota idempotente (V18, CTO REVIEW 011-R1)
+| Tabela | Colunas novas | Notas |
+|---|---|---|
+| `route` | idempotency_key varchar(100), request_fingerprint varchar(64) | `ck_route_idempotency` (as duas juntas ou nenhuma); índice único parcial `uq_route_idempotency (user_id, idempotency_key)` decide a corrida entre tentativas simultâneas. A impressão é o SHA-256 do pedido de criação. Rotas antigas ficam com as duas nulas |
+
