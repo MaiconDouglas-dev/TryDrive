@@ -14,4 +14,4 @@ Status possíveis: **Proposta** (aguarda PO/CTO) · Aceita · Substituída · Re
 | 0007 | Autenticação: JWT curto + refresh opaco rotativo | Aceita |
 | 0008 | Planos via entitlements configuráveis | Aceita |
 | 0009 | Login Google/Apple validado no servidor + recuperação de senha por token | Aceita (técnica: CTO REVIEW 010) |
-| 0010 | Sessões revogáveis, autenticação recente, exportação e exclusão de conta | **Proposta** |
+| 0010 | Sessões revogáveis, autenticação recente, exportação e exclusão de conta | **Aceita pelo CTO** (aceite do PO pendente) |

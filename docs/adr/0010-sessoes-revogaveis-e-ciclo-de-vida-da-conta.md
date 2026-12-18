@@ -1,6 +1,7 @@
 # ADR-0010 — Sessões revogáveis, autenticação recente, exportação e exclusão de conta
 
-- **Status:** Proposta (ciclo 3.1.4, CTO REVIEW 010) — aguarda revisão do CTO e do PO
+- **Status:** Aceita tecnicamente pelo CTO (CTO REVIEW 011, 2026-12-17) — **aceite do PO pendente**. Validação com
+  provedores reais (Google/Apple) e decisões jurídicas de privacidade continuam pendentes.
 - **Data:** 2026-12-17
 - **Substitui em parte:** ADR-0007 ("access token continua válido até expirar após o logout")
 
@@ -32,9 +33,14 @@ A mesma revisão pede lista de aparelhos, troca de senha, vínculo de Google/App
    titular têm `ON DELETE CASCADE`) após a carência `di.identity.account-deletion.grace` (padrão 0: imediata).
    Um job (`purge-interval`, 5 min) repete remoções que falharam. Fica só `account_deletion` (id aleatório do usuário,
    datas, status, resultado da Apple; sem e-mail, sem FK). A resposta diz `COMPLETED` ou `PENDING`, nunca finge.
-7. **Apple (TN3194)**: o servidor não guarda token da Apple. Ao desvincular/excluir, o app pede um
-   `authorizationCode` novo e o servidor o troca e revoga na hora. Sem a chave `.p8` configurada, o resultado é
-   `NOT_CONFIGURED`, a exclusão segue, e o app explica a revogação manual no iPhone.
+7. **Apple (TN3194)** — separar o **planejado** do **atual**:
+   - **Planejado:** o servidor não guarda token da Apple. Ao desvincular/excluir, o app pede um
+     `authorizationCode` novo e o servidor o troca (`POST /auth/token`) e revoga (`POST /auth/revoke`) na hora.
+     Isso exige **implementação e testes** (cliente HTTP da Apple, JWT do cliente assinado com a chave `.p8`,
+     tratamento de erros e testes com fixtures), além das credenciais do Apple Developer.
+   - **Atual (3.1.4):** só existe `NotConfiguredAppleCredentialRevoker`, que devolve sempre `NOT_CONFIGURED`
+     sem chamar a Apple. A exclusão segue e o app explica a revogação manual no iPhone. Ter a chave `.p8` não
+     basta para ligar a revogação: o adaptador real ainda não foi escrito.
 
 ## Alternativas consideradas
 
