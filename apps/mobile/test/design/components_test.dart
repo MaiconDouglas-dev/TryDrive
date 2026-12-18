@@ -27,7 +27,8 @@ void main() {
       final original = tester.getRect(button);
       final touch = await tester.startGesture(original.center);
       await tester.pumpAndSettle();
-      expect(tester.getRect(button).width, closeTo(original.width * 0.97, 0.01));
+      final width = tester.getTopRight(button).dx - tester.getTopLeft(button).dx;
+      expect(width, closeTo(original.width * 0.97, 0.01));
       expect(tester.getSize(button).width, original.width);
       await touch.cancel();
       await tester.pumpAndSettle();
@@ -35,18 +36,13 @@ void main() {
       expect(taps, 0);
     });
 
-    testWidgets('ao soltar, executa sem esperar a animação e impede reenvio durante a espera', (tester) async {
+    testWidgets('ao soltar, executa na hora e impede reenvio durante a espera', (tester) async {
       var taps = 0;
-      await pumpDesign(
-        tester,
-        StatefulBuilder(
-          builder: (context, update) => TdPrimaryButton(
-            label: 'Salvar',
-            loading: taps > 0,
-            onPressed: () => update(() => taps++),
-          ),
-        ),
-      );
+      Widget buildButton(BuildContext context, StateSetter update) {
+        return TdPrimaryButton(label: 'Salvar', loading: taps > 0, onPressed: () => update(() => taps++));
+      }
+
+      await pumpDesign(tester, StatefulBuilder(builder: buildButton));
       final button = find.byType(FilledButton);
       final size = tester.getSize(button);
       final touch = await tester.startGesture(tester.getCenter(button));
@@ -64,18 +60,13 @@ void main() {
 
     testWidgets('reduzir movimento mantém a ação e mostra espera estática', (tester) async {
       var taps = 0;
-      await pumpDesign(
-        tester,
-        MediaQuery(
-          data: const MediaQueryData(disableAnimations: true),
-          child: Column(
-            children: [
-              TdPrimaryButton(label: 'Salvar', onPressed: () => taps++),
-              const TdPrimaryButton(label: 'Enviando', loading: true, onPressed: null),
-            ],
-          ),
-        ),
+      final content = Column(
+        children: [
+          TdPrimaryButton(label: 'Salvar', onPressed: () => taps++),
+          const TdPrimaryButton(label: 'Enviando', loading: true, onPressed: null),
+        ],
       );
+      await pumpDesign(tester, MediaQuery(data: const MediaQueryData(disableAnimations: true), child: content));
       final button = find.byType(FilledButton).first;
       final original = tester.getRect(button);
       final touch = await tester.startGesture(original.center);
