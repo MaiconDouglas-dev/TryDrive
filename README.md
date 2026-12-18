@@ -68,7 +68,11 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
-| 2026-12-18 | 3.2.1-R1 | Documentação das correções da CTO REVIEW 011-R1: handoff com as reproduções (antes e depois), backlog, roadmap, contratos e modelo de dados | `docs: correções 3.2.1…` (o hash muda no próprio commit) |
+| 2026-12-18 | 3.2.2 | Documentação da CTO REVIEW 012: handoff com as reproduções da etapa A, benchmark do OCR no aparelho, backlog, roadmap, contratos e modelo de ameaças | `docs: CTO REVIEW 012…` (o hash muda no próprio commit) |
+| 2026-12-18 | 3.2.2 | App: "Ler etiqueta" — câmera e leitura de texto no próprio aparelho (ML Kit no Android, Vision no iOS), foto apagada logo após a leitura, conferência com Adicionar/Editar/Ler novamente; nada é enviado antes de "Verificar endereços" | `401425d` |
+| 2026-12-18 | 3.2.1-A | App: a conferência só confirma o que a pessoa revisou (resposta perdida ou conflito consulta o mesmo lote e pede nova conferência), lote vazio mostra estado vazio, paradas contadas certo e rota sumida exige nova escolha | `efeb513` |
+| 2026-12-18 | 3.2.1-A | Backend: lote com todas as linhas tiradas não fica pronto nem é associado (`NO_ACTIVE_LINES`) | `1d0d63c` |
+| 2026-12-18 | 3.2.1-R1 | Documentação das correções da CTO REVIEW 011-R1: handoff com as reproduções (antes e depois), backlog, roadmap, contratos e modelo de dados | `c570f28` |
 | 2026-12-18 | 3.2.1-R1 | O app adiciona endereços sempre à rota que aparece marcada: sem a lista do dia não confirma, e se a rota sumir ou o dia mudar pede nova escolha. Se a criação da rota ficar sem resposta, nada é ligado por suposição e tocar de novo usa a mesma rota. Depois do sucesso os endereços somem do aparelho. "Tentar localizar de novo" envia um pedido por vez. Dá para corrigir ou tirar uma linha na própria conferência, sem criar outra lista | `e1af2a3` |
 | 2026-12-18 | 3.2.1-R1 | Servidor: criar rota aceita uma chave por intenção (`Idempotency-Key`), e repetir a chave devolve a mesma rota, mesmo com tentativas simultâneas. Corrigir uma linha da lista aceita o texto da linha, no mesmo lote. Cliente Dart regenerado | `dee6821` |
 | 2026-12-18 | 3.2.1 | Documentação do ciclo: handoff da CTO REVIEW 011, capturas reais (Android e iOS) em `docs/handoff/evidence/ciclo-3.2.1/`, roadmap, backlog (EPIC-12), lacuna do autocompletar de CEP no PRD e hashes que faltavam neste histórico | `docs: ciclo 3.2.1…` (o hash muda no próprio commit) |

@@ -4,6 +4,23 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 3.2.2, CTO REVIEW 012 etapa B, 2026-12-18)
+- "Ler etiqueta": câmera pedida só após o toque; OCR no aparelho por canal próprio (ML Kit embutido no Android, Vision
+  `pt-BR` no iOS), linhas na ordem da direção do texto; foto apagada após a leitura e resíduos limpos ao abrir; parser
+  de etiqueta (destinatário x remetente, S/N, complemento, bairro, município, UF, CEP) que nunca escolhe em silêncio e
+  não inventa CEP; conferência com Adicionar à lista / Editar (formulário da 3.2.1) / Ler novamente.
+- `integration_test`: medição do OCR real e da câmera real com etiquetas sintéticas
+  (`docs/research/LABEL_OCR_BENCHMARK.md`).
+### Changed (3.2.2)
+- Manifesto Android remove `RECORD_AUDIO` e `READ/WRITE_EXTERNAL_STORAGE` herdadas do plugin de câmera.
+### Fixed (casos de borda do 3.2.1, CTO REVIEW 012 etapa A, 2026-12-18)
+- Correção de linha com resposta perdida ou conflito de versão não deixa mais confirmar a prévia antiga: a intenção
+  fica guardada, o mesmo lote é consultado e reconciliado, e a pessoa confere de novo; consulta que falha oferece
+  "Conferir de novo".
+- Lote sem encomenda ativa: bloqueio `NO_ACTIVE_LINES` no servidor (commit 409 sem marcar o lote) e estado vazio no
+  app, sem criar rota.
+- Contagem de paradas usa `stats.stops` (inclui linhas sem grupo).
+- Rota que some no commit (404) ou "rota nova" de outro dia: nenhum destino é marcado sozinho.
 ### Fixed (correções do ciclo 3.2.1, CTO REVIEW 011-R1, 2026-12-18)
 - Criação de rota sem inferência: o app não procura mais "a rota nova" por diferença na lista do dia. Cada intenção de
   criar leva uma `Idempotency-Key`; com a resposta perdida, a nova tentativa devolve a mesma rota e nada é ligado por

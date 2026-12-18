@@ -115,7 +115,7 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1131 | Encerrar sessão derruba o acesso na hora (sem esperar o token expirar) | logout, todos os aparelhos, troca/redefinição de senha, exclusão | P0 | ✅ 3.1.4 (ADR-0010) |
 | US-1132 | Preferências: tema, aplicativo de navegação, vibração | tema aplicado na hora; navegação salva na conta | P1 | ✅ 3.1.4 (abrir o app de navegação: 3.4) |
 | US-1133 | Textos legais (termos, política) e decisões de retenção | links em Ajustes → Sobre; prazos aprovados | P1 | ⏳ PO + jurídico |
-| US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | ⏳ 3.2.2–3.2.3 |
+| US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | 🟡 3.2.2: uma etiqueta por vez, em revisão (CTO REVIEW 012); leitura contínua no 3.2.3 |
 | US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |
 
 ## EPIC-12 App mobile — Home e entrada de endereços (Fase 3, ciclo 3.2)
@@ -129,4 +129,6 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1206 | Revisão avançada: candidatos, confirmar agrupamento, pino, remover linha no servidor | `GROUP_NOT_CONFIRMED` e `NEEDS_REVIEW` resolvidos no app | P0 | ⏳ 3.2.4 |
 | US-1207 | Reaproveitar o lote ao corrigir (evitar `IMPORT_LIMIT_REACHED`) | correção não cria lote novo a cada verificação, ou lotes abandonados expiram | P1 | 🟡 R1: corrigir/tirar linha na conferência usa o mesmo lote; editar o texto inteiro ou acrescentar linhas ainda cria lote novo |
 | US-1208 | Destino e idempotência da confirmação (CTO REVIEW 011-R1) | criação de rota por intenção (`Idempotency-Key`), sem inferência; destino na tela = destino confirmado; sucesso limpa o rascunho; retry de localização único | P0 | 🟡 implementado, aguarda revisão |
+| US-1210 | Conferência confiável (CTO REVIEW 012, etapa A) | lote confirmado = lote revisado após resposta perdida/conflito; lote vazio nunca vira rota; contagem por `stats.stops`; destino invalidado exige escolha | P0 | 🟡 implementado, aguarda revisão |
+| US-1211 | OCR com etiquetas reais e aparelho físico | amostra autorizada (ML, Shopee, Correios), tempo e acerto por campo em campo | P1 | ⏳ PO (amostra e aparelho) |
 | US-1209 | Retenção dos lotes abandonados | decisão do PO: prazo de expiração ou descarte explícito do lote pelo app (hoje a limpeza vem desligada e o limite é 20 abertos) | P1 | ⏳ PO |

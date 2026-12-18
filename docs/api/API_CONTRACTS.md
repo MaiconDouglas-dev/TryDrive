@@ -191,7 +191,8 @@ warnings[], createdAt, version}`.
 - `stopGroups[]`: `{stopGroup, lineNos, parcels, basis: SINGLE|GEO_CONFIRMED|USER_CONFIRMED|NEEDS_CONFIRMATION|TEXTUAL_KEY,
   maxDistanceMeters}`. `PUT /imports/{id}/lines/{n}` aceita `confirmGroup: true` (confirmar) ou `standalone: true`
   (separar). Proximidade sozinha nunca junta linhas.
-- `blockers`: `IMPORT_NOT_READY`, `LOCATION_PENDING`, `GROUP_NOT_CONFIRMED`; commit com bloqueio ⇒ 409
+- `blockers`: `NO_ACTIVE_LINES` (todas as linhas tiradas: lote vazio nunca vira paradas, CTO REVIEW 012),
+  `IMPORT_NOT_READY`, `LOCATION_PENDING`, `GROUP_NOT_CONFIRMED`; commit com bloqueio ⇒ 409
   `IMPORT_NOT_READY` + `blockers`. `geoStats`: linhas por estado. Paradas recebem `location` e `groupingBasis`.
 - `di.imports.location.required` (padrão `true`): sem ponto, sem commit.
 

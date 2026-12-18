@@ -74,3 +74,14 @@ Pendências: limites por IP para `/optimizations` dependem do rate limit global;
 
 Custo: +1 consulta por PK por requisição autenticada (ADR-0010). Pendências: rate limit de `/account/*` por IP
 herdado do limite global; medir o custo do validador em carga antes do beta.
+
+## 8. Ciclo 3.2.2 — câmera e leitura de etiqueta (CTO REVIEW 012)
+
+| Ameaça | Controle |
+|---|---|
+| Foto da etiqueta (nome, CPF, telefone de terceiros) vazar ou persistir | OCR só no aparelho; a foto vai para o cache do app e é apagada no `finally`; resíduos (`CAP*`) limpos a cada abertura; nada na galeria |
+| Texto bruto da etiqueta em logs, telemetria ou servidor | texto bruto não é guardado nem registrado; só campos de entrega entram no rascunho, e só vão ao servidor em "Verificar endereços" |
+| Permissões além do necessário | só `CAMERA` (pedida após o toque); microfone e armazenamento externo herdados do plugin removidos do manifesto; sem localização |
+| Endereço do remetente usado como destino (erro silencioso) | parser não escolhe entre dois endereços plausíveis; ordem de leitura duvidosa derruba a marcação; conferência obrigatória antes de adicionar |
+| Resultado de outra conta ou leitura atrasada | sequência por leitura e geração da sessão; troca de conta descarta a leitura e volta à Home |
+

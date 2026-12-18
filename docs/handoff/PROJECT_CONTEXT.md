@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-18 · Fase atual: **3 — Mobile MVP, ciclo 3.2.1 na `main` (`b283181`); correções da CTO REVIEW 011-R1 na branch local `fix/confirmacao-rotas-3-2-1`, aguardando revisão**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
+_Atualizado: 2026-12-18 · Fase atual: **3 — Mobile MVP; 3.2.1 e correções R1 na `main` (`c570f28`); CTO REVIEW 012 (bordas do 3.2.1 + ciclo 3.2.2) na branch local `fix/conferencia-3-2-1-bordas`, aguardando revisão**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -70,7 +70,7 @@ PO pede → CI → branch apagada.
   endereços, prévia local, verificação pela importação (`POST /imports`), nova tentativa de localização e confirmação
   na rota escolhida ou na nova rota do dia (`REJECT`). Rascunho só em memória. ADR-0010 aceita pelo CTO (aceite do PO
   pendente). Sem autocompletar de CEP (RF-04.1). Handoff: `SESSION_2026-12-18_FASE3_CICLO3_2_1.md`.
-- **Correções 3.2.1 (CTO REVIEW 011-R1, 2026-12-18, branch `fix/confirmacao-rotas-3-2-1`, sem push):** criação de rota
+- **Correções 3.2.1 (CTO REVIEW 011-R1, 2026-12-18, na `main` em `c570f28`):** criação de rota
   por intenção com `Idempotency-Key` (V18), sem inferência pela lista do dia; destino confirmado igual ao da tela
   (lista carregando/erro bloqueia, rota sumida ou virada do dia pedem nova escolha); sucesso limpa o rascunho no
   controlador; retry de localização único; corrigir/tirar linha no mesmo lote (`PUT …/lines/{n}` com `text`).
@@ -94,3 +94,10 @@ custos `docs/architecture/COST_MODEL.md` · otimização `docs/architecture/OPTI
 `docs/architecture/INTEGRATION_REQUIREMENTS.md` · API `docs/api/API_CONTRACTS.md` · ADRs `docs/adr/` · segurança
 `docs/security/` · pesquisa `docs/research/` · OSRM `infrastructure/routing/README.md` · roadmap `docs/ROADMAP.md` ·
 app `apps/mobile/README.md` · plano mobile `docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md` · backlog `docs/BACKLOG.md` · última sessão `docs/handoff/LAST_SESSION.md`.
+
+- **CTO REVIEW 012 (2026-12-18, branch `fix/conferencia-3-2-1-bordas`, sem push):** etapa A — conferência só confirma o
+  lote revisado (resposta perdida/conflito ⇒ consulta o mesmo lote e pede nova conferência), `NO_ACTIVE_LINES` no
+  servidor e estado vazio no app, paradas por `stats.stops`, destino invalidado exige escolha. Etapa B (ciclo 3.2.2) —
+  "Ler etiqueta": OCR no aparelho (ML Kit embutido / Vision `pt-BR`) por canal próprio, foto apagada após a leitura,
+  parser de etiqueta sem escolha silenciosa, conferência com Adicionar/Editar/Ler novamente. Câmera física e etiquetas
+  reais ainda não validadas. Handoff: `LAST_SESSION.md`; medições: `docs/research/LABEL_OCR_BENCHMARK.md`.
