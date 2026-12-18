@@ -5240,6 +5240,17 @@
           "createdAt" : {
             "type" : [ "string", "null" ],
             "format" : "date-time"
+          },
+          "status" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "PLANNING", "IN_PROGRESS", "COMPLETED" ]
+          },
+          "progress" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Progress"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },

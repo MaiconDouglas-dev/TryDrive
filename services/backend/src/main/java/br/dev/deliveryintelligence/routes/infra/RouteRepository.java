@@ -17,6 +17,8 @@ public interface RouteRepository extends Repository<Route, UUID> {
 	@EntityGraph(attributePaths = "stops")
 	Optional<Route> findByIdAndUserIdAndArchivedAtIsNull(UUID id, UUID userId);
 
+	/** Paradas no mesmo SELECT; as encomendas vêm em lotes (@BatchSize em Stop): sem N+1 no resumo com progresso. */
+	@EntityGraph(attributePaths = "stops")
 	List<Route> findAllByUserIdAndArchivedAtIsNullAndServiceDateBetweenOrderByServiceDateDescCreatedAtDesc(UUID userId,
 			LocalDate from, LocalDate to);
 

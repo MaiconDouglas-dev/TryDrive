@@ -139,7 +139,7 @@ warnings[], createdAt, version}`.
 
 ## Rotas e importação
 | POST ✅ | `/routes` | `{serviceDate, name?, vehicleId?, start?:{lat,lng,label?}, endMode?, end?}` → 201 `Route` |
-| GET ✅ | `/routes?from=&to=` | resumos (padrão: hoje ± 30 dias; máx. 366 dias) |
+| GET ✅ | `/routes?from=&to=` | resumos `[{id, serviceDate, name, vehicleId, createdAt, status, progress}]` (padrão: hoje ± 30 dias; máx. 366 dias). `status` e `progress` desde o ciclo 3.2.1 |
 | GET ✅ | `/routes/{id}` | `Route` com versão atual, paradas na sequência e encomendas |
 | PUT ✅ | `/routes/{id}` | plano completo (+ `version`) → `Route` |
 | DELETE ✅ | `/routes/{id}` | 204 (arquiva; some da API, encomendas inclusive) |

@@ -115,6 +115,7 @@ export 'route/models/route_details_status.dart';
 export 'route/models/route_request.dart';
 export 'route/models/route_request_end_mode.dart';
 export 'route/models/route_summary.dart';
+export 'route/models/route_summary_status.dart';
 export 'route/models/sequence_request.dart';
 export 'route/models/stop_address.dart';
 export 'route/models/stop_plan_request.dart';

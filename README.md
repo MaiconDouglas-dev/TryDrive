@@ -66,6 +66,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
+| 2026-12-17 | 3.2.1 | A lista de rotas (`GET /routes`) passa a trazer o estado e o progresso de cada rota. Assim a Home mostra as rotas do dia sem abrir uma por uma. Cliente Dart regenerado | `feat(routes): estado e progresso no resumo…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.2.1 | ADR-0010 aceita pelo CTO (aceite do PO segue pendente). O item 7 separa a revogação na Apple planejada do comportamento atual, que sempre responde `NOT_CONFIGURED` | `docs(adr): parecer do CTO na ADR-0010…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.1.4 | Testes da resposta elástica dos botões simplificados; corrige a formatação que reprovou o CI do PR #2 | `18eeb10` |
 | 2026-12-17 | 3.1.4 | O botão principal responde à pressão e os botões mostram a espera sem perder o texto. Com movimento reduzido, a espera usa um ícone estático. | `744becc` |

@@ -23,14 +23,26 @@ public final class RouteViews {
 	private RouteViews() {
 	}
 
-	public record RouteSummary(UUID id, LocalDate serviceDate, String name, UUID vehicleId, Instant createdAt) {
+	/** Resumo da lista: estado e progresso vêm junto para a Home não precisar abrir cada rota (ciclo 3.2.1). */
+	public record RouteSummary(UUID id, LocalDate serviceDate, String name, UUID vehicleId, Instant createdAt,
+			Route.Status status, Progress progress) {
 
 		static RouteSummary of(Route r) {
-			return new RouteSummary(r.getId(), r.getServiceDate(), r.getName(), r.getVehicleId(), r.getCreatedAt());
+			return new RouteSummary(r.getId(), r.getServiceDate(), r.getName(), r.getVehicleId(), r.getCreatedAt(),
+					r.status(), Progress.of(r));
 		}
 	}
 
 	public record Progress(int stops, int stopsCompleted, int parcels, int delivered, int failed, int open) {
+
+		static Progress of(Route r) {
+			List<Parcel> parcels = r.getStops().stream().flatMap(s -> s.getParcels().stream()).toList();
+			return new Progress(r.getStops().size(),
+					(int) r.getStops().stream().filter(s -> s.status() == Stop.Status.COMPLETED).count(), parcels.size(),
+					(int) parcels.stream().filter(p -> p.getStatus() == ParcelStatus.DELIVERED).count(),
+					(int) parcels.stream().filter(p -> p.getStatus() == ParcelStatus.FAILED).count(),
+					(int) parcels.stream().filter(p -> p.getStatus().isOpen()).count());
+		}
 	}
 
 	public record VersionView(int number, RouteVersion.Kind kind, RouteVersion.Quality quality, int stopCount,
@@ -87,18 +99,10 @@ public final class RouteViews {
 				int seq = i + 1;
 				r.stop(sequence.get(i)).ifPresent(s -> stops.add(StopView.of(s, seq)));
 			}
-			List<Parcel> parcels = r.getStops().stream().flatMap(s -> s.getParcels().stream()).toList();
-			Progress progress = new Progress(r.getStops().size(),
-					(int) r.getStops().stream().filter(s -> s.status() == Stop.Status.COMPLETED).count(), parcels.size(),
-					count(parcels, ParcelStatus.DELIVERED), count(parcels, ParcelStatus.FAILED),
-					(int) parcels.stream().filter(p -> p.getStatus().isOpen()).count());
+			Progress progress = Progress.of(r);
 			return new RouteDetails(r.getId(), r.getServiceDate(), r.getName(), r.getVehicleId(), r.getStart(),
 					r.getEndMode(), r.getEnd(), r.status(), progress, r.nextStop(sequence).orElse(null),
 					VersionView.of(current), stops, r.getVersion(), revision);
-		}
-
-		private static int count(List<Parcel> parcels, ParcelStatus status) {
-			return (int) parcels.stream().filter(p -> p.getStatus() == status).count();
 		}
 	}
 

@@ -80,7 +80,9 @@ class RouteIT {
 			.andExpect(jsonPath("$.status").value("PLANNING"))
 			.andExpect(jsonPath("$.stops", hasSize(0)));
 		mvc.perform(get("/api/v1/routes?from=2026-12-01&to=2026-12-31").header("Authorization", bearer(token)))
-			.andExpect(jsonPath("$", hasSize(1)));
+			.andExpect(jsonPath("$", hasSize(1)))
+			.andExpect(jsonPath("$[0].status").value("PLANNING"))
+			.andExpect(jsonPath("$[0].progress.stops").value(0));
 		send(token, post("/api/v1/routes"), Map.of("serviceDate", "2026-12-14", "endMode", "FIXED_END"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.field").value("end"));
@@ -119,6 +121,12 @@ class RouteIT {
 			.andExpect(jsonPath("$.route.stops[0].address.postalCode").value("13010000"))
 			.andExpect(jsonPath("$.route.progress.parcels").value(5))
 			.andExpect(jsonPath("$.route.nextStopId").isNotEmpty());
+		// A lista traz o mesmo progresso da rota (a Home não abre cada rota).
+		mvc.perform(get("/api/v1/routes?from=2026-12-14&to=2026-12-14").header("Authorization", bearer(token)))
+			.andExpect(jsonPath("$[0].progress.stops").value(3))
+			.andExpect(jsonPath("$[0].progress.parcels").value(5))
+			.andExpect(jsonPath("$[0].progress.open").value(5))
+			.andExpect(jsonPath("$[0].status").value("PLANNING"));
 
 		mvc.perform(get("/api/v1/imports/" + batch).header("Authorization", bearer(token)))
 			.andExpect(jsonPath("$.committedRouteId").value(route))
