@@ -10,6 +10,7 @@ class ResolveRequest {
     this.standalone,
     this.confirmGroup,
     this.version,
+    this.text,
     this.additionalProperties = const {},
   });
 
@@ -29,6 +30,7 @@ class ResolveRequest {
         ? json["confirmGroup"] as bool?
         : null,
     version: json.containsKey("version") ? json["version"] as int? : null,
+    text: json.containsKey("text") ? json["text"] as String? : null,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -45,12 +47,15 @@ class ResolveRequest {
 
   final int? version;
 
+  final String? text;
+
   static const _knownKeys = <String>{
     "resolution",
     "fields",
     "standalone",
     "confirmGroup",
     "version",
+    "text",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -63,5 +68,6 @@ class ResolveRequest {
     if (this.standalone != null) "standalone": this.standalone,
     if (this.confirmGroup != null) "confirmGroup": this.confirmGroup,
     if (this.version != null) "version": this.version,
+    if (this.text != null) "text": this.text,
   };
 }

@@ -58,9 +58,17 @@ public class ImportService {
 	@Transactional
 	public ImportBatch resolveLine(UUID userId, UUID batchId, int lineNo, LineResolution resolution,
 			ParsedAddress fixed, Boolean standalone, Boolean confirmGroup, Long expectedVersion) {
+		return resolveLine(userId, batchId, lineNo, resolution, fixed, null, standalone, confirmGroup,
+				expectedVersion);
+	}
+
+	/** {@code text}: correção como texto livre, lida pelo mesmo leitor da colagem (só com FIXED). */
+	@Transactional
+	public ImportBatch resolveLine(UUID userId, UUID batchId, int lineNo, LineResolution resolution,
+			ParsedAddress fixed, String text, Boolean standalone, Boolean confirmGroup, Long expectedVersion) {
 		ImportBatch batch = owned(userId, batchId);
 		ConflictException.requireVersion(expectedVersion, batch.getVersion());
-		batch.resolveLine(lineNo, resolution, fixed, standalone, confirmGroup, clock.instant());
+		batch.resolveLine(lineNo, resolution, fixed, text, standalone, confirmGroup, clock.instant());
 		return batches.saveAndFlush(batch);
 	}
 

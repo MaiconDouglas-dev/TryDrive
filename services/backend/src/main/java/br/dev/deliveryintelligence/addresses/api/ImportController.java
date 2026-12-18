@@ -75,7 +75,8 @@ class ImportController {
 			@RequestBody ResolveRequest request) {
 		ParsedAddress fixed = request.fields() == null ? null : request.fields().toParsed();
 		return BatchResponse.from(service.resolveLine(user.id(), id, lineNo, request.resolution(), fixed,
-				request.standalone(), request.confirmGroup(), request.version()), service.locationSettings());
+				request.text(), request.standalone(), request.confirmGroup(), request.version()),
+				service.locationSettings());
 	}
 
 	record CreateRequest(String source, String text) {
@@ -86,9 +87,17 @@ class ImportController {
 		}
 	}
 
-	/** {@code confirmGroup}: o usuário confirma que a linha é da parada sugerida pelo texto (CTO REVIEW 005). */
+	/**
+	 * {@code confirmGroup}: o usuário confirma que a linha é da parada sugerida pelo texto (CTO REVIEW 005).
+	 * {@code text}: correção da linha como texto livre, com FIXED, no lugar de {@code fields} (CTO REVIEW 011-R1).
+	 */
 	record ResolveRequest(LineResolution resolution, Fields fields, Boolean standalone, Boolean confirmGroup,
-			Long version) {
+			Long version, String text) {
+
+		@Override
+		public String toString() {
+			return "ResolveRequest[" + resolution + ", ***]";
+		}
 	}
 
 	record Fields(String street, String number, String complement, String district, String city, String state,

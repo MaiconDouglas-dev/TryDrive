@@ -1011,6 +1011,15 @@
       "post" : {
         "tags" : [ "Route" ],
         "operationId" : "routeCreate",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Opcional. Repetir a mesma chave com o mesmo corpo devolve o resultado original; com corpo diferente, 409 IDEMPOTENCY_KEY_REUSED.",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -4022,6 +4031,9 @@
           "version" : {
             "type" : [ "integer", "null" ],
             "format" : "int64"
+          },
+          "text" : {
+            "type" : [ "string", "null" ]
           }
         }
       },

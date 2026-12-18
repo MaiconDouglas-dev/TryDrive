@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -47,8 +48,9 @@ class RouteController {
 
 	@ApiResponse(responseCode = "201", description = "Rota criado.", headers = @Header(name = "Location", description = "URL do recurso criado.", schema = @Schema(type = "string", format = "uri")))
 	@PostMapping
-	ResponseEntity<RouteDetails> create(CurrentUser user, @RequestBody RouteRequest request) {
-		RouteDetails route = service.create(user.id(), request.toPlan());
+	ResponseEntity<RouteDetails> create(CurrentUser user, @RequestBody RouteRequest request,
+			@RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+		RouteDetails route = service.create(user.id(), request.toPlan(), idempotencyKey);
 		return ResponseEntity.created(URI.create("/api/v1/routes/" + route.id())).body(route);
 	}
 

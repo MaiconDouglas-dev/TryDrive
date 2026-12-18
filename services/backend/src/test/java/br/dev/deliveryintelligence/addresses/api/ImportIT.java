@@ -102,6 +102,38 @@ class ImportIT {
 			.andExpect(jsonPath("$.version").value(1));
 	}
 
+	/** CTO REVIEW 011-R1, item 5: corrigir pelo texto, no mesmo lote, com o mesmo leitor da colagem. */
+	@Test
+	void fixingALineByTextKeepsTheBatchAndRereadsTheLine() throws Exception {
+		String id = idOf(importText(token, ROUTE));
+		resolve(token, id, 5, Map.of("resolution", "FIXED", "version", 0, "text",
+				"Av. Brasil, 500, Jardim América, Campinas - SP, 13010-300"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(id))
+			.andExpect(jsonPath("$.lines[4].fields.number").value("500"))
+			.andExpect(jsonPath("$.lines[4].resolution").value("FIXED"))
+			.andExpect(jsonPath("$.lines[4].status").value("OK"))
+			.andExpect(jsonPath("$.lines[4].raw").value("Av. Brasil, Jardim América, Campinas - SP, 13010-300"))
+			.andExpect(jsonPath("$.lines[4].geo.status").value("PENDING"))
+			.andExpect(jsonPath("$.lines[0].resolution").value("PENDING"))
+			.andExpect(jsonPath("$.version").value(1));
+		// Um texto que continua incompleto não libera a linha: os problemas são recalculados.
+		resolve(token, id, 4, Map.of("resolution", "FIXED", "text", "Rua São Bento, Centro, Campinas - SP, 13010-200"))
+			.andExpect(jsonPath("$.lines[3].issues[0].code").value("MISSING_NUMBER"))
+			.andExpect(jsonPath("$.lines[3].status").value("NEEDS_REVIEW"));
+		resolve(token, id, 4, Map.of("resolution", "ACCEPTED", "text", "Rua São Bento, 20"))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("text"));
+		resolve(token, id, 4, Map.of("resolution", "FIXED", "text", "Rua A, 1",
+				"fields", Map.of("street", "Rua A", "number", "1")))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("text"));
+		resolve(token, id, 4, Map.of("resolution", "FIXED", "text", "  "))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("text"));
+		resolve(token, id, 4, Map.of("resolution", "FIXED", "text", "x".repeat(301)))
+			.andExpect(status().isBadRequest()).andExpect(jsonPath("$.field").value("text"));
+		Integer batches = jdbc.queryForObject("select count(*) from import_batch where id = ?::uuid", Integer.class, id);
+		org.assertj.core.api.Assertions.assertThat(batches).isEqualTo(1);
+	}
+
 	@Test
 	void acceptingAnErrorKeepsTheIssueButUnblocks() throws Exception {
 		String id = idOf(importText(token, ROUTE));

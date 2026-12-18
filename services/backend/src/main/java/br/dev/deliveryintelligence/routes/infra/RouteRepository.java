@@ -22,6 +22,10 @@ public interface RouteRepository extends Repository<Route, UUID> {
 	List<Route> findAllByUserIdAndArchivedAtIsNullAndServiceDateBetweenOrderByServiceDateDescCreatedAtDesc(UUID userId,
 			LocalDate from, LocalDate to);
 
+	/** Rota criada com esta chave, arquivada ou não (a chave não volta a valer depois do arquivamento). */
+	@EntityGraph(attributePaths = "stops")
+	Optional<Route> findByUserIdAndIdempotencyKey(UUID userId, String idempotencyKey);
+
 	Route saveAndFlush(Route route);
 
 	/** Revisão atual no banco (mantida por triggers; a entidade carregada pode estar defasada). */

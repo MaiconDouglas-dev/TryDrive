@@ -112,7 +112,27 @@ public class ImportBatch {
 	 */
 	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, Boolean standalone,
 			Boolean confirmGroup, Instant now) {
+		resolveLine(lineNo, resolution, fixed, null, standalone, confirmGroup, now);
+	}
+
+	/**
+	 * Como acima, aceitando a correção como texto livre ({@code text}, só com FIXED): o servidor lê a linha com o mesmo
+	 * leitor da colagem e os problemas são recalculados. Corrigir no mesmo lote evita um lote novo por correção (CTO
+	 * REVIEW 011-R1, item 5). O texto original da linha continua guardado.
+	 */
+	public void resolveLine(int lineNo, LineResolution resolution, ParsedAddress fixed, String text,
+			Boolean standalone, Boolean confirmGroup, Instant now) {
 		requireOpen();
+		if (text != null) {
+			InvalidInputException.check(resolution == LineResolution.FIXED, "text", "Só aceito com FIXED.");
+			InvalidInputException.check(fixed == null, "text", "Envie text ou fields, não os dois.");
+			String clean = text.strip();
+			InvalidInputException.check(!clean.isEmpty(), "text", "Obrigatório.");
+			InvalidInputException.check(clean.length() <= AddressParser.MAX_LINE_LENGTH, "text",
+					"Até " + AddressParser.MAX_LINE_LENGTH + " caracteres.");
+			InvalidInputException.check(clean.indexOf('\n') < 0 && clean.indexOf('\r') < 0, "text", "Uma linha só.");
+			fixed = AddressParser.parse(clean);
+		}
 		ImportLine line = lines.stream().filter(l -> l.getLineNo() == lineNo).findFirst()
 			.orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Import line"));
 		InvalidInputException.check(resolution != null, "resolution", "Obrigatório.");

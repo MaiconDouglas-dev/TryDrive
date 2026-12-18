@@ -147,16 +147,39 @@ public class Route {
 	@Version
 	private Long version;
 
+	/** Chave da intenção de criar (CTO REVIEW 011-R1); null quando o cliente não enviou. */
+	@Column(name = "idempotency_key", length = 100, updatable = false)
+	private String idempotencyKey;
+
+	/** Impressão do pedido de criação: a mesma chave com outro pedido é recusada. */
+	@Column(name = "request_fingerprint", length = 64, updatable = false)
+	private String requestFingerprint;
+
 	protected Route() {
 	}
 
 	public static Route create(UUID id, UUID userId, Plan plan, Instant now) {
+		return create(id, userId, plan, now, null, null);
+	}
+
+	public static Route create(UUID id, UUID userId, Plan plan, Instant now, String idempotencyKey,
+			String requestFingerprint) {
 		Route route = new Route();
 		route.id = id;
 		route.userId = userId;
 		route.createdAt = now;
+		route.idempotencyKey = idempotencyKey;
+		route.requestFingerprint = requestFingerprint;
 		route.replacePlan(plan, now);
 		return route;
+	}
+
+	public String getRequestFingerprint() {
+		return requestFingerprint;
+	}
+
+	public boolean isArchived() {
+		return archivedAt != null;
 	}
 
 	public void replacePlan(Plan plan, Instant now) {

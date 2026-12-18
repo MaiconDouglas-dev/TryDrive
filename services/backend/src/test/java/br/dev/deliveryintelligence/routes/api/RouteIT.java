@@ -15,6 +15,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -264,6 +269,73 @@ class RouteIT {
 		assertThat(events).isEqualTo(1);
 	}
 
+	/**
+	 * CTO REVIEW 011-R1, item 1: a chave identifica a intenção de criar. Repetir devolve a mesma rota (a resposta pode
+	 * ter se perdido); outro pedido com a mesma chave é recusado; a chave é do usuário; rota arquivada não volta.
+	 */
+	@Test
+	void routeCreationKeyReplaysTheSameRoute() throws Exception {
+		String key = "create-" + UUID.randomUUID();
+		String first = createWithKey(token, "2026-12-14", key).andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString();
+		String id = JsonPath.read(first, "$.id");
+		createWithKey(token, "2026-12-14", key)
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.id").value(id))
+			.andExpect(jsonPath("$.name").value("Rota 14/12/2026"));
+		createWithKey(token, "2026-12-15", key)
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
+		createWithKey(token, "2026-12-14", "curta").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.field").value("Idempotency-Key"));
+		assertThat(routesWithKey(key)).isEqualTo(1);
+
+		// A mesma chave em outra conta é outra intenção (isolamento por usuário).
+		String intruder = TestUsers.newUserToken(mvc);
+		String theirs = JsonPath.read(createWithKey(intruder, "2026-12-14", key).andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString(), "$.id");
+		assertThat(theirs).isNotEqualTo(id);
+		assertThat(routesWithKey(key)).isEqualTo(2);
+
+		// Sem chave, cada pedido cria uma rota (clientes antigos continuam iguais).
+		assertThat(newRoute(token)).isNotEqualTo(newRoute(token));
+
+		mvc.perform(delete("/api/v1/routes/" + id).header("Authorization", bearer(token))).andExpect(status().isNoContent());
+		createWithKey(token, "2026-12-14", key).andExpect(status().isNotFound());
+		assertThat(routesWithKey(key)).isEqualTo(2);
+	}
+
+	/** Tentativas simultâneas com a mesma chave: uma rota só, e todas recebem a mesma. */
+	@Test
+	void concurrentCreationsWithTheSameKeyCreateOneRoute() throws Exception {
+		String key = "race-" + UUID.randomUUID();
+		int attempts = 8;
+		CountDownLatch start = new CountDownLatch(1);
+		ExecutorService pool = Executors.newFixedThreadPool(attempts);
+		try {
+			Callable<String> create = () -> {
+				start.await();
+				var response = createWithKey(token, "2026-12-14", key).andReturn().getResponse();
+				assertThat(response.getStatus()).isEqualTo(201);
+				return JsonPath.read(response.getContentAsString(), "$.id");
+			};
+			List<Future<String>> results = new java.util.ArrayList<>();
+			for (int i = 0; i < attempts; i++) {
+				results.add(pool.submit(create));
+			}
+			start.countDown();
+			java.util.Set<String> ids = new java.util.HashSet<>();
+			for (Future<String> result : results) {
+				ids.add(result.get());
+			}
+			assertThat(ids).hasSize(1);
+		}
+		finally {
+			pool.shutdownNow();
+		}
+		assertThat(routesWithKey(key)).isEqualTo(1);
+	}
+
 	@Test
 	void archivedRouteDisappears() throws Exception {
 		String route = newRoute(token);
@@ -307,6 +379,14 @@ class RouteIT {
 	private String newRoute(String accessToken) throws Exception {
 		return JsonPath.read(send(accessToken, post("/api/v1/routes"), Map.of("serviceDate", "2026-12-14"))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+	}
+
+	private ResultActions createWithKey(String accessToken, String day, String key) throws Exception {
+		return send(accessToken, post("/api/v1/routes").header("Idempotency-Key", key), Map.of("serviceDate", day));
+	}
+
+	private int routesWithKey(String key) {
+		return jdbc.queryForObject("select count(*) from route where idempotency_key = ?", Integer.class, key);
 	}
 
 	private String newBatch(String accessToken, String text) throws Exception {

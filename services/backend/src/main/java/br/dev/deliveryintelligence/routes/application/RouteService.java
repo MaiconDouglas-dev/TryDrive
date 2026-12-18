@@ -1,5 +1,8 @@
 package br.dev.deliveryintelligence.routes.application;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -7,11 +10,15 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import br.dev.deliveryintelligence.addresses.ImportCommits;
 import br.dev.deliveryintelligence.platform.ConflictException;
@@ -43,6 +50,9 @@ public class RouteService {
 
 	static final int MAX_LIST_SPAN_DAYS = 366;
 
+	/** Mesma chave com outro pedido de criação (CTO REVIEW 011-R1). */
+	public static final String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
+
 	private final RouteRepository routes;
 
 	private final RouteVersionRepository versions;
@@ -57,8 +67,12 @@ public class RouteService {
 
 	private final Clock clock;
 
+	private final TransactionTemplate tx;
+
 	RouteService(RouteRepository routes, RouteVersionRepository versions, ImportCommits importCommits,
-			VehicleDirectory vehicleDirectory, Entitlements entitlements, RouteProperties properties, Clock clock) {
+			VehicleDirectory vehicleDirectory, Entitlements entitlements, RouteProperties properties, Clock clock,
+			PlatformTransactionManager transactions) {
+		this.tx = new TransactionTemplate(transactions);
 		this.routes = routes;
 		this.versions = versions;
 		this.importCommits = importCommits;
@@ -68,12 +82,71 @@ public class RouteService {
 		this.clock = clock;
 	}
 
-	@Transactional
 	public RouteDetails create(UUID userId, Route.Plan plan) {
+		return create(userId, plan, null);
+	}
+
+	/**
+	 * Cria a rota. Com {@code idempotencyKey} (CTO REVIEW 011-R1), repetir a chave com o mesmo pedido devolve a mesma
+	 * rota, também quando a primeira resposta se perdeu ou duas tentativas chegam juntas: o índice único decide a
+	 * corrida e quem perde reavalia numa transação nova. Mesma chave com outro pedido: 409 IDEMPOTENCY_KEY_REUSED;
+	 * rota da chave já arquivada: 404.
+	 */
+	public RouteDetails create(UUID userId, Route.Plan plan, String idempotencyKey) {
+		InvalidInputException.check(idempotencyKey == null || idempotencyKey.matches("[A-Za-z0-9_.:-]{8,100}"),
+				"Idempotency-Key", "De 8 a 100 caracteres: letras, números, _ . : -");
+		if (idempotencyKey == null) {
+			return tx.execute(status -> insert(userId, plan, null, null));
+		}
+		String fingerprint = fingerprint(plan);
+		try {
+			return tx.execute(status -> {
+				RouteDetails replay = replayIfSameKey(userId, idempotencyKey, fingerprint);
+				return replay != null ? replay : insert(userId, plan, idempotencyKey, fingerprint);
+			});
+		}
+		catch (DataIntegrityViolationException ex) {
+			RouteDetails replay = tx.execute(status -> replayIfSameKey(userId, idempotencyKey, fingerprint));
+			if (replay == null) {
+				throw ex;
+			}
+			return replay;
+		}
+	}
+
+	private RouteDetails insert(UUID userId, Route.Plan plan, String idempotencyKey, String fingerprint) {
 		checkVehicle(userId, plan);
 		Instant now = clock.instant();
-		Route route = routes.saveAndFlush(Route.create(Uuid7.next(now), userId, plan, now));
+		Route route = routes
+			.saveAndFlush(Route.create(Uuid7.next(now), userId, plan, now, idempotencyKey, fingerprint));
 		return RouteDetails.of(route, null);
+	}
+
+	/** Null se a chave ainda não foi usada; a rota original se o pedido é o mesmo. */
+	private RouteDetails replayIfSameKey(UUID userId, String idempotencyKey, String fingerprint) {
+		var previous = routes.findByUserIdAndIdempotencyKey(userId, idempotencyKey);
+		if (previous.isEmpty()) {
+			return null;
+		}
+		Route route = previous.get();
+		if (!fingerprint.equals(route.getRequestFingerprint())) {
+			throw new ConflictException(IDEMPOTENCY_KEY_REUSED);
+		}
+		if (route.isArchived()) {
+			throw new NotFoundException("Route");
+		}
+		return RouteDetails.of(route, null);
+	}
+
+	/** Conteúdo do pedido de criação, sem a chave. */
+	static String fingerprint(Route.Plan plan) {
+		try {
+			return HexFormat.of().formatHex(
+					MessageDigest.getInstance("SHA-256").digest(plan.toString().getBytes(StandardCharsets.UTF_8)));
+		}
+		catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	@Transactional(readOnly = true)

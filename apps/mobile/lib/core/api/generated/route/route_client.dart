@@ -316,6 +316,9 @@ class RouteClient {
     },
     CancelToken? cancelToken,
     Options? options,
+
+    /// Opcional. Repetir a mesma chave com o mesmo corpo devolve o resultado original; com corpo diferente, 409 IDEMPOTENCY_KEY_REUSED.
+    String? idempotencyKey,
     required models.RouteRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
@@ -328,6 +331,7 @@ class RouteClient {
             in (options?.headers ?? const <String, Object?>{}).entries)
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
+        if (idempotencyKey != null) "Idempotency-Key": idempotencyKey,
       },
       validateStatus: (status) => status != null && (status == 201),
     );
