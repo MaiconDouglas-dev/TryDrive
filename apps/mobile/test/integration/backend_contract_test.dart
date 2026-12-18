@@ -10,7 +10,10 @@ import 'package:delivery_intelligence/core/api/api_providers.dart' show refreshT
 import 'package:delivery_intelligence/core/network/api_failure.dart';
 import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
+import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
+import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
+import 'package:delivery_intelligence/features/routes/data/routes_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -184,4 +187,76 @@ void main() {
     expect(await failureOf(a.account.accountAccount()), isA<UnauthorizedFailure>());
     expect(await failureOf(login('Aparelho A')), isA<UnauthorizedFailure>());
   }, skip: skip);
+
+  test('entrada de endereços (3.2.1): lote, localização, rota criada na confirmação e Home recarregada', () async {
+    final email = 'entrada-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    final token = (await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password),
+    )).accessToken!;
+    final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token');
+    final imports = ImportsRepository(api);
+    final routes = RoutesRepository(api);
+    final today = DateTime.now();
+
+    // Dia vazio: nada é criado ao abrir.
+    expect(await routes.listDay(today), isEmpty);
+
+    // Três encomendas sintéticas no mesmo endereço, no formato que o formulário do app monta.
+    final text = [
+      for (final (parcel, unit) in [('SINT-0001', 'Apto 11'), ('SINT-0002', 'Apto 52'), ('SINT-0003', 'Apto 103')])
+        AddressInput(
+          street: 'Avenida Paulista',
+          number: '1578',
+          complement: unit,
+          city: 'São Paulo',
+          state: 'SP',
+          postalCode: '01310-200',
+          parcelId: parcel,
+        ).toLine(),
+    ].join('\n');
+    var batch = await imports.create(text);
+    expect(batch.committedRouteId, isNull);
+    expect(await routes.listDay(today), isEmpty, reason: 'o lote existe antes da rota');
+
+    // Campos preservados pelo parser do servidor.
+    final fields = batch.lines!.first.fields!;
+    expect(fields.street, 'Avenida Paulista');
+    expect(fields.number, '1578');
+    expect(fields.complement, 'Apto 11');
+    expect(fields.postalCode, '01310200');
+    expect(fields.parcelId, 'SINT-0001');
+
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (batch.readyToCommit != true && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      batch = await imports.get(batch.id!);
+    }
+    expect(batch.readyToCommit, isTrue, reason: 'bloqueios: ${batch.blockers}');
+    expect(batch.stats!.lines, 3);
+    expect(batch.stopGroups, hasLength(1));
+    expect(batch.stopGroups!.single.parcels, 3);
+
+    final route = await routes.create(today);
+    final result = await routes.commit(route.id!, batch.id!);
+    expect(result.stopsCreated, 1);
+    expect(result.parcelsCreated, 3);
+
+    // Repetir a confirmação do mesmo lote não duplica: o servidor recusa e o lote aponta a rota.
+    final again = await routes
+        .commit(route.id!, batch.id!)
+        .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
+    expect(again, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_ALREADY_COMMITTED'));
+    expect((await imports.get(batch.id!)).committedRouteId, route.id);
+
+    // "Home recarregada": a lista do dia mostra a rota com o progresso real.
+    final day = await routes.listDay(today);
+    expect(day, hasLength(1));
+    expect(day.single.progress!.stops, 1);
+    expect(day.single.progress!.parcels, 3);
+  });
 }

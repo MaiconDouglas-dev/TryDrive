@@ -66,6 +66,7 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
+| 2026-12-18 | 3.2.1 | Testes da Home e da entrada: rotas do dia, virada do dia, troca de conta, colagem, limites, correção, lote bloqueado, falha de localização, confirmação, duplicidade, timeouts, toques repetidos e telas de 320 a 430 pt com texto 2x. Um teste novo roda o fluxo inteiro contra o backend local | `test(mobile): Home e entrada de endereços…` (o hash muda no próprio commit) |
 | 2026-12-18 | 3.2.1 | A Home deixa de ser "Sessão ativa": mostra as rotas de hoje com o progresso real, ou "Monte sua rota" quando não há nenhuma. Dá para digitar um endereço ou colar uma lista, conferir antes de enviar, ver o que o servidor reconheceu e localizou e adicionar à rota escolhida (ou criar a rota do dia). Nada é criado só por abrir o app | `feat(mobile): Home do dia e entrada de endereços…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.2.1 | A lista de rotas (`GET /routes`) passa a trazer o estado e o progresso de cada rota. Assim a Home mostra as rotas do dia sem abrir uma por uma. Cliente Dart regenerado | `feat(routes): estado e progresso no resumo…` (o hash muda no próprio commit) |
 | 2026-12-17 | 3.2.1 | ADR-0010 aceita pelo CTO (aceite do PO segue pendente). O item 7 separa a revogação na Apple planejada do comportamento atual, que sempre responde `NOT_CONFIGURED` | `docs(adr): parecer do CTO na ADR-0010…` (o hash muda no próprio commit) |

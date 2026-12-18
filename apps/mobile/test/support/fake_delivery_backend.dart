@@ -1,0 +1,237 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import 'fake_adapter.dart';
+
+/// Servidor falso de rotas e importação (ciclo 3.2.1), com estado: cria lotes, localiza linhas a cada consulta,
+/// cria rotas e liga lotes. Os testes trocam respostas pontuais por [override]. Dados sempre sintéticos.
+class FakeDeliveryBackend {
+  FakeDeliveryBackend({this.today = '2026-12-17'});
+
+  String today;
+  final List<Map<String, Object?>> routes = [];
+  final Map<String, Map<String, Object?>> batches = {};
+
+  /// Quantas consultas `GET /imports/{id}` até as linhas saírem de `PENDING`.
+  int pollsUntilLocated = 1;
+
+  /// Estado final de cada linha depois da localização (padrão `LOCATED`).
+  String Function(int lineNo) finalGeo = (_) => 'LOCATED';
+
+  /// Linhas que o servidor marca para revisão (`NEEDS_REVIEW` com o problema dado).
+  Map<int, String> reviewIssues = {};
+
+  /// Resposta pontual: devolva algo para substituir o comportamento normal, ou null para seguir.
+  Future<ResponseBody?> Function(RequestOptions request)? override;
+
+  int _ids = 0;
+  final Map<String, int> _polls = {};
+
+  Future<ResponseBody> handle(RequestOptions r) async {
+    final custom = await override?.call(r);
+    if (custom != null) {
+      return custom;
+    }
+    final path = r.path;
+    if (r.method == 'GET' && path == '/api/v1/routes') {
+      final from = r.queryParameters['from'];
+      return jsonBody(200, [
+        for (final route in routes)
+          if (route['serviceDate'] == from) _summary(route),
+      ]);
+    }
+    if (r.method == 'POST' && path == '/api/v1/routes') {
+      final body = _body(r);
+      final route = {
+        'id': 'route-${++_ids}',
+        'serviceDate': body['serviceDate'],
+        'name': 'Rota ${_br(body['serviceDate'] as String)}',
+        'createdAt': DateTime.utc(2026, 12, 17, 8, _ids).toIso8601String(),
+        'stops': 0,
+        'parcels': 0,
+      };
+      routes.add(route);
+      return jsonBody(201, _details(route));
+    }
+    if (r.method == 'GET' && path.startsWith('/api/v1/routes/')) {
+      final route = routes.firstWhere((x) => x['id'] == path.split('/').last);
+      return jsonBody(200, _details(route));
+    }
+    final commit = RegExp(r'^/api/v1/routes/([^/]+)/imports/([^/]+)/commit$').firstMatch(path);
+    if (r.method == 'POST' && commit != null) {
+      final route = routes.where((x) => x['id'] == commit.group(1)).firstOrNull;
+      final batch = batches[commit.group(2)];
+      if (route == null || batch == null) {
+        return problem(404, 'NOT_FOUND');
+      }
+      if (batch['committedRouteId'] != null) {
+        return problem(409, 'IMPORT_ALREADY_COMMITTED');
+      }
+      batch['committedRouteId'] = route['id'];
+      final groups = (batch['stopGroups'] as List).length;
+      final parcels = (batch['lines'] as List).length;
+      route['stops'] = (route['stops'] as int) + groups;
+      route['parcels'] = (route['parcels'] as int) + parcels;
+      return jsonBody(200, {
+        'stopsCreated': groups,
+        'parcelsCreated': parcels,
+        'mergedIntoExistingStops': 0,
+        'skippedDuplicateLineNos': <int>[],
+        'route': _details(route),
+      });
+    }
+    if (r.method == 'POST' && path == '/api/v1/imports') {
+      final text = _body(r)['text'] as String;
+      final id = 'batch-${++_ids}';
+      final lines = text.split('\n');
+      batches[id] = {
+        'id': id,
+        'source': 'PASTE',
+        'lines': [
+          for (final (i, raw) in lines.indexed)
+            {
+              'lineNo': i + 1,
+              'raw': raw,
+              'rawTruncated': false,
+              'fields': _fields(raw),
+              'issues': [
+                if (reviewIssues[i + 1] != null)
+                  {'code': reviewIssues[i + 1], 'severity': 'CORRECTABLE', 'acceptable': true},
+              ],
+              'status': reviewIssues[i + 1] != null ? 'NEEDS_REVIEW' : 'OK',
+              'resolution': 'PENDING',
+              'standalone': false,
+              'stopGroup': 1,
+              'geo': {'status': 'PENDING', 'attempts': 0},
+            },
+        ],
+        'committedRouteId': null,
+        'version': 0,
+      };
+      _polls[id] = 0;
+      return jsonBody(201, _batch(id));
+    }
+    final retry = RegExp(r'^/api/v1/imports/([^/]+)/geocoding/retry$').firstMatch(path);
+    if (r.method == 'POST' && retry != null) {
+      final id = retry.group(1)!;
+      for (final line in batches[id]!['lines'] as List) {
+        final geo = (line as Map)['geo'] as Map;
+        if (geo['status'] == 'FAILED') {
+          geo['status'] = 'PENDING';
+        }
+      }
+      finalGeo = (_) => 'LOCATED';
+      _polls[id] = 0;
+      return jsonBody(200, _batch(id));
+    }
+    final get = RegExp(r'^/api/v1/imports/([^/]+)$').firstMatch(path);
+    if (r.method == 'GET' && get != null) {
+      final id = get.group(1)!;
+      if (!batches.containsKey(id)) {
+        return problem(404, 'NOT_FOUND');
+      }
+      _polls[id] = (_polls[id] ?? 0) + 1;
+      if (_polls[id]! >= pollsUntilLocated) {
+        for (final line in batches[id]!['lines'] as List) {
+          final geo = (line as Map)['geo'] as Map;
+          if (geo['status'] == 'PENDING') {
+            geo['status'] = finalGeo(line['lineNo'] as int);
+          }
+        }
+      }
+      return jsonBody(200, _batch(id));
+    }
+    return problem(404, 'NOT_FOUND');
+  }
+
+  Map<String, Object?> _batch(String id) {
+    final b = batches[id]!;
+    final lines = (b['lines'] as List).cast<Map<String, Object?>>();
+    final pending = lines.any((l) => const {'PENDING', 'PROCESSING'}.contains((l['geo'] as Map)['status']));
+    final unlocated = lines.any((l) => !const {'LOCATED', 'MANUAL'}.contains((l['geo'] as Map)['status']));
+    final needsReview = lines.any((l) => l['status'] == 'NEEDS_REVIEW');
+    // Mesmo logradouro + número = mesma parada (como a chave textual confirmada pela geocodificação).
+    final groups = <String, List<int>>{};
+    for (final l in lines) {
+      final f = l['fields'] as Map;
+      groups.putIfAbsent('${f['street']}|${f['number']}', () => []).add(l['lineNo'] as int);
+    }
+    final blockers = [if (needsReview) 'IMPORT_NOT_READY', if (unlocated && !pending) 'LOCATION_PENDING'];
+    b['stopGroups'] = [
+      for (final (i, g) in groups.values.indexed)
+        {'stopGroup': i + 1, 'lineNos': g, 'parcels': g.length, 'basis': g.length > 1 ? 'GEO_CONFIRMED' : 'SINGLE'},
+    ];
+    return {
+      ...b,
+      'createdAt': '2026-12-17T10:00:00Z',
+      'stats': {
+        'lines': lines.length,
+        'ok': lines.length,
+        'warnings': 0,
+        'needsReview': 0,
+        'ignored': 0,
+        'stops': groups.length,
+      },
+      'readyToCommit': !pending && blockers.isEmpty && b['committedRouteId'] == null,
+      'blockers': pending ? <String>[] : blockers,
+      'geoStats': <String, int>{},
+    };
+  }
+
+  Map<String, Object?> _summary(Map<String, Object?> route) => {
+    'id': route['id'],
+    'serviceDate': route['serviceDate'],
+    'name': route['name'],
+    'createdAt': route['createdAt'],
+    'status': route['status'] ?? 'PLANNING',
+    'progress': {
+      'stops': route['stops'],
+      'stopsCompleted': 0,
+      'parcels': route['parcels'],
+      'delivered': route['delivered'] ?? 0,
+      'failed': 0,
+      'open': route['parcels'],
+    },
+  };
+
+  Map<String, Object?> _details(Map<String, Object?> route) => {
+    ..._summary(route),
+    'endMode': 'OPEN',
+    'stops': <Object?>[],
+    'version': 0,
+    'revision': 1,
+  };
+
+  /// Campos rotulados simples (`Logradouro: X | Número: Y`) ou "Rua X, 10" para as listas coladas dos testes.
+  static Map<String, Object?> _fields(String raw) {
+    final labeled = <String, String>{};
+    for (final seg in raw.split('|')) {
+      final i = seg.indexOf(':');
+      if (i > 0) {
+        labeled[seg.substring(0, i).trim()] = seg.substring(i + 1).trim();
+      }
+    }
+    if (labeled.isNotEmpty) {
+      return {
+        'street': labeled['Logradouro'],
+        'number': labeled['Número'],
+        'complement': labeled['Complemento'],
+        'city': labeled['Cidade'],
+        'state': labeled['UF'],
+        'postalCode': labeled['CEP'],
+        'parcelId': labeled['Pedido'],
+      };
+    }
+    final parts = raw.split(',');
+    return {'street': parts.first.trim(), 'number': parts.length > 1 ? parts[1].trim() : null};
+  }
+
+  static Map<String, Object?> _body(RequestOptions r) =>
+      (r.data is String ? jsonDecode(r.data as String) : r.data) as Map<String, Object?>;
+
+  static String _br(String iso) {
+    final p = iso.split('-');
+    return '${p[2]}/${p[1]}/${p[0]}';
+  }
+}
