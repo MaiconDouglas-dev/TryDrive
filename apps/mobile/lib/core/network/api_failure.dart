@@ -56,7 +56,17 @@ sealed class ApiFailure implements Exception {
       401 => UnauthorizedFailure(code: code),
       403 => ForbiddenFailure(code: code, limit: problem['limit'] is int ? problem['limit'] as int : null),
       404 => NotFoundFailure(code: code),
-      409 => ConflictFailure(code: code),
+      409 => ConflictFailure(
+        code: code,
+        lineNos: [
+          for (final n in problem['lineNos'] is List ? problem['lineNos'] as List : const [])
+            if (n is int) n,
+        ],
+        blockers: [
+          for (final b in problem['blockers'] is List ? problem['blockers'] as List : const [])
+            if (b is String) b,
+        ],
+      ),
       422 => RuleViolationFailure(code: code),
       429 => RateLimitedFailure(code: code, retryAfter: retryAfter),
       503 => UnavailableFailure(code: code, retryAfter: retryAfter),
@@ -119,7 +129,13 @@ final class NotFoundFailure extends ApiFailure {
 }
 
 final class ConflictFailure extends ApiFailure {
-  const ConflictFailure({super.code}) : super(status: 409);
+  const ConflictFailure({super.code, this.lineNos = const [], this.blockers = const []}) : super(status: 409);
+
+  /// Linhas do lote envolvidas (ex.: `PARCEL_ALREADY_IN_ROUTE`). Só números: nunca o texto da linha.
+  final List<int> lineNos;
+
+  /// Pendências que impedem confirmar o lote (`IMPORT_NOT_READY`).
+  final List<String> blockers;
 }
 
 final class RuleViolationFailure extends ApiFailure {

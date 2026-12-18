@@ -58,15 +58,16 @@ void main() {
   });
 
   testWidgets('com sessão guardada: abre no início sem depender da rede', (tester) async {
-    // Servidor fora do ar: a abertura só lê o armazenamento; o início aparece e só o dado da conta fica pendente.
+    // Servidor fora do ar: a abertura só lê o armazenamento; o início aparece e só as rotas do dia ficam com erro.
     final adapter = await pumpApp(
       tester,
       store: InMemoryTokenStore(testTokens),
       server: (r) async => throw DioException.connectionError(requestOptions: r, reason: 'offline'),
     );
     expect(location(tester), AppRoutes.home);
-    expect(find.text('Sessão ativa'), findsOneWidget);
-    expect(adapter.requests.map((r) => r.path), ['/api/v1/me/entitlements']);
+    expect(find.text('Hoje'), findsOneWidget);
+    expect(find.text('Não foi possível carregar suas rotas.'), findsOneWidget);
+    expect(adapter.requests.map((r) => r.path).toSet(), {'/api/v1/routes'});
   });
 
   testWidgets('logout confirma, apaga a sessão, revoga no servidor e limpa o histórico', (tester) async {

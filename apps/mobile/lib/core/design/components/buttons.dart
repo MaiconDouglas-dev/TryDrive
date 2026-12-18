@@ -8,12 +8,22 @@ import 'haptics.dart';
 /// Ação principal da tela (verde-limão, texto escuro). Uma por tela. Ocupa a largura disponível.
 /// `onPressed == null` desabilita; [loading] desabilita e mostra progresso mantendo o rótulo para leitores de tela.
 class TdPrimaryButton extends StatefulWidget {
-  const TdPrimaryButton({required this.label, required this.onPressed, this.loading = false, this.icon, super.key});
+  const TdPrimaryButton({
+    required this.label,
+    required this.onPressed,
+    this.loading = false,
+    this.icon,
+    this.focusNode,
+    super.key,
+  });
 
   final String label;
   final VoidCallback? onPressed;
   final bool loading;
   final IconData? icon;
+
+  /// Para quem precisa devolver o foco ao botão (ex.: menu ancorado nele).
+  final FocusNode? focusNode;
 
   @override
   State<TdPrimaryButton> createState() => _TdPrimaryButtonState();
@@ -66,6 +76,7 @@ class _TdPrimaryButtonState extends State<TdPrimaryButton> with SingleTickerProv
       width: double.infinity,
       child: FilledButton(
         statesController: _states,
+        focusNode: widget.focusNode,
         onPressed: widget.loading || widget.onPressed == null
             ? null
             : () {

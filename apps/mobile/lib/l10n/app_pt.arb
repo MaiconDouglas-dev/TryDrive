@@ -46,8 +46,6 @@
   "startFailed": "Não foi possível abrir sua sessão neste aparelho.",
   "devToolsTitle": "Ferramentas de desenvolvimento",
   "devComponentsTitle": "Catálogo de componentes",
-  "homeSignedInTitle": "Sessão ativa",
-  "homeSignedInBody": "Você está conectado neste aparelho.",
   "logout": "Sair da conta",
   "logoutConfirmTitle": "Sair da conta?",
   "logoutConfirmMessage": "Sua sessão será encerrada e removida deste aparelho.",
@@ -312,5 +310,231 @@
   "deleteConfirmTitle": "Excluir a conta de vez?",
   "deleteConfirmMessage": "Todos os dados da conta serão apagados. Não dá para desfazer.",
   "deleteDone": "Sua conta foi excluída e os dados foram apagados.",
-  "deletePending": "Pedido de exclusão registrado. O acesso já está bloqueado e os dados serão apagados ao fim do prazo de carência."
+  "deletePending": "Pedido de exclusão registrado. O acesso já está bloqueado e os dados serão apagados ao fim do prazo de carência.",
+  "homeTodayTitle": "Hoje",
+  "homeEmptyTitle": "Monte sua rota",
+  "homeEmptyBody": "Digite um endereço ou cole sua lista de entregas. As paradas entram na rota de hoje.",
+  "homeTypeAddress": "Digitar endereço",
+  "homePasteList": "Colar lista",
+  "homeAddStop": "Adicionar parada",
+  "homeRoutesLoadError": "Não foi possível carregar suas rotas.",
+  "homeChooseRoute": "Escolha a rota que recebe as novas paradas",
+  "homeRouteSelected": "Recebe as novas paradas",
+  "homeRouteStatusPlanning": "Planejando",
+  "homeRouteStatusInProgress": "Em andamento",
+  "homeRouteStatusCompleted": "Concluída",
+  "homeRouteProgress": "{stops, plural, =0{Sem paradas} =1{1 parada} other{{stops} paradas}} · {parcels, plural, =0{nenhuma encomenda} =1{1 encomenda} other{{parcels} encomendas}} · {delivered} entregues",
+  "@homeRouteProgress": {
+    "placeholders": {
+      "stops": {
+        "type": "int"
+      },
+      "parcels": {
+        "type": "int"
+      },
+      "delivered": {
+        "type": "int"
+      }
+    }
+  },
+  "homeDraftTitle": "Endereços em conferência",
+  "homeDraftBody": "{count, plural, =1{1 endereço aguardando} other{{count} endereços aguardando}}",
+  "@homeDraftBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "homeDraftContinue": "Continuar",
+  "homeDraftDiscard": "Descartar",
+  "entryDiscardTitle": "Descartar endereços?",
+  "entryDiscardBody": "Os endereços em conferência serão apagados deste aparelho.",
+  "entryDiscardConfirm": "Descartar",
+  "entryAddedToRoute": "{parcels, plural, =1{1 encomenda adicionada} other{{parcels} encomendas adicionadas}} à {route}",
+  "@entryAddedToRoute": {
+    "placeholders": {
+      "parcels": {
+        "type": "int"
+      },
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "entryFormTitle": "Digitar endereço",
+  "entryStreet": "Logradouro",
+  "entryStreetHint": "Rua, avenida, travessa…",
+  "entryNumber": "Número",
+  "entryNoNumber": "Sem número (S/N)",
+  "entryComplement": "Complemento",
+  "entryComplementHint": "Apto, bloco, casa…",
+  "entryDistrict": "Bairro",
+  "entryCity": "Cidade",
+  "entryState": "UF",
+  "entryPostalCode": "CEP",
+  "entryPostalCodeHelp": "Digite o CEP completo. O preenchimento automático ainda não está disponível.",
+  "entryParcelId": "Código da encomenda",
+  "entryParcelIdHint": "Opcional",
+  "entryAddToList": "Adicionar à conferência",
+  "entryErrorStreetRequired": "Informe o logradouro.",
+  "entryErrorNumberRequired": "Informe o número ou marque sem número.",
+  "entryErrorNumberInvalid": "Use só o número, com uma letra no fim se houver (ex.: 150A).",
+  "entryErrorStateInvalid": "UF inválida. Use a sigla, como SP.",
+  "entryErrorPostalCodeInvalid": "O CEP precisa ter 8 dígitos.",
+  "entryErrorLocalityRequired": "Informe cidade e UF, ou o CEP.",
+  "entryErrorParcelInvalid": "Use de 4 a 30 letras, números ou hífen.",
+  "entryErrorTooLong": "O endereço ficou longo demais. Encurte o complemento ou outros campos.",
+  "entryPasteTitle": "Colar lista",
+  "entryPasteLabel": "Endereços, um por linha",
+  "entryPasteFromClipboard": "Colar da área de transferência",
+  "entryPasteClipboardEmpty": "Nada para colar. A área de transferência está vazia ou o aparelho não permitiu colar. Você também pode colar direto no campo.",
+  "entryPasteCount": "{count, plural, =0{Nenhum endereço} =1{1 endereço} other{{count} endereços}}",
+  "@entryPasteCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "entryReviewAction": "Conferir endereços",
+  "entryReviewTitle": "Conferir endereços",
+  "entryPreviewHint": "Confira a lista antes de enviar. Toque num endereço para corrigir.",
+  "entryPrivacyNote": "Ao verificar, os endereços são enviados ao servidor para serem reconhecidos e localizados no mapa.",
+  "entryVerify": "Verificar endereços",
+  "entryEditLine": "Corrigir endereço",
+  "entryRemoveLine": "Remover",
+  "entryLineTooLong": "Mais de {max} caracteres. Encurte antes de enviar.",
+  "@entryLineTooLong": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "entryLineDuplicate": "Igual ao endereço {position}. Confira se é outra encomenda.",
+  "@entryLineDuplicate": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "entryTooManyLines": "São {count} endereços. O limite é {max} por vez.",
+  "@entryTooManyLines": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "entryTooManyChars": "O texto passou de {max} caracteres. Divida a lista.",
+  "@entryTooManyChars": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "entryEmpty": "Nenhum endereço para conferir.",
+  "entryAddMore": "Adicionar mais",
+  "entryEditText": "Editar como texto",
+  "entryVerifying": "Localizando endereços…",
+  "entryVerifyingProgress": "{done} de {total} localizados",
+  "@entryVerifyingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "entryStalled": "A localização está demorando mais que o normal.",
+  "entryCheckAgain": "Verificar de novo",
+  "entrySummary": "{lines, plural, =1{1 linha} other{{lines} linhas}} · {stops, plural, =1{1 parada} other{{stops} paradas}} · {parcels, plural, =1{1 encomenda} other{{parcels} encomendas}}",
+  "@entrySummary": {
+    "placeholders": {
+      "lines": {
+        "type": "int"
+      },
+      "stops": {
+        "type": "int"
+      },
+      "parcels": {
+        "type": "int"
+      }
+    }
+  },
+  "entryReadyTitle": "Tudo pronto",
+  "entryBlockedTitle": "Há endereços para corrigir",
+  "entryBlockedBody": "Corrija no texto e verifique de novo. A revisão detalhada chega numa próxima versão.",
+  "entryFixInText": "Corrigir no texto",
+  "entryRetryLocate": "Tentar localizar de novo",
+  "entryTargetNew": "Nova rota de hoje",
+  "entryTargetLabel": "Adicionar em",
+  "entryConfirmNew": "Criar rota e adicionar",
+  "entryConfirmExisting": "Adicionar à rota",
+  "entryLineLabel": "Linha {lineNo}",
+  "@entryLineLabel": {
+    "placeholders": {
+      "lineNo": {
+        "type": "int"
+      }
+    }
+  },
+  "entryGeoLocated": "Localizado",
+  "entryGeoPending": "Localizando…",
+  "entryGeoNeedsReview": "Precisa confirmar o local",
+  "entryGeoAmbiguous": "Mais de um local possível",
+  "entryGeoNotFound": "Endereço não encontrado",
+  "entryGeoOutOfCoverage": "Fora da área atendida",
+  "entryGeoFailed": "Não foi possível localizar agora",
+  "entryGeoIgnored": "Fora da rota",
+  "issueMissingStreet": "Falta o logradouro.",
+  "issueMissingNumber": "Falta o número.",
+  "issueNoNumber": "Endereço sem número.",
+  "issueInvalidCep": "CEP inválido.",
+  "issueCepStateMismatch": "O CEP não é da UF informada.",
+  "issueMissingLocality": "Falta cidade e UF, ou o CEP.",
+  "issueMissingCep": "Sem CEP.",
+  "issueDuplicateParcel": "Código de encomenda repetido na lista.",
+  "issuePossibleDuplicate": "Mesmo endereço e complemento de outra linha.",
+  "issueLowConfidence": "Parte do texto não foi reconhecida.",
+  "issueLineTooLong": "Linha longa demais: foi cortada.",
+  "issueUnknown": "Precisa de revisão.",
+  "blockerNotReady": "Há linhas com problemas a corrigir.",
+  "blockerLocationPending": "Há endereços sem local confirmado.",
+  "blockerGroupNotConfirmed": "Há encomendas no mesmo endereço aguardando confirmação do agrupamento.",
+  "entryErrorParcelInRoute": "{count, plural, =1{Esta encomenda já está na rota (linha {lines}).} other{Estas encomendas já estão na rota (linhas {lines}).}} Corrija a lista.",
+  "@entryErrorParcelInRoute": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "lines": {
+        "type": "String"
+      }
+    }
+  },
+  "entryErrorPlanLimit": "Seu plano permite até {limit} paradas por rota.",
+  "@entryErrorPlanLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "entryErrorPlanLimitGeneric": "Você atingiu o limite do seu plano.",
+  "entryErrorRouteLimit": "A rota chegou ao limite de paradas.",
+  "entryErrorImportLimit": "Há muitas listas abertas sem uso. Aguarde ou use as pendentes.",
+  "entryErrorAlreadyUsed": "Esta lista já foi adicionada a outra rota.",
+  "entryErrorRouteGone": "A rota escolhida não existe mais. Escolha outra.",
+  "entryErrorNotReady": "A lista mudou no servidor. Confira e tente de novo.",
+  "entryNeedsRouteChoice": "Escolha em qual rota adicionar.",
+  "entryDoneBack": "Voltar ao início"
 }

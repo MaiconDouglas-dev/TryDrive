@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api/api_providers.dart';
 import '../core/design/design.dart';
 import '../core/session/app_session.dart';
-import '../features/account/session_home_screen.dart';
+import '../features/address_entry/presentation/address_form_screen.dart';
+import '../features/address_entry/presentation/paste_screen.dart';
+import '../features/address_entry/presentation/review_screen.dart';
 import '../features/dev_tools/component_catalog_screen.dart';
 import '../features/dev_tools/dev_tools_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
@@ -15,6 +17,7 @@ import '../features/settings/presentation/privacy_screens.dart';
 import '../features/settings/presentation/security_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/settings/presentation/sign_in_methods_screen.dart';
+import '../features/routes/presentation/home_screen.dart';
 import '../features/start/start_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -61,7 +64,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) =>
             _page(context, state, ResetPasswordScreen(token: state.uri.queryParameters['token'])),
       ),
-      GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const SessionHomeScreen())),
+      GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const HomeScreen())),
+      GoRoute(
+        path: AppRoutes.entryForm,
+        pageBuilder: (context, state) => _page(context, state, const AddressFormScreen()),
+      ),
+      GoRoute(path: AppRoutes.entryPaste, pageBuilder: (context, state) => _page(context, state, const PasteScreen())),
+      GoRoute(
+        path: AppRoutes.entryReview,
+        pageBuilder: (context, state) => _page(context, state, const ReviewScreen()),
+      ),
       GoRoute(
         path: AppRoutes.settings,
         pageBuilder: (context, state) => _page(context, state, const SettingsScreen()),

@@ -15,6 +15,11 @@ class TdTextField extends StatelessWidget {
     this.onSubmitted,
     this.enabled = true,
     this.focusNode,
+    this.onChanged,
+    this.helperText,
+    this.textCapitalization = TextCapitalization.none,
+    this.minLines,
+    this.maxLines = 1,
     super.key,
   });
 
@@ -28,12 +33,23 @@ class TdTextField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
   final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final String? helperText;
+  final TextCapitalization textCapitalization;
+
+  /// Texto de várias linhas (ex.: lista colada). Padrão: uma linha.
+  final int? minLines;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
     focusNode: focusNode,
     enabled: enabled,
+    onChanged: onChanged,
+    textCapitalization: textCapitalization,
+    minLines: minLines,
+    maxLines: maxLines,
     keyboardType: keyboardType,
     // E-mail: sem correção nem sugestões (o corretor trocaria letras do endereço).
     autocorrect: keyboardType != TextInputType.emailAddress,
@@ -41,7 +57,15 @@ class TdTextField extends StatelessWidget {
     textInputAction: textInputAction,
     autofillHints: autofillHints,
     onSubmitted: onSubmitted,
-    decoration: InputDecoration(labelText: label, hintText: hint, errorText: errorText, errorMaxLines: 3),
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      errorText: errorText,
+      errorMaxLines: 3,
+      helperText: helperText,
+      helperMaxLines: 3,
+      alignLabelWithHint: (maxLines ?? 2) > 1,
+    ),
   );
 }
 

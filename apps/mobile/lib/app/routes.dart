@@ -12,6 +12,11 @@ abstract final class AppRoutes {
   static const signedOut = {login, register, forgotPassword, resetPassword};
   static const home = '/';
 
+  /// Entrada de endereços (ciclo 3.2.1): digitar, colar e conferir.
+  static const entryForm = '/entry/address';
+  static const entryPaste = '/entry/paste';
+  static const entryReview = '/entry/review';
+
   static const settings = '/settings';
   static const settingsAccount = '/settings/account';
   static const settingsChangePassword = '/settings/account/password';
