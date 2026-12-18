@@ -168,6 +168,9 @@ public class ImportBatch {
 
 	public static final String GROUP_NOT_CONFIRMED = "GROUP_NOT_CONFIRMED";
 
+	/** Nenhuma linha ativa: todas foram tiradas da rota (CTO REVIEW 012, A2). Lote vazio nunca vira paradas. */
+	public static final String NO_ACTIVE_LINES = "NO_ACTIVE_LINES";
+
 	public ImportLine line(int lineNo) {
 		return lines.stream().filter(l -> l.getLineNo() == lineNo).findFirst()
 			.orElseThrow(() -> new br.dev.deliveryintelligence.platform.NotFoundException("Import line"));
@@ -299,6 +302,9 @@ public class ImportBatch {
 	/** O que ainda impede virar paradas (vazio = pronto). Códigos estáveis, sem dado pessoal. */
 	public List<String> blockers(GroupRules rules, boolean requireLocation) {
 		List<String> out = new ArrayList<>();
+		if (!hasActiveLines()) {
+			out.add(NO_ACTIVE_LINES);
+		}
 		if (lines.stream().anyMatch(l -> l.status() == ImportLine.Status.NEEDS_REVIEW)) {
 			out.add(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY);
 		}
@@ -360,7 +366,12 @@ public class ImportBatch {
 
 	/** Pronto para virar paradas quando nenhuma linha precisa de revisão. */
 	public boolean isReadyToCommit() {
-		return lines.stream().noneMatch(l -> l.status() == ImportLine.Status.NEEDS_REVIEW);
+		return hasActiveLines() && lines.stream().noneMatch(l -> l.status() == ImportLine.Status.NEEDS_REVIEW);
+	}
+
+	/** Há ao menos uma linha que vira encomenda. */
+	public boolean hasActiveLines() {
+		return lines.stream().anyMatch(l -> l.getResolution() != LineResolution.IGNORED);
 	}
 
 	public UUID getId() {

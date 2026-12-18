@@ -336,6 +336,37 @@ class RouteIT {
 		assertThat(routesWithKey(key)).isEqualTo(1);
 	}
 
+	/**
+	 * CTO REVIEW 012, A2: lote sem encomenda ativa (todas as linhas tiradas, uma por vez) não fica pronto e o commit é
+	 * recusado sem marcar o lote como usado. Lote válido segue igual.
+	 */
+	@Test
+	void batchWithoutActiveLinesIsNeverCommitted() throws Exception {
+		String route = newRoute(token);
+		String single = newBatch(token, "#BR777777777BR Rua São Bento, 20, Centro, Campinas - SP, 13010-200");
+		resolveLine(single, 1, "IGNORED")
+			.andExpect(jsonPath("$.readyToCommit").value(false))
+			.andExpect(jsonPath("$.blockers", contains("NO_ACTIVE_LINES")))
+			.andExpect(jsonPath("$.stats.stops").value(0));
+		commit(token, route, single)
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("IMPORT_NOT_READY"))
+			.andExpect(jsonPath("$.blockers", contains("NO_ACTIVE_LINES")));
+		mvc.perform(get("/api/v1/imports/" + single).header("Authorization", bearer(token)))
+			.andExpect(jsonPath("$.committedRouteId").doesNotExist());
+
+		String all = newBatch(token, LIST);
+		for (int lineNo = 1; lineNo <= 5; lineNo++) {
+			resolveLine(all, lineNo, "IGNORED").andExpect(status().isOk());
+		}
+		commit(token, route, all).andExpect(status().isConflict());
+		Integer committed = jdbc.queryForObject("select count(*) from import_batch where committed_route_id is not null and id in (?::uuid, ?::uuid)", Integer.class, single, all);
+		assertThat(committed).isZero();
+
+		// Lote válido continua sendo associado normalmente.
+		commit(token, route, newBatch(token, LIST)).andExpect(status().isOk());
+	}
+
 	@Test
 	void archivedRouteDisappears() throws Exception {
 		String route = newRoute(token);
@@ -379,6 +410,10 @@ class RouteIT {
 	private String newRoute(String accessToken) throws Exception {
 		return JsonPath.read(send(accessToken, post("/api/v1/routes"), Map.of("serviceDate", "2026-12-14"))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+	}
+
+	private ResultActions resolveLine(String batch, int lineNo, String resolution) throws Exception {
+		return send(token, put("/api/v1/imports/" + batch + "/lines/" + lineNo), Map.of("resolution", resolution));
 	}
 
 	private ResultActions createWithKey(String accessToken, String day, String key) throws Exception {
