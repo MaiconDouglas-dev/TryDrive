@@ -536,5 +536,11 @@
   "entryErrorRouteGone": "A rota escolhida não existe mais. Escolha outra.",
   "entryErrorNotReady": "A lista mudou no servidor. Confira e tente de novo.",
   "entryNeedsRouteChoice": "Escolha em qual rota adicionar.",
+  "entryRoutesUnavailable": "Não deu para carregar as rotas de hoje.",
+  "entryRoutesLoading": "Carregando as rotas de hoje…",
+  "entryTargetGone": "A rota escolhida não está mais disponível. Escolha o destino de novo.",
+  "entryCreateUncertain": "Não deu para confirmar se a rota foi criada. Toque de novo: a mesma rota será usada, sem duplicar.",
+  "entryNoRouteToday": "Nenhuma rota hoje: uma rota nova será criada.",
+  "entryErrorIntentReused": "A rota nova não pôde ser confirmada. Escolha o destino de novo.",
   "entryDoneBack": "Voltar ao início"
 }

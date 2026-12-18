@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -29,8 +30,42 @@ enum EntryPhase {
   /// Criando a rota (se preciso) e ligando o lote a ela.
   committing,
 
-  /// Lote ligado à rota.
+  /// Lote ligado à rota. Do rascunho só resta o resultado mínimo ([AddressEntryState.outcome]).
   done,
+}
+
+/// Destino escolhido explicitamente para o lote (CTO REVIEW 011-R1, item 2). Sem escolha, o estado guarda `null`:
+/// nunca um mesmo valor nulo significando "criar" e "reaproveitar".
+sealed class EntryTarget {
+  const EntryTarget();
+}
+
+/// Uma rota que já existe (escolhida na lista, ou criada por esta conferência).
+final class ExistingRouteTarget extends EntryTarget {
+  const ExistingRouteTarget(this.routeId);
+
+  final String routeId;
+
+  @override
+  bool operator ==(Object other) => other is ExistingRouteTarget && other.routeId == routeId;
+
+  @override
+  int get hashCode => routeId.hashCode;
+}
+
+/// Intenção de criar uma rota nova no dia [day]. [key] identifica a intenção no servidor (`Idempotency-Key`): repetir
+/// a mesma intenção devolve a mesma rota, mesmo que a primeira resposta tenha se perdido.
+final class NewRouteTarget extends EntryTarget {
+  const NewRouteTarget({required this.key, required this.day});
+
+  final String key;
+  final DateTime day;
+
+  @override
+  bool operator ==(Object other) => other is NewRouteTarget && other.key == key && other.day == day;
+
+  @override
+  int get hashCode => Object.hash(key, day);
 }
 
 /// Resultado real da confirmação, como o servidor o informou.
@@ -61,10 +96,13 @@ class AddressEntryState {
     this.text = '',
     this.phase = EntryPhase.editing,
     this.batch,
+    this.lineNos,
     this.failure,
     this.stalled = false,
-    this.targetRouteId,
-    this.createdRouteId,
+    this.target,
+    this.createUncertain = false,
+    this.retryingLocate = false,
+    this.correcting = false,
     this.outcome,
   });
 
@@ -75,50 +113,66 @@ class AddressEntryState {
   /// Último estado do lote no servidor (o do rascunho atual).
   final BatchResponse? batch;
 
+  /// Linha do lote (`lineNo`) de cada linha útil do rascunho, na mesma ordem. Permite corrigir no mesmo lote.
+  final List<int>? lineNos;
+
   /// Falha da última ação (a tela mostra a mensagem e a saída possível).
   final ApiFailure? failure;
 
   /// A localização demorou além do limite: a consulta automática parou e o usuário pode consultar de novo.
   final bool stalled;
 
-  /// Rota escolhida pelo usuário para receber as paradas (nula: criar a rota do dia).
-  final String? targetRouteId;
+  /// Destino escolhido explicitamente (null: ainda sem escolha).
+  final EntryTarget? target;
 
-  /// Rota criada nesta confirmação. Guardada para não criar outra se a associação falhar.
-  final String? createdRouteId;
+  /// A criação da rota ficou sem resposta: não se sabe se a rota existe. Tocar de novo repete a mesma intenção.
+  final bool createUncertain;
+
+  /// `POST /imports/{id}/geocoding/retry` em andamento.
+  final bool retryingLocate;
+
+  /// Correção de uma linha no mesmo lote em andamento.
+  final bool correcting;
   final CommitOutcome? outcome;
 
   DraftPreview get preview => DraftPreview.of(text);
   bool get hasDraft => text.trim().isNotEmpty || batch != null;
-  bool get busy => phase == EntryPhase.submitting || phase == EntryPhase.committing;
+  bool get busy => phase == EntryPhase.submitting || phase == EntryPhase.committing || correcting;
+
+  /// Dá para corrigir linhas no mesmo lote (o rascunho corresponde ao lote linha a linha).
+  bool get canCorrectInBatch =>
+      batch?.id != null && lineNos != null && (phase == EntryPhase.reviewed || phase == EntryPhase.verifying);
 
   AddressEntryState copyWith({
     String? text,
     EntryPhase? phase,
     BatchResponse? batch,
     bool clearBatch = false,
+    List<int>? lineNos,
     ApiFailure? failure,
     bool clearFailure = false,
     bool? stalled,
-    String? targetRouteId,
+    EntryTarget? target,
     bool clearTarget = false,
-    String? createdRouteId,
-    bool clearCreated = false,
+    bool? createUncertain,
+    bool? retryingLocate,
+    bool? correcting,
     CommitOutcome? outcome,
+    bool clearOutcome = false,
   }) => AddressEntryState(
     text: text ?? this.text,
     phase: phase ?? this.phase,
     batch: clearBatch ? null : batch ?? this.batch,
+    lineNos: clearBatch ? null : lineNos ?? this.lineNos,
     failure: clearFailure ? null : failure ?? this.failure,
     stalled: stalled ?? this.stalled,
-    targetRouteId: clearTarget ? null : targetRouteId ?? this.targetRouteId,
-    createdRouteId: clearCreated ? null : createdRouteId ?? this.createdRouteId,
-    outcome: outcome ?? this.outcome,
+    target: clearTarget ? null : target ?? this.target,
+    createUncertain: createUncertain ?? this.createUncertain,
+    retryingLocate: retryingLocate ?? this.retryingLocate,
+    correcting: correcting ?? this.correcting,
+    outcome: clearOutcome ? null : outcome ?? this.outcome,
   );
 }
-
-/// Escolha "nova rota de hoje" no destino (o servidor não tem id para ela ainda).
-const newRouteChoice = '__new_route__';
 
 /// Intervalos da consulta ao lote: 1, 2, 3, 4 e depois 5 segundos.
 const pollDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 3), Duration(seconds: 4)];
@@ -126,6 +180,12 @@ const pollMaxDelay = Duration(seconds: 5);
 
 /// Depois disso sem terminar, a consulta automática para (nada de carregamento infinito).
 const pollGiveUpAfter = Duration(minutes: 3);
+
+/// Chave nova para uma intenção de criar rota: 32 caracteres hexadecimais aleatórios (`Idempotency-Key`).
+String newIntentKey([Random? random]) {
+  final r = random ?? Random.secure();
+  return 'route-${List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
+}
 
 /// Rascunho e lote em andamento. Vive enquanto a sessão vive (navegar não perde nada) e recomeça do zero ao sair da
 /// conta ou trocar de conta, porque observa a geração da sessão.
@@ -139,11 +199,8 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   int _attempt = 0;
   DateTime? _pollStarted;
 
-  /// Muda a cada envio, descarte ou troca de rascunho: respostas de uma etapa anterior são ignoradas.
+  /// Muda a cada envio, descarte, troca de rascunho ou de conta: respostas de uma etapa anterior são ignoradas.
   int _epoch = 0;
-
-  /// Rotas do dia antes de tentar criar uma: se a criação tiver resultado incerto, a rota nova é achada por diferença.
-  Set<String>? _routesBeforeCreate;
 
   ImportsRepository get _imports => ref.read(importsRepositoryProvider);
   RoutesRepository get _routes => ref.read(routesRepositoryProvider);
@@ -160,7 +217,6 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       _epoch++;
     });
     _epoch++;
-    _routesBeforeCreate = null;
     return const AddressEntryState();
   }
 
@@ -172,7 +228,15 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       return;
     }
     _invalidateBatch();
-    state = state.copyWith(text: text, phase: EntryPhase.editing, clearBatch: true, clearFailure: true);
+    state = state.copyWith(
+      text: text,
+      phase: EntryPhase.editing,
+      clearBatch: true,
+      clearFailure: true,
+      clearOutcome: true,
+      createUncertain: false,
+      retryingLocate: false,
+    );
   }
 
   /// Acrescenta uma linha (endereço digitado campo a campo).
@@ -197,17 +261,42 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   void removeLine(int index) => replaceLine(index, '');
 
-  void chooseRoute(String? routeId) {
+  /// Escolhe uma rota existente como destino.
+  void chooseExisting(String routeId) {
     if (state.busy) {
       return;
     }
-    state = routeId == null ? state.copyWith(clearTarget: true) : state.copyWith(targetRouteId: routeId);
+    state = state.copyWith(target: ExistingRouteTarget(routeId), createUncertain: false, clearFailure: true);
+  }
+
+  /// Escolhe criar uma rota nova no dia [day]. Repetir a escolha já feita mantém a mesma intenção (e a mesma chave);
+  /// sair dela e voltar começa outra.
+  void chooseNew(DateTime day) {
+    if (state.busy) {
+      return;
+    }
+    final current = state.target;
+    if (current is NewRouteTarget && current.day == day) {
+      return;
+    }
+    state = state.copyWith(
+      target: NewRouteTarget(key: newIntentKey(), day: day),
+      createUncertain: false,
+      clearFailure: true,
+    );
+  }
+
+  /// Esquece o destino (ele deixou de valer: rota sumiu ou o dia mudou).
+  void clearTarget() {
+    if (state.busy || state.target == null) {
+      return;
+    }
+    state = state.copyWith(clearTarget: true, createUncertain: false);
   }
 
   /// Descarta tudo (rascunho, lote e consulta). O lote não usado fica no servidor até a retenção apagá-lo.
   void discard() {
     _invalidateBatch();
-    _routesBeforeCreate = null;
     state = const AddressEntryState();
   }
 
@@ -221,12 +310,23 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
     _invalidateBatch();
     final epoch = _epoch;
-    state = state.copyWith(phase: EntryPhase.submitting, clearBatch: true, clearFailure: true, stalled: false);
+    state = state.copyWith(
+      phase: EntryPhase.submitting,
+      clearBatch: true,
+      clearFailure: true,
+      clearOutcome: true,
+      stalled: false,
+      retryingLocate: false,
+    );
     try {
       final batch = await _imports.create(preview.text);
       if (epoch != _epoch) {
         return;
       }
+      final lines = batch.lines ?? const <LineResponse>[];
+      // Linha útil i do rascunho = linha i + 1 do lote; se o servidor contou diferente, corrige-se só pelo texto.
+      final aligned = lines.length == preview.lines.length;
+      state = state.copyWith(lineNos: aligned ? [for (final l in lines) l.lineNo ?? 0] : null);
       _applyBatch(batch);
     } on ApiFailure catch (failure) {
       if (epoch != _epoch) {
@@ -249,22 +349,68 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     await _pollOnce();
   }
 
-  /// `POST /imports/{id}/geocoding/retry`: volta as linhas `FAILED` para a fila.
+  /// `POST /imports/{id}/geocoding/retry`: volta as linhas `FAILED` para a fila. Um pedido por vez; a resposta só
+  /// vale para o mesmo lote e a mesma etapa.
   Future<void> retryGeocoding() async {
     final id = state.batch?.id;
-    if (id == null || state.busy) {
+    if (id == null || state.busy || state.retryingLocate) {
       return;
     }
     final epoch = _epoch;
-    state = state.copyWith(clearFailure: true, stalled: false);
+    state = state.copyWith(clearFailure: true, stalled: false, retryingLocate: true);
     try {
       final batch = await _imports.retryGeocoding(id);
-      if (epoch == _epoch) {
+      if (epoch == _epoch && batch.id == state.batch?.id) {
+        state = state.copyWith(retryingLocate: false);
         _applyBatch(batch);
       }
     } on ApiFailure catch (failure) {
       if (epoch == _epoch) {
-        state = state.copyWith(failure: failure);
+        state = state.copyWith(failure: failure, retryingLocate: false);
+      }
+    }
+  }
+
+  /// Corrige a linha [lineNo] do lote no próprio lote (CTO REVIEW 011-R1, item 5): texto vazio tira a linha da rota
+  /// (`IGNORED`, guardada no servidor); outro texto é relido pelo servidor (`FIXED`). O rascunho acompanha.
+  Future<void> correctLine(int lineNo, String text) async {
+    final batch = state.batch;
+    final lineNos = state.lineNos;
+    final index = lineNos?.indexOf(lineNo) ?? -1;
+    if (batch?.id == null || lineNos == null || index < 0 || state.busy || state.retryingLocate) {
+      return;
+    }
+    final clean = text.trim();
+    final draft = state.preview.lines.map((l) => l.text).toList();
+    if (index >= draft.length || clean == draft[index]) {
+      return;
+    }
+    _stopPolling();
+    final epoch = _epoch;
+    state = state.copyWith(correcting: true, clearFailure: true, stalled: false);
+    try {
+      final updated = clean.isEmpty
+          ? await _imports.ignoreLine(batch!.id!, lineNo, version: batch.version)
+          : await _imports.fixLine(batch!.id!, lineNo, clean, version: batch.version);
+      if (epoch != _epoch || updated.id != state.batch?.id) {
+        return;
+      }
+      final nos = [...lineNos];
+      if (clean.isEmpty) {
+        draft.removeAt(index);
+        nos.removeAt(index);
+      } else {
+        draft[index] = clean;
+      }
+      state = state.copyWith(text: draft.join('\n'), lineNos: nos, correcting: false);
+      _applyBatch(updated);
+    } on ApiFailure catch (failure) {
+      if (epoch != _epoch) {
+        return;
+      }
+      state = state.copyWith(correcting: false, failure: failure);
+      if (state.phase == EntryPhase.verifying) {
+        _schedule();
       }
     }
   }
@@ -300,7 +446,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   Future<void> _pollOnce() async {
     final id = state.batch?.id;
-    if (id == null) {
+    if (id == null || state.correcting) {
       return;
     }
     final epoch = _epoch;
@@ -308,7 +454,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     _poll = token;
     try {
       final batch = await _imports.get(id, cancelToken: token);
-      if (epoch != _epoch || batch.id != state.batch?.id) {
+      if (epoch != _epoch || batch.id != state.batch?.id || state.correcting) {
         return;
       }
       _applyBatch(batch);
@@ -360,33 +506,44 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   // ---- confirmação ----
 
-  /// Só depois do toque explícito em um lote pronto: liga o lote à rota [routeId] ou, sem ela, à rota criada numa
-  /// tentativa anterior ou a uma rota nova do dia [day].
-  Future<void> confirm(DateTime day, {String? routeId}) async {
+  /// Só depois do toque explícito em um lote pronto, com destino escolhido ([AddressEntryState.target]) e válido no
+  /// dia [day]. Nova rota: cria com a chave da intenção (repetir não duplica) e, criada, ela vira o destino; uma
+  /// nova tentativa usa a mesma rota. Sem prova de qual rota existe, nada é associado: o lote fica e a pessoa decide.
+  Future<void> confirm(DateTime day) async {
     final batch = state.batch;
-    if (state.busy || state.phase != EntryPhase.reviewed || batch?.id == null || batch!.readyToCommit != true) {
+    final target = state.target;
+    if (state.busy ||
+        state.phase != EntryPhase.reviewed ||
+        batch?.id == null ||
+        batch!.readyToCommit != true ||
+        target == null) {
+      return;
+    }
+    if (target is NewRouteTarget && target.day != day) {
+      state = state.copyWith(clearTarget: true, createUncertain: false);
       return;
     }
     final epoch = _epoch;
     state = state.copyWith(phase: EntryPhase.committing, clearFailure: true);
-    routeId ??= state.createdRouteId;
-    try {
-      if (routeId == null) {
-        final created = await _createRoute(day);
-        if (epoch != _epoch) {
+    final String routeId;
+    switch (target) {
+      case ExistingRouteTarget():
+        routeId = target.routeId;
+      case NewRouteTarget():
+        final created = await _createRoute(target, epoch);
+        if (created == null) {
           return;
         }
         routeId = created;
-        // A rota existe a partir daqui: vira o destino escolhido (uma nova tentativa não cria outra).
-        state = state.copyWith(createdRouteId: created, targetRouteId: created);
-        ref.invalidate(todayRoutesProvider);
-      }
+    }
+    try {
       final outcome = await _commit(routeId, batch.id!);
       if (epoch != _epoch) {
         return;
       }
-      _routesBeforeCreate = null;
-      state = state.copyWith(phase: EntryPhase.done, outcome: outcome, clearFailure: true);
+      // Sucesso comprovado: nada do rascunho fica (texto, lote, destino, tentativa). Só o resultado da mensagem.
+      _invalidateBatch();
+      state = AddressEntryState(phase: EntryPhase.done, outcome: outcome);
       ref.invalidate(todayRoutesProvider);
       ref.read(selectedRouteProvider.notifier).select(outcome.routeId);
     } on ApiFailure catch (failure) {
@@ -397,11 +554,44 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
   }
 
-  Future<void> _afterCommitFailure(ApiFailure failure, String? routeId) async {
+  /// `POST /routes` com a chave da intenção. Devolve o id da rota, ou null depois de registrar a falha.
+  Future<String?> _createRoute(NewRouteTarget target, int epoch) async {
+    try {
+      final created = await _routes.create(target.day, idempotencyKey: target.key);
+      if (epoch != _epoch) {
+        return null;
+      }
+      // A rota existe: vira o destino. Repetir a tentativa usa esta rota; escolher "Nova rota" começa outra intenção.
+      state = state.copyWith(target: ExistingRouteTarget(created.id!), createUncertain: false);
+      ref.invalidate(todayRoutesProvider);
+      return created.id!;
+    } on ApiFailure catch (failure) {
+      if (epoch != _epoch) {
+        return null;
+      }
+      final uncertain = failure is TimeoutFailure || failure is NetworkFailure || failure is ServerFailure;
+      final stale =
+          failure is NotFoundFailure || (failure is ConflictFailure && failure.code == 'IDEMPOTENCY_KEY_REUSED');
+      state = state.copyWith(
+        phase: EntryPhase.reviewed,
+        failure: failure,
+        // Sem resposta: a mesma intenção (mesma chave) fica para a nova tentativa, que devolve a mesma rota.
+        createUncertain: uncertain,
+        // A intenção não vale mais (rota arquivada ou chave de outro pedido): exige escolher de novo.
+        clearTarget: stale,
+      );
+      if (uncertain || stale) {
+        ref.invalidate(todayRoutesProvider);
+      }
+      return null;
+    }
+  }
+
+  Future<void> _afterCommitFailure(ApiFailure failure, String routeId) async {
     var next = state.copyWith(phase: EntryPhase.reviewed, failure: failure);
-    if (failure is NotFoundFailure && routeId != null) {
+    if (failure is NotFoundFailure) {
       // A rota sumiu (arquivada em outro aparelho): esquece a escolha; o lote continua intacto.
-      next = next.copyWith(clearTarget: routeId == state.targetRouteId, clearCreated: routeId == state.createdRouteId);
+      next = next.copyWith(clearTarget: true, createUncertain: false);
       ref.invalidate(todayRoutesProvider);
     }
     state = next;
@@ -409,44 +599,6 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       await refresh();
       state = state.copyWith(failure: failure);
     }
-  }
-
-  /// Cria a rota do dia. `POST /routes` não é idempotente: com resultado incerto (timeout, queda), confere a lista do
-  /// dia e usa a rota que surgiu, em vez de criar outra.
-  Future<String> _createRoute(DateTime day) async {
-    final retrying = _routesBeforeCreate != null;
-    final before = _routesBeforeCreate ??= {for (final r in await _routes.listDay(day)) ?r.id};
-    if (retrying) {
-      // Tentativa anterior sem resposta: a rota pode ter sido criada mesmo assim.
-      final surfaced = await _routeCreatedSince(day, before);
-      if (surfaced != null) {
-        return surfaced;
-      }
-    }
-    try {
-      final created = await _routes.create(day);
-      return created.id!;
-    } on ApiFailure catch (failure) {
-      if (failure is TimeoutFailure || failure is NetworkFailure || failure is ServerFailure) {
-        final found = await _routeCreatedSince(day, before);
-        if (found != null) {
-          return found;
-        }
-      }
-      rethrow;
-    }
-  }
-
-  Future<String?> _routeCreatedSince(DateTime day, Set<String> before) async {
-    final List<RouteSummary> now;
-    try {
-      now = await _routes.listDay(day);
-    } on ApiFailure {
-      return null;
-    }
-    final fresh = now.where((r) => r.id != null && !before.contains(r.id)).toList()
-      ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
-    return fresh.isEmpty ? null : fresh.first.id;
   }
 
   /// Liga o lote. Sem idempotência no servidor: com resultado incerto, confere `committedRouteId` antes de repetir.
@@ -490,7 +642,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
   }
 
-  /// Depois de mostrar o resultado: limpa o rascunho (nada de endereço fica no aparelho).
+  /// Depois de mostrar o resultado: limpa também o resultado.
   void finish() => discard();
 }
 

@@ -22,6 +22,15 @@ class FakeDeliveryBackend {
   /// Linhas que o servidor marca para revisão (`NEEDS_REVIEW` com o problema dado).
   Map<int, String> reviewIssues = {};
 
+  /// `GET /routes` responde 503 enquanto ligado (falha na listagem do dia).
+  bool failRouteLists = false;
+
+  /// Lotes não associados permitidos por conta (`IMPORT_LIMIT_REACHED` a partir daí), como no servidor.
+  int maxOpenBatches = 20;
+
+  /// `Idempotency-Key` de `POST /routes` → rota criada (repetir a chave devolve a mesma rota).
+  final Map<String, String> routeKeys = {};
+
   /// Resposta pontual: devolva algo para substituir o comportamento normal, ou null para seguir.
   Future<ResponseBody?> Function(RequestOptions request)? override;
 
@@ -35,6 +44,9 @@ class FakeDeliveryBackend {
     }
     final path = r.path;
     if (r.method == 'GET' && path == '/api/v1/routes') {
+      if (failRouteLists) {
+        return problem(503, 'UNAVAILABLE');
+      }
       final from = r.queryParameters['from'];
       return jsonBody(200, [
         for (final route in routes)
@@ -43,6 +55,13 @@ class FakeDeliveryBackend {
     }
     if (r.method == 'POST' && path == '/api/v1/routes') {
       final body = _body(r);
+      final key = r.headers['Idempotency-Key'] as String?;
+      if (key != null && routeKeys.containsKey(key)) {
+        final original = routes.firstWhere((x) => x['id'] == routeKeys[key]);
+        return original['serviceDate'] == body['serviceDate']
+            ? jsonBody(201, _details(original))
+            : problem(409, 'IDEMPOTENCY_KEY_REUSED');
+      }
       final route = {
         'id': 'route-${++_ids}',
         'serviceDate': body['serviceDate'],
@@ -52,6 +71,9 @@ class FakeDeliveryBackend {
         'parcels': 0,
       };
       routes.add(route);
+      if (key != null) {
+        routeKeys[key] = route['id']! as String;
+      }
       return jsonBody(201, _details(route));
     }
     if (r.method == 'GET' && path.startsWith('/api/v1/routes/')) {
@@ -70,7 +92,7 @@ class FakeDeliveryBackend {
       }
       batch['committedRouteId'] = route['id'];
       final groups = (batch['stopGroups'] as List).length;
-      final parcels = (batch['lines'] as List).length;
+      final parcels = (batch['lines'] as List).where((l) => (l as Map)['resolution'] != 'IGNORED').length;
       route['stops'] = (route['stops'] as int) + groups;
       route['parcels'] = (route['parcels'] as int) + parcels;
       return jsonBody(200, {
@@ -82,6 +104,9 @@ class FakeDeliveryBackend {
       });
     }
     if (r.method == 'POST' && path == '/api/v1/imports') {
+      if (batches.values.where((b) => b['committedRouteId'] == null).length >= maxOpenBatches) {
+        return problem(409, 'IMPORT_LIMIT_REACHED');
+      }
       final text = _body(r)['text'] as String;
       final id = 'batch-${++_ids}';
       final lines = text.split('\n');
@@ -125,6 +150,34 @@ class FakeDeliveryBackend {
       _polls[id] = 0;
       return jsonBody(200, _batch(id));
     }
+    final line = RegExp(r'^/api/v1/imports/([^/]+)/lines/(\d+)$').firstMatch(path);
+    if (r.method == 'PUT' && line != null) {
+      final id = line.group(1)!;
+      final b = batches[id];
+      if (b == null) {
+        return problem(404, 'NOT_FOUND');
+      }
+      final body = _body(r);
+      if (body['version'] != null && body['version'] != b['version']) {
+        return problem(409, 'VERSION_CONFLICT');
+      }
+      final target = (b['lines'] as List).cast<Map<String, Object?>>().firstWhere(
+        (l) => l['lineNo'] == int.parse(line.group(2)!),
+      );
+      if (body['resolution'] == 'IGNORED') {
+        target['resolution'] = 'IGNORED';
+        target['geo'] = {'status': 'IGNORED', 'attempts': 0};
+      } else {
+        target['resolution'] = 'FIXED';
+        target['fields'] = body['text'] != null ? _fields(body['text'] as String) : body['fields'];
+        target['issues'] = <Object?>[];
+        target['status'] = 'OK';
+        target['geo'] = {'status': 'PENDING', 'attempts': 0};
+        _polls[id] = 0;
+      }
+      b['version'] = (b['version'] as int) + 1;
+      return jsonBody(200, _batch(id));
+    }
     final get = RegExp(r'^/api/v1/imports/([^/]+)$').firstMatch(path);
     if (r.method == 'GET' && get != null) {
       final id = get.group(1)!;
@@ -147,7 +200,8 @@ class FakeDeliveryBackend {
 
   Map<String, Object?> _batch(String id) {
     final b = batches[id]!;
-    final lines = (b['lines'] as List).cast<Map<String, Object?>>();
+    final all = (b['lines'] as List).cast<Map<String, Object?>>();
+    final lines = all.where((l) => l['resolution'] != 'IGNORED').toList();
     final pending = lines.any((l) => const {'PENDING', 'PROCESSING'}.contains((l['geo'] as Map)['status']));
     final unlocated = lines.any((l) => !const {'LOCATED', 'MANUAL'}.contains((l['geo'] as Map)['status']));
     final needsReview = lines.any((l) => l['status'] == 'NEEDS_REVIEW');
@@ -166,11 +220,11 @@ class FakeDeliveryBackend {
       ...b,
       'createdAt': '2026-12-17T10:00:00Z',
       'stats': {
-        'lines': lines.length,
+        'lines': all.length,
         'ok': lines.length,
         'warnings': 0,
         'needsReview': 0,
-        'ignored': 0,
+        'ignored': all.length - lines.length,
         'stops': groups.length,
       },
       'readyToCommit': !pending && blockers.isEmpty && b['committedRouteId'] == null,

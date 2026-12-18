@@ -9,8 +9,8 @@ final routesRepositoryProvider = Provider<RoutesRepository>((ref) => RoutesRepos
 
 /// Rotas do entregador (`/api/v1/routes`). Erros saem como [ApiFailure].
 ///
-/// `POST /routes` e o commit **não** são idempotentes no servidor: quem chama trata o resultado incerto (timeout) com
-/// reconciliação ([list] e `GET /imports/{id}`), nunca repetindo às cegas.
+/// `POST /routes` é idempotente por intenção quando recebe a chave ([create]); o commit não é: com resultado incerto,
+/// quem chama confere `GET /imports/{id}` antes de repetir.
 class RoutesRepository {
   RoutesRepository(this._api);
 
@@ -22,8 +22,14 @@ class RoutesRepository {
     return _guard(() => _api.route.routeList(from: date, to: date, cancelToken: cancelToken));
   }
 
-  Future<RouteDetails> create(DateTime day) =>
-      _guard(() => _api.route.routeCreate(body: RouteRequest(serviceDate: serviceDate(day))));
+  /// Cria a rota do dia. [idempotencyKey] identifica a intenção: repetir a chave devolve a mesma rota (a resposta
+  /// pode ter se perdido); com outro pedido, 409 `IDEMPOTENCY_KEY_REUSED`; rota da chave arquivada, 404.
+  Future<RouteDetails> create(DateTime day, {String? idempotencyKey}) => _guard(
+    () => _api.route.routeCreate(
+      body: RouteRequest(serviceDate: serviceDate(day)),
+      idempotencyKey: idempotencyKey,
+    ),
+  );
 
   Future<RouteDetails> get(String id) => _guard(() => _api.route.routeGet(id: id));
 

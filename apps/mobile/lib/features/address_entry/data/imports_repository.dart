@@ -28,6 +28,25 @@ class ImportsRepository {
   /// Volta a geocodificar as linhas `FAILED` (tentativa prevista pelo servidor).
   Future<BatchResponse> retryGeocoding(String id) => _guard(() => _api.addressImport.importRetryGeocoding(id: id));
 
+  /// Corrige a linha [lineNo] pelo texto, no mesmo lote: o servidor relê a linha e recalcula os problemas.
+  /// [version] protege contra mudança concorrente (409 `VERSION_CONFLICT`).
+  Future<BatchResponse> fixLine(String id, int lineNo, String text, {int? version}) => _guard(
+    () => _api.addressImport.importResolve(
+      id: id,
+      lineNo: lineNo,
+      body: ResolveRequest(resolution: ResolveRequestResolution.fixed, text: text, version: version),
+    ),
+  );
+
+  /// Tira a linha [lineNo] da rota (`IGNORED`): ela continua guardada no lote, nunca é apagada em silêncio.
+  Future<BatchResponse> ignoreLine(String id, int lineNo, {int? version}) => _guard(
+    () => _api.addressImport.importResolve(
+      id: id,
+      lineNo: lineNo,
+      body: ResolveRequest(resolution: ResolveRequestResolution.ignored, version: version),
+    ),
+  );
+
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();

@@ -10,6 +10,8 @@ import 'package:delivery_intelligence/core/api/api_providers.dart' show refreshT
 import 'package:delivery_intelligence/core/network/api_failure.dart';
 import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
+import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart'
+    show newIntentKey;
 import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
@@ -258,5 +260,64 @@ void main() {
     expect(day, hasLength(1));
     expect(day.single.progress!.stops, 1);
     expect(day.single.progress!.parcels, 3);
+  });
+
+  test('correções 3.2.1 (CTO 011-R1): rota idempotente por intenção e linha corrigida no mesmo lote', () async {
+    final email = 'r1-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    final token = (await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password),
+    )).accessToken!;
+    final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token');
+    final imports = ImportsRepository(api);
+    final routes = RoutesRepository(api);
+    final today = DateTime.now();
+
+    // Mesma intenção repetida (resposta perdida): a mesma rota. Outra intenção: outra rota.
+    final key = newIntentKey();
+    final first = await routes.create(today, idempotencyKey: key);
+    final replay = await routes.create(today, idempotencyKey: key);
+    expect(replay.id, first.id);
+    final other = await routes.create(today, idempotencyKey: newIntentKey());
+    expect(other.id, isNot(first.id));
+    final reused = await routes
+        .create(today.add(const Duration(days: 1)), idempotencyKey: key)
+        .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
+    expect(reused, isA<ConflictFailure>().having((f) => f.code, 'code', 'IDEMPOTENCY_KEY_REUSED'));
+    expect(await routes.listDay(today), hasLength(2));
+
+    // Linha sem número corrigida pelo texto e outra tirada da rota, no mesmo lote (sem lote novo).
+    var batch = await imports.create(
+      [
+        'Pedido: SINT-0101 | Logradouro: Avenida Paulista | Número: 1578 | Cidade: São Paulo | UF: SP | CEP: 01310200',
+        'Pedido: SINT-0102 | Logradouro: Avenida Paulista | Cidade: São Paulo | UF: SP | CEP: 01310200',
+        'Pedido: SINT-0103 | Logradouro: Avenida Paulista | Número: 1000 | Cidade: São Paulo | UF: SP | CEP: 01310100',
+      ].join('\n'),
+    );
+    final batchId = batch.id!;
+    expect(batch.lines![1].status, LineResponseStatus.needsReview);
+    batch = await imports.fixLine(
+      batchId,
+      2,
+      'Pedido: SINT-0102 | Logradouro: Avenida Paulista | Número: 1578 | Cidade: São Paulo | UF: SP | CEP: 01310200',
+      version: batch.version,
+    );
+    expect(batch.id, batchId);
+    expect(batch.lines![1].fields!.number, '1578');
+    expect(batch.lines![1].resolution, LineResponseResolution.fixed);
+    batch = await imports.ignoreLine(batchId, 3, version: batch.version);
+    expect(batch.lines![2].resolution, LineResponseResolution.ignored);
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (batch.readyToCommit != true && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      batch = await imports.get(batchId);
+    }
+    expect(batch.readyToCommit, isTrue, reason: 'bloqueios: ${batch.blockers}');
+    final result = await routes.commit(first.id!, batchId);
+    expect(result.parcelsCreated, 2);
   });
 }

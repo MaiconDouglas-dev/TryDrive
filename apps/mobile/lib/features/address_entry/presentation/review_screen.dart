@@ -193,14 +193,25 @@ class ReviewScreen extends ConsumerWidget {
         const SizedBox(height: TdSpace.md),
         TdInlineMessage.error(entryFailureMessage(l10n, state.failure!)),
       ],
+      if (state.createUncertain) ...[
+        const SizedBox(height: TdSpace.sm),
+        TdInlineMessage.warning(l10n.entryCreateUncertain),
+      ],
       const SizedBox(height: TdSpace.lg),
-      _LineResults(lines: lines),
+      _LineResults(
+        lines: lines,
+        // Corrigir ou tirar uma linha no próprio lote (sem criar outro lote).
+        onTap: state.canCorrectInBatch && !state.busy && !state.retryingLocate
+            ? (line) => _correctLine(context, entry, state, line)
+            : null,
+      ),
       const SizedBox(height: TdSpace.lg),
       if (failed) ...[
         TdSecondaryButton(
           label: l10n.entryRetryLocate,
           icon: Icons.refresh,
-          onPressed: committing ? null : entry.retryGeocoding,
+          loading: state.retryingLocate,
+          onPressed: committing || state.retryingLocate || state.correcting ? null : entry.retryGeocoding,
         ),
         const SizedBox(height: TdSpace.sm),
       ],
@@ -236,6 +247,28 @@ class ReviewScreen extends ConsumerWidget {
         },
       ),
     ];
+  }
+
+  /// Correção no mesmo lote: o diálogo abre com o texto do rascunho daquela linha.
+  Future<void> _correctLine(
+    BuildContext context,
+    AddressEntryController entry,
+    AddressEntryState state,
+    LineResponse line,
+  ) async {
+    final lineNo = line.lineNo;
+    final index = lineNo == null ? -1 : state.lineNos!.indexOf(lineNo);
+    final draft = state.preview.lines;
+    if (index < 0 || index >= draft.length) {
+      return;
+    }
+    final result = await showAdaptiveDialog<String>(
+      context: context,
+      builder: (context) => _EditLineDialog(text: draft[index].text),
+    );
+    if (result != null) {
+      await entry.correctLine(lineNo!, result);
+    }
   }
 
   Future<void> _editLine(BuildContext context, AddressEntryController entry, int index, String text) async {
@@ -287,7 +320,9 @@ class _EditLineDialogState extends State<_EditLineDialog> {
   }
 }
 
-/// Destino e confirmação. Com várias rotas (ou uma e a opção de criar), o usuário escolhe; sem rota hoje, cria.
+/// Destino e confirmação (CTO REVIEW 011-R1, item 2). O destino confirmado é sempre o que está marcado na tela:
+/// sem a lista do dia (carregando ou com erro) não há confirmação; um destino que deixou de valer (rota arquivada,
+/// outro dia) pede nova escolha, sem troca silenciosa.
 class _ConfirmSection extends ConsumerWidget {
   const _ConfirmSection({required this.committing});
 
@@ -298,18 +333,55 @@ class _ConfirmSection extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(addressEntryProvider);
     final entry = ref.read(addressEntryProvider.notifier);
-    final routes = ref.watch(todayRoutesProvider).value ?? const <RouteSummary>[];
+    final routesValue = ref.watch(todayRoutesProvider);
     final day = ref.watch(localDayProvider);
-    final chosen = state.targetRouteId;
-    final validChoice = chosen == newRouteChoice || routes.any((r) => r.id == chosen);
-    final target = validChoice
-        ? chosen
-        : (routes.length == 1 ? routes.single.id : (routes.isEmpty ? newRouteChoice : null));
-    final createNew = target == newRouteChoice;
+    final routes = routesValue.value ?? const <RouteSummary>[];
+    final listReady = routesValue.hasValue && !routesValue.hasError && !routesValue.isLoading;
+    final explicit = state.target;
+    final stale = switch (explicit) {
+      ExistingRouteTarget(:final routeId) => listReady && !routes.any((r) => r.id == routeId),
+      NewRouteTarget(day: final chosenDay) => chosenDay != day,
+      null => false,
+    };
+    // Sem escolha explícita: lista vazia = rota nova; uma rota só = ela (ambas aparecem marcadas antes do toque).
+    final String? selectedId;
+    final bool selectedNew;
+    if (explicit != null) {
+      selectedId = !stale && explicit is ExistingRouteTarget ? explicit.routeId : null;
+      selectedNew = !stale && explicit is NewRouteTarget;
+    } else {
+      selectedId = listReady && routes.length == 1 ? routes.single.id : null;
+      selectedNew = listReady && routes.isEmpty;
+    }
+    final canConfirm = (listReady || committing) && !stale && (selectedId != null || selectedNew);
+    final createNew = selectedNew || (selectedId == null && routes.isEmpty);
+    final showChoices = routes.isNotEmpty || stale;
+
+    void confirm() {
+      if (explicit == null) {
+        // Grava como escolha o que está marcado na tela antes de confirmar.
+        selectedNew ? entry.chooseNew(day) : entry.chooseExisting(selectedId!);
+      }
+      entry.confirm(day);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (routes.isNotEmpty) ...[
+        if (routesValue.hasError && !routesValue.isLoading && !committing) ...[
+          TdInlineMessage.warning(l10n.entryRoutesUnavailable),
+          const SizedBox(height: TdSpace.sm),
+          TdSecondaryButton(
+            label: l10n.commonRetry,
+            icon: Icons.refresh,
+            onPressed: () => ref.invalidate(todayRoutesProvider),
+          ),
+          const SizedBox(height: TdSpace.lg),
+        ] else if (!listReady && !committing) ...[
+          TdLoadingIndicator(label: l10n.entryRoutesLoading),
+          const SizedBox(height: TdSpace.lg),
+        ],
+        if (showChoices) ...[
           TdGroupedSection(
             header: l10n.entryTargetLabel,
             children: [
@@ -317,24 +389,33 @@ class _ConfirmSection extends ConsumerWidget {
                 TdChoiceTile(
                   title: route.name ?? '',
                   subtitle: routeSubtitleShort(l10n, route),
-                  selected: target == route.id,
-                  onTap: committing ? null : () => entry.chooseRoute(route.id),
+                  selected: selectedId == route.id,
+                  onTap: committing || route.id == null ? null : () => entry.chooseExisting(route.id!),
                 ),
               TdChoiceTile(
                 title: l10n.entryTargetNew,
-                selected: createNew,
-                onTap: committing ? null : () => entry.chooseRoute(newRouteChoice),
+                selected: selectedNew,
+                onTap: committing ? null : () => entry.chooseNew(day),
               ),
             ],
           ),
           const SizedBox(height: TdSpace.lg),
+        ] else if (listReady && routes.isEmpty) ...[
+          TdInlineMessage.info(l10n.entryNoRouteToday),
+          const SizedBox(height: TdSpace.md),
         ],
-        if (target == null) ...[TdInlineMessage.info(l10n.entryNeedsRouteChoice), const SizedBox(height: TdSpace.md)],
+        if (stale) ...[
+          TdInlineMessage.warning(l10n.entryTargetGone),
+          const SizedBox(height: TdSpace.md),
+        ] else if (listReady && selectedId == null && !selectedNew) ...[
+          TdInlineMessage.info(l10n.entryNeedsRouteChoice),
+          const SizedBox(height: TdSpace.md),
+        ],
         TdPrimaryButton(
           label: createNew ? l10n.entryConfirmNew : l10n.entryConfirmExisting,
           icon: Icons.check,
           loading: committing,
-          onPressed: target == null ? null : () => entry.confirm(day, routeId: createNew ? null : target),
+          onPressed: canConfirm && !committing ? confirm : null,
         ),
       ],
     );
@@ -349,20 +430,33 @@ String routeSubtitleShort(AppLocalizations l10n, RouteSummary route) {
 /// Resultado por linha: o que o servidor reconheceu, onde localizou e o que falta. Só números e textos fixos vêm do
 /// servidor; o endereço mostrado é o do próprio usuário.
 class _LineResults extends StatelessWidget {
-  const _LineResults({required this.lines});
+  const _LineResults({required this.lines, this.onTap});
 
   final List<LineResponse> lines;
+
+  /// Toque numa linha para corrigi-la no mesmo lote (null: só leitura).
+  final void Function(LineResponse line)? onTap;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (lines.isEmpty) {
+    // Linhas tiradas da rota continuam no lote do servidor, mas saem da conferência.
+    final shown = [
+      for (final line in lines)
+        if (line.resolution != LineResponseResolution.ignored) line,
+    ];
+    if (shown.isEmpty) {
       return const SizedBox.shrink();
     }
     return TdGroupedSection(
       children: [
-        for (final line in lines)
-          TdSettingsTile(icon: _icon(line), title: _title(l10n, line), subtitle: _details(l10n, line)),
+        for (final line in shown)
+          TdSettingsTile(
+            icon: _icon(line),
+            title: _title(l10n, line),
+            subtitle: _details(l10n, line),
+            onTap: onTap == null ? null : () => onTap!(line),
+          ),
       ],
     );
   }

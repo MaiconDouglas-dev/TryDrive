@@ -59,6 +59,7 @@ String entryFailureMessage(AppLocalizations l10n, ApiFailure failure) => switch 
   ConflictFailure(code: 'IMPORT_LIMIT_REACHED') => l10n.entryErrorImportLimit,
   ConflictFailure(code: 'IMPORT_ALREADY_COMMITTED') => l10n.entryErrorAlreadyUsed,
   ConflictFailure(code: 'IMPORT_NOT_READY') => l10n.entryErrorNotReady,
+  ConflictFailure(code: 'IDEMPOTENCY_KEY_REUSED') => l10n.entryErrorIntentReused,
   ForbiddenFailure(code: 'ENTITLEMENT_EXCEEDED', :final limit?) => l10n.entryErrorPlanLimit(limit),
   ForbiddenFailure(code: 'ENTITLEMENT_EXCEEDED') => l10n.entryErrorPlanLimitGeneric,
   NotFoundFailure() => l10n.entryErrorRouteGone,

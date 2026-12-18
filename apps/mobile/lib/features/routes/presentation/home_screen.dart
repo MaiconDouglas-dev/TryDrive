@@ -162,7 +162,9 @@ class _AddStopButtonState extends ConsumerState<_AddStopButton> {
 
   void _open(String path) {
     final entry = ref.read(addressEntryProvider.notifier);
-    entry.chooseRoute(widget.routeId);
+    final routeId = widget.routeId;
+    // A rota marcada na Home vira o destino; sem rota marcada, a conferência pede a escolha.
+    routeId == null ? entry.clearTarget() : entry.chooseExisting(routeId);
     context.push(path);
   }
 

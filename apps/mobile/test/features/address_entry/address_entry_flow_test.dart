@@ -344,7 +344,9 @@ void main() {
     expect(server.requests.where((r) => r.path.endsWith('/commit')), hasLength(1), reason: 'sem repetir às cegas');
   });
 
-  testWidgets('timeout ao criar a rota: acha a rota criada e não cria outra', (tester) async {
+  testWidgets('timeout ao criar a rota: nada é associado por suposição; tocar de novo usa a mesma rota', (
+    tester,
+  ) async {
     var creates = 0;
     backend.override = (r) async {
       if (r.method == 'POST' && r.path == '/api/v1/routes' && creates++ == 0) {
@@ -359,8 +361,16 @@ void main() {
     await reveal(tester, find.text('Criar rota e adicionar'));
     await tester.tap(find.text('Criar rota e adicionar'));
     await tester.pumpAndSettle();
-    expect(calls(server, 'POST', '/api/v1/routes'), hasLength(1));
-    expect(backend.routes, hasLength(1));
+    expect(server.requests.where((r) => r.path.endsWith('/commit')), isEmpty);
+    expect(
+      find.text('Não deu para confirmar se a rota foi criada. Toque de novo: a mesma rota será usada, sem duplicar.'),
+      findsOneWidget,
+    );
+    await reveal(tester, find.text('Criar rota e adicionar'));
+    await tester.tap(find.text('Criar rota e adicionar'));
+    await tester.pumpAndSettle();
+    expect(calls(server, 'POST', '/api/v1/routes'), hasLength(2));
+    expect(backend.routes, hasLength(1), reason: 'a mesma chave devolveu a mesma rota');
     expect(find.text('1 encomenda adicionada à Rota 17/12/2026'), findsOneWidget);
   });
 
