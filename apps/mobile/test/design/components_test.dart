@@ -20,6 +20,64 @@ void main() {
       expect(haptics, ['HapticFeedbackType.lightImpact']);
     });
 
+    testWidgets('pressão encolhe, cancela sem disparar e volta ao tamanho original', (tester) async {
+      var taps = 0;
+      await pumpDesign(tester, TdPrimaryButton(label: 'Salvar', onPressed: () => taps++));
+      final button = find.byType(FilledButton);
+      final original = tester.getRect(button);
+      final touch = await tester.startGesture(original.center);
+      await tester.pumpAndSettle();
+      final width = tester.getTopRight(button).dx - tester.getTopLeft(button).dx;
+      expect(width, closeTo(original.width * 0.97, 0.01));
+      expect(tester.getSize(button).width, original.width);
+      await touch.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(button), original);
+      expect(taps, 0);
+    });
+
+    testWidgets('ao soltar, executa na hora e impede reenvio durante a espera', (tester) async {
+      var taps = 0;
+      Widget buildButton(BuildContext context, StateSetter update) {
+        return TdPrimaryButton(label: 'Salvar', loading: taps > 0, onPressed: () => update(() => taps++));
+      }
+
+      await pumpDesign(tester, StatefulBuilder(builder: buildButton));
+      final button = find.byType(FilledButton);
+      final size = tester.getSize(button);
+      final touch = await tester.startGesture(tester.getCenter(button));
+      await tester.pumpAndSettle();
+      await touch.up();
+      expect(taps, 1);
+      await tester.pump();
+      await tester.pump(TdMotion.standard);
+      expect(tester.getSize(button), size);
+      expect(find.text('Salvar'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.tap(button, warnIfMissed: false);
+      expect(taps, 1);
+    });
+
+    testWidgets('reduzir movimento mantém a ação e mostra espera estática', (tester) async {
+      var taps = 0;
+      final content = Column(
+        children: [
+          TdPrimaryButton(label: 'Salvar', onPressed: () => taps++),
+          const TdPrimaryButton(label: 'Enviando', loading: true, onPressed: null),
+        ],
+      );
+      await pumpDesign(tester, MediaQuery(data: const MediaQueryData(disableAnimations: true), child: content));
+      final button = find.byType(FilledButton).first;
+      final original = tester.getRect(button);
+      final touch = await tester.startGesture(original.center);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(button), original);
+      await touch.up();
+      expect(taps, 1);
+      expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
     testWidgets('carregando: não aceita toque e é anunciado como carregando', (tester) async {
       var taps = 0;
       final semantics = tester.ensureSemantics();

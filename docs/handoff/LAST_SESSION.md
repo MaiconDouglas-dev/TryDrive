@@ -12,6 +12,8 @@ Ajustes, preferências, conta, sessões, métodos de acesso, privacidade, export
 
 ## 1. Resumo das alterações
 
+- **Interações** — O botão principal responde à pressão e os botões exibem a espera no próprio controle.
+  As demais interações ficam nos ciclos dos fluxos correspondentes, conforme o [design system](../architecture/DESIGN_SYSTEM.md#quando-usar-movimento).
 - **Aparência (ajuste do PO)** — O app abre em modo claro para uso diurno, inclusive em celulares no modo
   escuro. Ajustes → Aparência mantém as três opções e respeita o tema salvo no aparelho.
 

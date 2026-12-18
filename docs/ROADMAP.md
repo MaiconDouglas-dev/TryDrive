@@ -45,7 +45,7 @@ OCR saiu da Fase 4 e entrou na Fase 3. Login com Google e com Apple entram no MV
 | 3.1.1 | Fundação Flutter (config, rede, sessão, erros, log seguro, pt-BR, cliente gerado, CI) | ✅ |
 | 3.1.2 | Design system, splash, estados de sessão e navegação; correções de sessão (logout/troca de conta) | ✅ |
 | 3.1.3 | Autenticação: cadastro, login, recuperação; Sign in with Apple e Google | ✅ (login social aguarda credenciais) |
-| 3.1.4 | Configurações, segurança e privacidade (exportar/excluir dados, sessões) | 🟡 em revisão |
+| 3.1.4 | Configurações, segurança, privacidade e resposta dos botões ([interações por ciclo](architecture/DESIGN_SYSTEM.md#quando-usar-movimento)) | 🟡 em revisão |
 | 3.2.1 | Home e inserção manual de endereços | ⏳ |
 | 3.2.2 | Câmera e reconhecimento OCR (no aparelho) | ⏳ |
 | 3.2.3 | Leitura contínua de etiquetas | ⏳ |
