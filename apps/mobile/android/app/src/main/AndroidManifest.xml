@@ -1,6 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- O app conversa com a API: necessário também no build de release. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- O plugin de câmera declara microfone e armazenamento externo para vídeo e galeria. A leitura de etiqueta não
+         grava áudio nem acessa a galeria: a foto fica no cache do próprio app e é apagada logo depois. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
     <!-- allowBackup=false: tokens do flutter_secure_storage não saem do aparelho (e não quebram ao restaurar).
          usesCleartextTraffic=false: só HTTPS; o build de debug libera HTTP apenas para o backend local. -->
     <application

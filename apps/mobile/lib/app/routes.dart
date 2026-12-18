@@ -16,6 +16,7 @@ abstract final class AppRoutes {
   static const entryForm = '/entry/address';
   static const entryPaste = '/entry/paste';
   static const entryReview = '/entry/review';
+  static const entryLabel = '/entry/label';
 
   static const settings = '/settings';
   static const settingsAccount = '/settings/account';

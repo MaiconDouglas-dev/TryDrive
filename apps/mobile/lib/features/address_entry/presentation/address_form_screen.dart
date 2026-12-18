@@ -13,7 +13,10 @@ import 'entry_messages.dart';
 ///
 /// Sem autocompletar de CEP: não há fonte aprovada (lacuna registrada do RF-04.1). Nenhum dado vai a terceiros.
 class AddressFormScreen extends ConsumerStatefulWidget {
-  const AddressFormScreen({super.key});
+  const AddressFormScreen({this.initial, super.key});
+
+  /// Campos já preenchidos (leitura de etiqueta, ciclo 3.2.2), para a pessoa conferir e completar.
+  final AddressInput? initial;
 
   @override
   ConsumerState<AddressFormScreen> createState() => _AddressFormScreenState();
@@ -32,6 +35,23 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   final _complementFocus = FocusNode();
   bool _noNumber = false;
   Set<AddressInputError> _errors = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      _street.text = initial.street;
+      _number.text = initial.number;
+      _noNumber = initial.noNumber;
+      _complement.text = initial.complement;
+      _district.text = initial.district;
+      _city.text = initial.city;
+      _state.text = initial.state;
+      _postalCode.text = initial.postalCode;
+      _parcel.text = initial.parcelId;
+    }
+  }
 
   @override
   void dispose() {

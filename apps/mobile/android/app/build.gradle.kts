@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Leitura de etiqueta (3.2.2): modelo latino embutido (~4 MB por arquitetura), sem download na primeira leitura.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+}

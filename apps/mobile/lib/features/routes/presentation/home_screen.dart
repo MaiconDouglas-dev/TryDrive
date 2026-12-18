@@ -98,6 +98,12 @@ class _EmptyRoutes extends StatelessWidget {
           icon: Icons.content_paste_outlined,
           onPressed: () => context.push(AppRoutes.entryPaste),
         ),
+        const SizedBox(height: TdSpace.sm),
+        TdSecondaryButton(
+          label: l10n.homeReadLabel,
+          icon: Icons.document_scanner_outlined,
+          onPressed: () => context.push(AppRoutes.entryLabel),
+        ),
       ],
     );
   }
@@ -184,6 +190,11 @@ class _AddStopButtonState extends ConsumerState<_AddStopButton> {
           leadingIcon: const Icon(Icons.content_paste_outlined),
           onPressed: () => _open(AppRoutes.entryPaste),
           child: Text(l10n.homePasteList),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.document_scanner_outlined),
+          onPressed: () => _open(AppRoutes.entryLabel),
+          child: Text(l10n.homeReadLabel),
         ),
       ],
       builder: (context, controller, child) => TdPrimaryButton(

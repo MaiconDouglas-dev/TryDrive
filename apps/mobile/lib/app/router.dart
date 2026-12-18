@@ -8,6 +8,8 @@ import '../core/session/app_session.dart';
 import '../features/address_entry/presentation/address_form_screen.dart';
 import '../features/address_entry/presentation/paste_screen.dart';
 import '../features/address_entry/presentation/review_screen.dart';
+import '../features/address_entry/domain/address_input.dart';
+import '../features/label_scan/presentation/label_scan_screen.dart';
 import '../features/dev_tools/component_catalog_screen.dart';
 import '../features/dev_tools/dev_tools_screen.dart';
 import '../features/diagnostics/diagnostics_screen.dart';
@@ -67,7 +69,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const HomeScreen())),
       GoRoute(
         path: AppRoutes.entryForm,
-        pageBuilder: (context, state) => _page(context, state, const AddressFormScreen()),
+        pageBuilder: (context, state) => _page(
+          context,
+          state,
+          AddressFormScreen(initial: state.extra is AddressInput ? state.extra! as AddressInput : null),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.entryLabel,
+        pageBuilder: (context, state) => _page(context, state, const LabelScanScreen()),
       ),
       GoRoute(path: AppRoutes.entryPaste, pageBuilder: (context, state) => _page(context, state, const PasteScreen())),
       GoRoute(
