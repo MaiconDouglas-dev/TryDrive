@@ -4,6 +4,22 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Added (ciclo 3.2.1 — Home e entrada de endereços, CTO REVIEW 011, 2026-12-18)
+- Home do dia: rotas da data local (`GET /routes?from=&to=`) com estado e progresso reais; carregando, vazio
+  ("Monte sua rota") e erro com nova tentativa; nenhuma rota criada ao abrir; menu "Adicionar parada" ancorado no
+  botão (o foco volta a ele); escolha explícita do destino quando há várias rotas; virada do dia ao voltar ao app.
+- Entrada de endereços: formulário no formato do parser do servidor (CEP sem autocompletar), colagem com uma linha
+  por endereço e leitura da área de transferência só no toque, limites (50.000 caracteres, 500 linhas, 300 por linha),
+  duplicidades sinalizadas, prévia local, verificação via `POST /imports` com consulta de 1 a 5 s e pausa em segundo
+  plano, nova tentativa de localização (`FAILED`), confirmação com `REJECT` na rota escolhida ou na nova rota do dia.
+- Backend: `GET /routes` traz `status` e `progress` em cada resumo (um `@EntityGraph`, sem N+1).
+- Componentes: `TdTextField` com várias linhas, texto de ajuda, capitalização e `onChanged`; `TdPrimaryButton` com
+  `focusNode`. `ConflictFailure` carrega `lineNos` e `blockers` do problema.
+### Changed (ciclo 3.2.1)
+- A tela provisória "Sessão ativa" saiu; o plano da conta continua em Ajustes.
+### Fixed (ciclo 3.2.1)
+- Diálogo de corrigir linha descartava o controlador durante a animação de saída (erro ao salvar).
+- "Próximo" no campo Número parava no interruptor S/N e fechava o teclado.
 ### Added (ciclo 3.1.4 — Settings, Security & Privacy, CTO REVIEW 010, 2026-12-17)
 - Tela de Ajustes (Conta, Preferências, Privacidade, Sobre, Sair) com Minha conta, troca de senha com
   reautenticação, Segurança e sessões (encerrar uma, as outras ou todas), Métodos de acesso (Google/Apple prontos,

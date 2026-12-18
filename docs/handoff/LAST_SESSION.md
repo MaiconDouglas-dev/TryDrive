@@ -1,140 +1,102 @@
-# HANDOFF — CHATGPT CTO · ciclo 3.1.4
+# HANDOFF — CHATGPT CTO · ciclo 3.2.1
 
-_Sessão de 2026-12-17 · Branch `feat/settings-privacy` (a partir de `81a8b8e`, a `main` com o 3.1.3) · **sem push**
-(aguarda PO). Handoff anterior: `SESSION_2026-12-17_FASE3_CICLO3_1_3.md`._
+_Sessão de 2026-12-17/18 · Branch `feat/home-entrada-enderecos` (a partir de `878458f`, a `main` com o 3.1.4 e o
+PR #1) · **sem push** (aguarda PO). Handoff anterior: `SESSION_2026-12-17_FASE3_CICLO3_1_4.md`._
 
 **Projeto:** Delivery Intelligence / TryDrive (nomes provisórios).
 
-**Fase atual:** Fase 3 — Mobile MVP, ciclo **3.1.4 — Settings, Security & Privacy** (CTO REVIEW 010).
+**Fase atual:** Fase 3 — Mobile MVP, ciclo **3.2.1 — Home e entrada de endereços** (CTO REVIEW 011).
 
-**Objetivo da sessão:** correções da revisão (logout persistente, revogação imediata, textos de recuperação),
-Ajustes, preferências, conta, sessões, métodos de acesso, privacidade, exportação e exclusão real de conta.
+**Objetivo:** trocar a tela provisória "Sessão ativa" por uma Home real do dia e permitir digitar ou colar
+endereços, verificá-los pela importação do servidor e adicioná-los a uma rota, sem mapa, otimização nem execução.
 
-## 1. Resumo das alterações
+## 1. O que foi implementado
 
-- **Interações** — O botão principal responde à pressão e os botões exibem a espera no próprio controle.
-  As demais interações ficam nos ciclos dos fluxos correspondentes, conforme o [design system](../architecture/DESIGN_SYSTEM.md#quando-usar-movimento).
-- **Aparência (ajuste do PO)** — O app abre em modo claro para uso diurno, inclusive em celulares no modo
-  escuro. Ajustes → Aparência mantém as três opções e respeita o tema salvo no aparelho.
+| Área | Entrega |
+|---|---|
+| ADR-0010 | Status "Aceita tecnicamente pelo CTO — aceite do PO pendente". O item 7 separa a revogação na Apple planejada do comportamento atual (`NotConfiguredAppleCredentialRevoker`, sempre `NOT_CONFIGURED`; a chave .p8 sozinha não basta). |
+| Backend | `GET /routes` devolve `status` e `progress` (paradas, concluídas, encomendas, entregues, falhas, abertas) em cada resumo. Um `@EntityGraph` evita N+1. Contrato, OpenAPI e cliente Dart regenerados. |
+| Home | Data local ("Hoje" + data por extenso). Carregando, vazio ("Monte sua rota" com Digitar endereço e Colar lista) e erro com "Tentar de novo". Nenhuma rota é criada ao abrir. Com várias rotas, o entregador escolhe o destino (seleção anunciada ao leitor de tela). O botão "Adicionar parada" abre um menu ancorado nele, e o foco volta ao botão quando o menu fecha. O dia é atualizado quando o app volta ao primeiro plano e à meia-noite. Quando há rascunho, aparece o cartão "Endereços em conferência" (continuar ou descartar, com confirmação). |
+| Digitar | Logradouro, número (ou S/N), complemento, bairro, cidade, UF, CEP e código da encomenda, montados no formato rotulado do parser (`Pedido: … \| Logradouro: … \| Número: …`). Validação no aparelho: número, UF entre as 27, CEP com 8 dígitos, cidade+UF ou CEP, código de 4 a 30 caracteres. A ajuda do CEP avisa que não há preenchimento automático. "Próximo" no número vai direto ao complemento. |
+| Colar | Uma linha por endereço, contagem das linhas não vazias, área de transferência lida **só** no toque. Limites: 50.000 caracteres, 500 linhas, 300 por linha (sinalizada antes de o servidor truncar). Duplicidades são sinalizadas e nunca removidas em silêncio. |
+| Conferência local | Lista editável (corrigir ou remover), "Adicionar mais", "Editar como texto" e o aviso de que verificar envia os endereços ao servidor. Nada sai do aparelho antes do toque em "Verificar endereços". |
+| Verificação | `POST /imports {"source":"PASTE","text"}`: o lote existe antes da rota. Consulta `GET /imports/{id}` a 1, 2, 3, 4 e depois 5 s. Pausa em segundo plano e retoma o mesmo lote. Respostas antigas são ignoradas (época + `CancelToken`). Depois de 3 min sem terminar, mostra "Verificar de novo" em vez de girar para sempre. Linhas, paradas e encomendas aparecem separadas. Pendências por linha e bloqueios do lote vêm em português. `FAILED` → `POST /imports/{id}/geocoding/retry`. Pendências levam de volta ao texto (revisão avançada fica para o 3.2.4). |
+| Confirmação | Só para lote com `readyToCommit`. Usa a rota escolhida ou cria a do dia (`POST /routes`) e associa (`POST /routes/{id}/imports/{batchId}/commit`, `onDuplicateParcel=REJECT`). Toques repetidos são bloqueados. Se a rota foi criada e a associação falhou, a nova tentativa usa a mesma rota. Depois de um timeout, o app confere antes de repetir: na criação, procura a rota nova na lista do dia; na associação, lê `committedRouteId` do lote. Trata 409 (encomenda já na rota com as linhas, lote já associado, lote não pronto), 403 de plano, 404, indisponibilidade e sessão expirada. A Home é atualizada a partir do resultado real. |
+| Rascunho | Só em memória (sem persistência offline). Sobrevive à navegação, a erros e ao segundo plano. É apagado ao concluir, descartar (com confirmação), sair ou trocar de conta. |
 
-- **Backend (identity + platform):** sessões com id (`auth_session`, claim `sid`) que derrubam o access token na
-  hora; 12 endpoints em `/api/v1/account` (conta, reautenticação, troca de senha, sessões, métodos de acesso,
-  exportação, exclusão); SPI `PersonalDataContributor` para cada módulo entregar os próprios dados na exportação;
-  exclusão idempotente com recibo sem e-mail e job de purga. Migration **V17**. **ADR-0010** (Proposta).
-- **Mobile:** tela de **Ajustes** (Conta, Preferências, Privacidade, Sobre, Sair) e as telas de Minha conta,
-  Segurança e sessões, Métodos de acesso, Aparência, Aplicativo de navegação, Sons e vibrações, Centro de
-  privacidade, Exportar meus dados e Excluir conta. Reautenticação em folha, só quando o servidor pede (403).
-- **Design:** borda de campo mais leve (`fieldOutline`), botão destrutivo, `TdChoiceTile`/`TdSwitchTile`, feedback
-  tátil opcional, ferramentas de desenvolvimento fora do login (agora em Ajustes, só em dev). Nenhuma imagem de
-  referência foi fornecida; nada foi copiado de outros apps.
-- **Contrato:** OpenAPI e cliente Dart regenerados; o cliente gerado não quebra mais com enum `null` (ver §2).
+## 2. Decisões
+- **Sem fonte `MANUAL` nova:** o formulário gera a linha rotulada e envia como `PASTE`, como pede a REVIEW. O backend
+  não mudou para isso.
+- **Sem autocompletar de CEP:** não há fonte aprovada. O app pede o CEP completo e não consulta terceiros. A lacuna
+  ficou registrada no PRD (RF-04.1) e no backlog (US-1205).
+- **Correção = lote novo:** corrigir o texto e verificar de novo cria outro lote. É simples e correto, mas consome o
+  limite de 20 lotes não usados (`IMPORT_LIMIT_REACHED`). Ver US-1207.
+- **Commit e `POST /routes` não são idempotentes no servidor:** a reconciliação é feita no cliente e nunca repete às
+  cegas. Resta um caso: se o `POST /routes` estourar o tempo e o servidor só gravar a rota **depois** da conferência, a
+  nova tentativa cria uma segunda rota.
 
-## 2. Correções reproduzidas e implementadas
+## 3. Arquivos
+- `apps/mobile/lib/features/routes/{application/home_providers.dart,data/routes_repository.dart,presentation/home_screen.dart}`
+- `apps/mobile/lib/features/address_entry/{domain/address_input.dart,data/imports_repository.dart,application/address_entry_controller.dart}`
+- `apps/mobile/lib/features/address_entry/presentation/{address_form_screen,paste_screen,review_screen,entry_messages}.dart`
+- `apps/mobile/lib/app/{router,routes}.dart`, `lib/core/network/api_failure.dart`, `lib/core/design/components/{fields,buttons}.dart`, `lib/l10n/app_pt.arb`
+- Removido: `lib/features/account/session_home_screen.dart` (e `test/features/account_plan_test.dart`; o plano é coberto em Ajustes).
+- Backend: `routes/application/RouteViews.java`, `routes/infra/RouteRepository.java`, `RouteIT.java`; `docs/api/{API_CONTRACTS.md,openapi.json}`; cliente gerado (`route_summary*.dart`).
+- Testes: `test/features/routes/home_test.dart` (19), `test/features/address_entry/address_input_test.dart` (9),
+  `test/features/address_entry/address_entry_flow_test.dart` (24), `test/support/fake_delivery_backend.dart`, e um teste novo em `test/integration/backend_contract_test.dart`.
 
-| Achado | Reprodução (teste falhando antes) | Correção |
+## 4. Evidências (comandos e resultados)
+| O quê | Comando | Resultado |
 |---|---|---|
-| 1.1 Logout podia "voltar" depois de falha do armazenamento seguro | `logout_persistence_test`: falha ao apagar + logout offline + nova instância → sessão antiga restaurada | Marcador de logout gravado **antes** da limpeza bloqueia a restauração até a limpeza ser confirmada; com falha persistente o app avisa e não declara logout concluído |
-| 1.2 Access token continuava válido até expirar | `AccountIT`: logout, logout-all, troca/redefinição de senha, exclusão, encerrar aparelho → token antigo ainda 200 | `auth_session` + `sid`; validador consulta a sessão por PK a cada requisição (sem cache); token sem `sid` recusado |
-| 1.3 Textos de recuperação prometiam e-mail e prazo fixo | revisão de texto + teste de widget | Instruções de uso do código, sem prazo fixo; o adaptador de dev não finge envio |
-| **Novo:** cliente Dart quebrava com `"platform": null` | teste de contrato contra o backend real (§7) — sessão aberta sem plataforma (curl, versões antigas do app) derrubava a lista de sessões | O swagger_parser checa `null` em objetos e datas, mas não em enums (47 pontos: perfil, paradas, encomendas…). `tool/patch_nullable_enums.dart` (determinístico, idempotente) roda no `generate_api.sh` e no CI. Primeira tentativa — omitir `null` no servidor (`non_null`) — quebrou 9 testes que fixam o contrato `null` explícito; foi revertida. Regressão: `nullable_enum_test` |
-| **Novo:** escolha única não anunciava "selecionado" ao leitor de tela | teste de semântica | `selected` no próprio `ListTile` |
-| **Novo:** em 320 pt títulos quebravam no meio da palavra ("Aparê/ncia") | captura real no emulador (12a) | o valor desce para baixo do título quando os dois não cabem (mede o texto real, respeita texto ampliado) + teste |
-| **Novo (simulador):** e-mail cortado, data sem ano, nome do aparelho ignorado, aviso do EXCLUIR que não sumia ao corrigir | capturas reais | corrigidos, com testes |
+| Formatação | `dart format --line-length 120 --set-exit-if-changed` (pastas do CI) | 0 alterações |
+| Análise | `flutter analyze` | sem problemas |
+| Testes do app | `flutter test --exclude-tags backend` | **253 aprovados** |
+| Contrato real | `flutter test --tags backend --dart-define=BACKEND_URL=http://localhost:8080 …` | **7 aprovados** (inclui o fluxo 3.2.1: 3 encomendas sintéticas → 1 parada, rota criada na confirmação, repetição recusada com `IMPORT_ALREADY_COMMITTED`, lista do dia com 1 parada e 3 encomendas) |
+| Backend completo | `./mvnw -q -B verify` | exit 0 · **291 unitários** (2 ignorados) + **195 de integração** (4 ignorados, dependem do OSRM real) · 0 falhas |
+| Build Android | `flutter build apk --debug` | ok |
+| Build iOS | `flutter build ios --simulator --debug` | ok |
+| E2E Android (emulador API 37) | backend local, dados sintéticos | 3 encomendas digitadas no formulário → "3 linhas · 1 parada · 3 encomendas" → "Tudo pronto" → rota criada → Home "Planejando · 1 parada · 3 encomendas"; **a rota continua lá depois de fechar e reabrir o app** |
+| E2E iOS (iPhone 18 Pro) | backend local, dados sintéticos | lista colada sem CEP → lote **bloqueado** ("precisa confirmar o local") → "Corrigir no texto" com o texto preservado → linhas antigas removidas na conferência → "Tudo pronto" → rota do dia criada; **a rota continua lá depois de relançar o app**, já no dia seguinte (virada de meia-noite real) |
 
-## 3. Decisões arquiteturais
+Capturas em `docs/handoff/evidence/ciclo-3.2.1/` (`android-02…07`, `ios-01…05`). Só dados sintéticos (códigos
+`SINT-000x` num endereço público); nenhuma conta, token ou e-mail aparece nas telas.
 
-- **ADR-0010 (Proposta, precisa do aceite do CTO):** sessão revogável no banco, em vez de blocklist de `jti`, versão
-  de segurança da conta ou tokens curtíssimos. Custo: 1 consulta por PK por requisição; `last_seen` só no refresh.
-- Autenticação recente: janela de 5 min (`di.identity.recent-auth-window`) → 403 `REAUTHENTICATION_REQUIRED`.
-- Exportação `trydrive.personal-data-export` v1: dados do titular; de destinatários **só contagens**. Sem senha, hash,
-  tokens, credenciais de provedor ou dados de outras contas.
-- Exclusão: conta bloqueada (`DELETION_PENDING`), sessões revogadas, `app_user` apagado em cascata; carência padrão 0
-  (configurável), purga a cada 5 min; recibo `account_deletion` sem FK e sem e-mail; resposta honesta `COMPLETED` ou
-  `PENDING`.
-- Apple (TN3194): revogação usa um `authorizationCode` novo; sem `.p8` configurado o servidor responde
-  `NOT_CONFIGURED` e **a exclusão segue** (não é bloqueada por isso).
-- Preferências do **aparelho** (tema, vibração) em `shared_preferences`; da **conta** (nome, app de navegação) via `/me`.
-- Contrato inalterado (`null` explícito); a correção do enum nulo fica no cliente gerado (pós-processamento).
-- ADR-0009 marcada como aceita tecnicamente (CTO REVIEW 010).
+## 5. Problemas encontrados e corrigidos neste ciclo
+- O diálogo de corrigir linha descartava o controlador de texto durante a animação de saída (erro ao salvar). O
+  controlador agora vive no próprio diálogo.
+- "Próximo" no Número parava no interruptor S/N e fechava o teclado (achado no emulador). Agora vai ao Complemento,
+  e há um teste para isso.
+- Depois de criar a rota, ela passa a ser o destino escolhido e a lista do dia é recarregada.
+- A mensagem da área de transferência dizia "não tem texto" também quando o iOS **negava** o acesso (visto no
+  simulador, com "Colar de Outros Apps" negado). O texto agora cobre os dois casos e lembra que dá para colar direto no
+  campo.
 
-## 4. Funcionalidades disponíveis (testadas de ponta a ponta)
+## 6. Limitações e riscos
+- Casos `GROUP_NOT_CONFIRMED` e `NEEDS_REVIEW` só se resolvem corrigindo o texto até o 3.2.4 (sem escolher candidato,
+  confirmar agrupamento ou pino no app).
+- No iOS, o botão "Colar da área de transferência" depende da permissão do sistema "Colar de Outros Apps". Negada, o
+  usuário cola direto no campo (menu do sistema).
+- A prévia local mostra a linha rotulada inteira (`Pedido: … | Logradouro: …`), que é longa para leitura. Melhorar no
+  3.2.4, junto da revisão.
+- O parser do servidor pode ler "pacote", "pedido" ou "código" num nome de rua como rótulo de encomenda (limitação
+  conhecida do 2.5).
+- Cada correção cria um lote novo, e 20 lotes não usados bloqueiam novas importações (US-1207).
+- Context7 não carregou nesta sessão: as APIs usadas (Flutter, Riverpod, go_router, Dio) seguiram o código já
+  existente no projeto.
 
-Ajustes; Minha conta (nome de exibição, e-mail, plano, data de criação); troca de senha com reautenticação;
-sessões por aparelho (encerrar uma, as outras ou todas); aparência (claro/escuro/sistema, aplicada na hora);
-aplicativo de navegação (Waze, Google Maps, Apple Maps só no iOS — só a preferência; abrir o app é o ciclo 3.4);
-vibração; Centro de privacidade; exportação JSON pela folha de compartilhamento; **exclusão real** de conta
-sintética no emulador (conta some do banco, recibo `COMPLETED` sem e-mail, app volta ao login com aviso).
+## 7. Pendências do PO
+- Aceite da ADR-0010.
+- Fonte para o autocompletar de CEP (US-1205).
+- Mantidas: credenciais Google/Apple, provedor de e-mail, domínio, textos legais, licença do CNEFE.
 
-## 5. Dependentes de configuração (código pronto, desligado)
-
-Vincular/desvincular **Google** (client IDs) e **Apple** (Apple Developer), e-mail de recuperação real
-(provedor + domínio) e links de Termos e Política (ocultos até existirem).
-
-**Pendente de implementação** — A revogação da credencial Apple no servidor ainda devolve `NOT_CONFIGURED`.
-Além da chave `.p8`, Team ID e Key ID, falta implementar e testar a integração com a Apple.
-Nenhuma conta externa foi criada; nenhum custo.
-
-## 6. Mudanças no banco
-
-**V17** `account_sessions_and_deletion`: tabela `auth_session` (id, usuário, rótulo, plataforma, criada, última
-atividade, revogada); `refresh_token.session_id`; status `DELETION_PENDING` em `app_user`; tabela `account_deletion`
-(recibo sem FK nem e-mail); FKs de dados do titular com `ON DELETE CASCADE`. Nenhuma migration antiga alterada.
-Detalhes: `docs/architecture/DATA_MODEL.md` §8.
-
-## 7. Testes executados
-
-| Suíte | Resultado |
+## 8. Commits (branch `feat/home-entrada-enderecos`)
+| Hash | Mensagem |
 |---|---|
-| Backend `./mvnw verify` (completo, código final) | **exit 0**: 291 unitários (0 falhas, 2 ignorados: sondas opt-in do OR-Tools) + 195 de integração (0 falhas, 4 ignorados: OSRM real) |
-| Flutter `flutter test --exclude-tags backend` (unit, widget, navegação, a11y, responsividade 320–430 pt com texto 2.0x, goldens) | **192 aprovados** (CI roda 186: sem os 6 goldens, que dependem do macOS) |
-| Flutter contra backend local (`--tags backend`) | **6/6** (5 anteriores + o novo do 3.1.4) |
-| `dart format` / `dart analyze` | 0 alterados / sem problemas |
+| `c24b821` | docs(adr): parecer do CTO na ADR-0010 e item 7 da Apple |
+| `a9db0a7` | feat(routes): estado e progresso no resumo da lista de rotas |
+| `35b4de3` | feat(mobile): Home do dia e entrada de endereços |
+| `7bbe41f` | test(mobile): Home e entrada de endereços |
+| _este_ | docs: ciclo 3.2.1 (handoff, evidências, roadmap, backlog) |
 
-Novos testes no ciclo: `AccountIT` (15), `nullable_enum_test`, `AccountDeletionGraceIT`, varredura BOLA com os 12
-endpoints novos classificados, `LogPrivacyIT`, `logout_persistence_test`, `settings_test` (28), componentes
-(seleção anunciada, botão destrutivo, valor em tela estreita), goldens de Ajustes claro/escuro, contrato real 3.1.4
-(sessões por aparelho, revogação imediata, exportação sem segredos, exclusão real).
-
-## 8. Builds
-
-`flutter build apk --debug` ✅ · `flutter build ios --simulator --debug` ✅ (depois das últimas mudanças).
-
-## 9. Evidências visuais (`docs/handoff/evidence/ciclo-3.1.4/`, iPhone 18 Pro simulador e emulador Android, backend local, contas sintéticas)
-
-01/02 Ajustes escuro/claro (02b Android) · 03 Minha conta · 04 Segurança e sessões (2 aparelhos) · 05 Métodos de
-acesso · 06 Preferências (navegação) · 07 Seleção de tema · 08 Centro de privacidade · 09 Exportação (09b
-reautenticação pedida pelo servidor, 09c folha de compartilhamento com o JSON real) · 10 Confirmação de exclusão
-(10a consequências, 10b Android, 10c exclusão concluída) · 11 Estados de erro (senha errada; 11b confirmação
-inválida) · 12 Tela compacta 320 pt (12a antes da correção).
-
-## 10. Limitações técnicas
-
-- Revogação imediata custa 1 consulta por requisição (medir sob carga antes do beta; cache curto é opção futura).
-- Sem `device_info_plus`: o rótulo do aparelho é a plataforma; o nome real do aparelho ficou de fora de propósito.
-- Exclusão com carência > 0 depende do job de purga (testado em `AccountDeletionGraceIT`); backups e logs não são
-  reescritos — política de retenção pendente.
-- Login social, revogação Apple e e-mail real não foram testados com provedores reais (sem credenciais).
-
-## 11. Pendências jurídicas (não decididas por engenharia)
-
-Carência da exclusão (hoje 0); prazo de guarda do recibo; retenção de logs/backups com o id da conta excluída;
-incluir ou não na exportação dados de destinatários e eventos com posição; termos de uso e política de privacidade;
-bases legais e papéis (controlador/operador). O app **não** declara conformidade com a LGPD. Lista completa:
-`docs/security/PRIVACY_BY_DESIGN.md` §7.
-
-## 12. Commits (branch `feat/settings-privacy`)
-
-| Commit | O quê |
-|---|---|
-| `3839eef` | feat(identity): sessões revogáveis, conta, exportação e exclusão (ADR-0010) |
-| `7e91249` | chore(api): OpenAPI e cliente Dart regenerados |
-| `188400f` | fix(mobile): logout persistente mesmo com falha do armazenamento seguro |
-| `1d202aa` | feat(mobile): ajustes do design system e preferências do aparelho |
-| `805b604` | feat(mobile): tela de Ajustes, conta, sessões, métodos de acesso e privacidade |
-| `3a78209` | fix(mobile): cliente gerado não quebra com enum null vindo do servidor |
-| (este) | docs: ciclo 3.1.4 — ADR-0010, contratos, privacidade, evidências e handoff |
-
-## 13. Prontidão para o ciclo 3.2.1
-
-Pronto para revisão. Antes do 3.2.1: aceite da ADR-0010 pelo CTO; decisões jurídicas da §11 (não bloqueiam o
-3.2.1); credenciais Google/Apple quando o PO decidir. Nada do 3.2.1 foi iniciado.
+## 9. Próxima ação
+Revisão do CTO e autorização de push/merge pelo PO. **Não iniciar o 3.2.2** (câmera e OCR) antes disso.

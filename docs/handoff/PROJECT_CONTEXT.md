@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-17 · Fase atual: **3 — Mobile MVP, ciclo 3.1.4 (Ajustes, segurança e privacidade) implementado; aguarda revisão do CTO**. 3.1.1–3.1.3 na `main` (`81a8b8e`, 3.1.3 revisado pelo CTO na REVIEW 010). Fase 2 aprovada pelo CTO (REVIEW 007)._
+_Atualizado: 2026-12-18 · Fase atual: **3 — Mobile MVP, ciclo 3.2.1 (Home e entrada de endereços) implementado; aguarda revisão do CTO**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -60,14 +60,18 @@ PO pede → CI → branch apagada.
   Google/Apple validado no servidor (V16, ADR-0009 proposta); telas de entrar, criar conta, esqueci a senha e nova
   senha. Pendências do PO: credenciais Google/Apple, provedor de e-mail, domínio para links. Handoff:
   `docs/handoff/SESSION_2026-12-17_FASE3_CICLO3_1_3.md`.
-- **Ciclo 3.1.4 — Settings, Security & Privacy (CTO REVIEW 010, 2026-12-17, branch `feat/settings-privacy`, sem
-  push):** logout que não "volta" após falha do armazenamento; sessões revogáveis com efeito imediato (`auth_session`
+- **Ciclo 3.1.4 — Settings, Security & Privacy (CTO REVIEW 010, 2026-12-17; na `main`, `ee80024`, revisado na CTO REVIEW 011):** logout que não "volta" após falha do armazenamento; sessões revogáveis com efeito imediato (`auth_session`
   + claim `sid`, V17, ADR-0010 proposta); Ajustes, preferências (tema claro por padrão, navegação, vibração), conta, sessões por
   aparelho, métodos de acesso (Google/Apple prontos, desligados sem credenciais), Centro de privacidade, exportação
   JSON e exclusão real de conta; cliente Dart protegido contra enum `null` (`tool/patch_nullable_enums.dart`). Pendências jurídicas em
-  `docs/security/PRIVACY_BY_DESIGN.md` §7. Detalhes: `docs/handoff/LAST_SESSION.md`.
+  `docs/security/PRIVACY_BY_DESIGN.md` §7. Handoff: `docs/handoff/SESSION_2026-12-17_FASE3_CICLO3_1_4.md`.
+- **Ciclo 3.2.1 — Home e entrada de endereços (CTO REVIEW 011, 2026-12-18, branch `feat/home-entrada-enderecos`, sem
+  push):** Home do dia com rotas e progresso reais (`GET /routes` ganhou `status`/`progress`), digitar e colar
+  endereços, prévia local, verificação pela importação (`POST /imports`), nova tentativa de localização e confirmação
+  na rota escolhida ou na nova rota do dia (`REJECT`). Rascunho só em memória. ADR-0010 aceita pelo CTO (aceite do PO
+  pendente). Sem autocompletar de CEP (RF-04.1). Detalhes: `docs/handoff/LAST_SESSION.md`.
 
-**Stack (ADRs 0001–0009 aceitas; 0010 proposta):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
+**Stack (ADRs 0001–0009 aceitas; 0010 aceita pelo CTO, aceite do PO pendente):** Java 21 + Spring Boot 4.2 + PostgreSQL 18/PostGIS 3.7 + Flyway (monólito
 modular) · OSRM v26.11.0 self-hosted (matriz/rota) · OR-Tools 9.15.6755 · Flutter 3.50.3 + Riverpod 3 + Dio 5 + swagger_parser 2.4.0 (Drift no 3.4).
 
 **Descoberta mais importante:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google).

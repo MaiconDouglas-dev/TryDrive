@@ -117,3 +117,14 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1133 | Textos legais (termos, política) e decisões de retenção | links em Ajustes → Sobre; prazos aprovados | P1 | ⏳ PO + jurídico |
 | US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | ⏳ 3.2.2–3.2.3 |
 | US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |
+
+## EPIC-12 App mobile — Home e entrada de endereços (Fase 3, ciclo 3.2)
+| ID | História / tarefa | Critério de aceitação | Prioridade | Status |
+|---|---|---|---|---|
+| US-1201 | Home do dia com rotas e progresso reais | dia local; carregando/vazio/erro; nada criado ao abrir; várias rotas com escolha explícita | P0 | ✅ 3.2.1 |
+| US-1202 | Digitar um endereço | campos do parser preservados; validação no aparelho; S/N | P0 | ✅ 3.2.1 |
+| US-1203 | Colar lista | linhas vazias ignoradas; limites 50.000/500/300; duplicidades sinalizadas; área de transferência só no toque | P0 | ✅ 3.2.1 |
+| US-1204 | Verificar e adicionar à rota | lote antes da rota; consulta 1–5 s com pausa; `FAILED` com nova tentativa; `REJECT`; reconciliação após timeout | P0 | ✅ 3.2.1 |
+| US-1205 | Autocompletar de CEP (RF-04.1) | fonte aprovada pelo PO, sem enviar dados a terceiros sem base legal | P1 | ⏳ PO (sem fonte aprovada) |
+| US-1206 | Revisão avançada: candidatos, confirmar agrupamento, pino, remover linha no servidor | `GROUP_NOT_CONFIRMED` e `NEEDS_REVIEW` resolvidos no app | P0 | ⏳ 3.2.4 |
+| US-1207 | Reaproveitar o lote ao corrigir (evitar `IMPORT_LIMIT_REACHED`) | correção não cria lote novo a cada verificação, ou lotes abandonados expiram | P1 | ⏳ |

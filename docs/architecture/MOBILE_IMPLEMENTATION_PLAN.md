@@ -126,8 +126,9 @@ contra o backend local, e testes de interrupção de rede (modo avião durante a
 | 3.1.1 ✅ | Fundação: config por ambiente, Dio, sessão com refresh único, erros, log seguro, pt-BR, cliente gerado, CI |
 | 3.1.2 ✅ | Design system (`DESIGN_SYSTEM.md`), splash nativa, estados de sessão, go_router, correções de sessão |
 | 3.1.3 ✅ | Auth: cadastro, login, recuperação, Apple e Google |
-| 3.1.4 ✅ (revisão do CTO pendente) | Configurações, segurança e privacidade |
-| 3.2.1–3.2.4 | Home e inserção manual · câmera e OCR · leitura contínua · revisão das paradas |
+| 3.1.4 ✅ | Configurações, segurança e privacidade |
+| 3.2.1 ✅ (revisão do CTO pendente) | Home do dia e entrada de endereços (`features/routes`, `features/address_entry`; rascunho só em memória; sem mapa nem otimização) |
+| 3.2.2–3.2.4 | Câmera e OCR · leitura contínua · revisão das paradas |
 | 3.3 | Mapas e otimização |
 | 3.4 | Execução, navegação externa e offline (Drift + fila idempotente) |
 | 3.5 | Reotimização |

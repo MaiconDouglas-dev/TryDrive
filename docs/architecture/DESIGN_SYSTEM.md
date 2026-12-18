@@ -109,9 +109,9 @@ preditivo no Android). Não usamos um tema Cupertino separado: o mesmo visual na
 ## 4. Componentes (`components/`)
 | Componente | Estados cobertos |
 |---|---|
-| `TdPrimaryButton` | normal, pressionado, desabilitado, carregando (com rótulo para leitor de tela), vibração leve ao tocar |
+| `TdPrimaryButton` | normal, pressionado, desabilitado, carregando (com rótulo para leitor de tela), vibração leve ao tocar; `focusNode` opcional (3.2.1: o menu "Adicionar parada" devolve o foco ao botão) |
 | `TdSecondaryButton`, `TdTextButton`, `TdIconButton` | idem; ícone exige rótulo acessível; `TdSecondaryButton(destructive:)` usa a cor de erro (nunca o verde-limão) para ações irreversíveis |
-| `TdTextField`, `TdPasswordField` | foco (borda de destaque 2 px), erro abaixo do campo, desabilitado; senha sem sugestões e com mostrar/ocultar |
+| `TdTextField`, `TdPasswordField` | foco (borda de destaque 2 px), erro abaixo do campo, desabilitado; senha sem sugestões e com mostrar/ocultar. Desde o 3.2.1: várias linhas (`minLines`/`maxLines`, rótulo no topo), texto de ajuda de até 3 linhas, capitalização, `onChanged` e `focusNode` |
 | `TdGroupedSection`, `TdSettingsTile` | cabeçalho anunciado como título, valor à direita (até 45% da largura), destrutivo; sem `onTap` = informativo, sem seta |
 | `TdChoiceTile` (3.1.4) | escolha única com marca à direita; anunciado como selecionado/não selecionado |
 | `TdSwitchTile` (3.1.4) | interruptor nativo de cada plataforma |

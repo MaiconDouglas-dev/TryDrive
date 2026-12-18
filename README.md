@@ -15,16 +15,18 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | **Repositório** | `github.com/MaiconDouglas-dev/TryDrive` (privado) |
 | **Pasta local de referência** | `~/Developer/delivery-intelligence` |
 | **Fase atual** | **Fase 3 — Mobile MVP**: 3.1.1 ✅ · 3.1.2 ✅ · 3.1.3 ✅ · **3.1.4 (Ajustes, sessões, privacidade, exportação e exclusão de conta) implementado, aguarda revisão do CTO** · Fase 2 aprovada pelo CTO (`docs/handoff/PHASE2_REVIEW.md`) · Fase 1 concluída (`docs/handoff/PHASE1_REVIEW.md`) |
-| **Última atualização deste README** | 2026-12-17 — ver [Histórico de alterações](#histórico-de-alterações) |
+| **Última atualização deste README** | 2026-12-18 — ver [Histórico de alterações](#histórico-de-alterações) |
 
-> ⚠️ **Estado real (2026-12-17):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
+> ⚠️ **Estado real (2026-12-18):** o **backend** cobre o dia do entregador pela API — cadastro/login, veículos,
 > importação com geocodificação (CNEFE, só São Paulo + Campinas), revisão, paradas, otimização assíncrona (OSRM +
 > OR-Tools), reotimização, versões e execução das entregas. O **app** (`apps/mobile`) tem a fundação técnica, o
 > design system (temas claro/escuro), a splash, a navegação protegida e a conta: entrar, criar conta e recuperar a senha
 > funcionam contra o backend local; Google e Apple estão prontos, mas só aparecem com as credenciais (pendência do PO).
 > Em **Ajustes** dá para ver a conta, trocar a senha, encerrar sessões de outros aparelhos, escolher tema e app de
-> navegação, exportar os próprios dados e excluir a conta de verdade (ciclo 3.1.4, aguarda revisão do CTO).
-> Recuperação de senha em produção depende de um provedor de e-mail (hoje responde "indisponível"). Telas de produto começam no 3.2.1.
+> navegação, exportar os próprios dados e excluir a conta de verdade (ciclo 3.1.4).
+> A **Home** mostra as rotas de hoje e permite digitar ou colar endereços, conferi-los com o servidor e adicioná-los
+> à rota do dia (ciclo 3.2.1, aguarda revisão do CTO).
+> Recuperação de senha em produção depende de um provedor de e-mail (hoje responde "indisponível"). Ainda sem mapa, otimização pelo app nem execução das entregas.
 > Não há produção: a licença comercial do CNEFE não está confirmada. Contratos: `docs/api/API_CONTRACTS.md` e `docs/api/openapi.json`.
 
 ---
@@ -66,10 +68,11 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
-| 2026-12-18 | 3.2.1 | Testes da Home e da entrada: rotas do dia, virada do dia, troca de conta, colagem, limites, correção, lote bloqueado, falha de localização, confirmação, duplicidade, timeouts, toques repetidos e telas de 320 a 430 pt com texto 2x. Um teste novo roda o fluxo inteiro contra o backend local | `test(mobile): Home e entrada de endereços…` (o hash muda no próprio commit) |
-| 2026-12-18 | 3.2.1 | A Home deixa de ser "Sessão ativa": mostra as rotas de hoje com o progresso real, ou "Monte sua rota" quando não há nenhuma. Dá para digitar um endereço ou colar uma lista, conferir antes de enviar, ver o que o servidor reconheceu e localizou e adicionar à rota escolhida (ou criar a rota do dia). Nada é criado só por abrir o app | `feat(mobile): Home do dia e entrada de endereços…` (o hash muda no próprio commit) |
-| 2026-12-17 | 3.2.1 | A lista de rotas (`GET /routes`) passa a trazer o estado e o progresso de cada rota. Assim a Home mostra as rotas do dia sem abrir uma por uma. Cliente Dart regenerado | `feat(routes): estado e progresso no resumo…` (o hash muda no próprio commit) |
-| 2026-12-17 | 3.2.1 | ADR-0010 aceita pelo CTO (aceite do PO segue pendente). O item 7 separa a revogação na Apple planejada do comportamento atual, que sempre responde `NOT_CONFIGURED` | `docs(adr): parecer do CTO na ADR-0010…` (o hash muda no próprio commit) |
+| 2026-12-18 | 3.2.1 | Documentação do ciclo: handoff da CTO REVIEW 011, capturas reais (Android e iOS) em `docs/handoff/evidence/ciclo-3.2.1/`, roadmap, backlog (EPIC-12), lacuna do autocompletar de CEP no PRD e hashes que faltavam neste histórico | `docs: ciclo 3.2.1…` (o hash muda no próprio commit) |
+| 2026-12-18 | 3.2.1 | Testes da Home e da entrada: rotas do dia, virada do dia, troca de conta, colagem, limites, correção, lote bloqueado, falha de localização, confirmação, duplicidade, timeouts, toques repetidos e telas de 320 a 430 pt com texto 2x. Um teste novo roda o fluxo inteiro contra o backend local | `7bbe41f` |
+| 2026-12-18 | 3.2.1 | A Home deixa de ser "Sessão ativa": mostra as rotas de hoje com o progresso real, ou "Monte sua rota" quando não há nenhuma. Dá para digitar um endereço ou colar uma lista, conferir antes de enviar, ver o que o servidor reconheceu e localizou e adicionar à rota escolhida (ou criar a rota do dia). Nada é criado só por abrir o app | `35b4de3` |
+| 2026-12-17 | 3.2.1 | A lista de rotas (`GET /routes`) passa a trazer o estado e o progresso de cada rota. Assim a Home mostra as rotas do dia sem abrir uma por uma. Cliente Dart regenerado | `a9db0a7` |
+| 2026-12-17 | 3.2.1 | ADR-0010 aceita pelo CTO (aceite do PO segue pendente). O item 7 separa a revogação na Apple planejada do comportamento atual, que sempre responde `NOT_CONFIGURED` | `c24b821` |
 | 2026-12-17 | 3.1.4 | Testes da resposta elástica dos botões simplificados; corrige a formatação que reprovou o CI do PR #2 | `18eeb10` |
 | 2026-12-17 | 3.1.4 | O botão principal responde à pressão e os botões mostram a espera sem perder o texto. Com movimento reduzido, a espera usa um ícone estático. | `744becc` |
 | 2026-12-17 | 3.1.4 | O app abre em modo claro para facilitar o uso durante o dia. Em Ajustes → Aparência, é possível escolher Escuro ou Igual ao sistema. O app respeita a opção já salva no aparelho. | `44eceb6` |
@@ -80,19 +83,19 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 | 2026-12-17 | 3.1.4 | Correção de segurança: sair da conta não "volta" na reabertura mesmo se o armazenamento do aparelho falhar | `188400f` |
 | 2026-12-17 | 3.1.4 | Contrato da API e cliente do app atualizados para conta e sessões | `7e91249` |
 | 2026-12-17 | 3.1.4 | **Conta no backend**: encerrar sessão derruba o acesso na hora, exportação dos dados do titular (sem segredos nem dados de destinatários) e exclusão real da conta com recibo sem e-mail | `3839eef` |
-| 2026-12-17 | 3.1.3 | Documentação: contratos, privacidade do login social, configuração pendente (Google, Apple, e-mail, domínio), capturas reais em `docs/handoff/evidence/ciclo-3.1.3/` e handoff da CTO REVIEW 009 | `docs: ciclo 3.1.3…` (o hash muda no próprio commit) |
+| 2026-12-17 | 3.1.3 | Documentação: contratos, privacidade do login social, configuração pendente (Google, Apple, e-mail, domínio), capturas reais em `docs/handoff/evidence/ciclo-3.1.3/` e handoff da CTO REVIEW 009 | `81a8b8e` |
 | 2026-12-17 | 3.1.3 | O início provisório mostra o plano da conta (primeira chamada protegida), o que permite testar a "sessão expirada" de ponta a ponta | `ae8fa6c` |
 | 2026-12-17 | 3.1.3 | **Telas de conta no app**: entrar, criar conta (já entra sozinha), esqueci a senha e nova senha; botões Google/Apple só com configuração | `195c263` |
 | 2026-12-17 | 3.1.3 | **Login com Google e Apple validado no servidor**: assinatura, emissor, audiência, validade, uso único; e-mail igual não vincula contas sozinho | `2455ceb` |
 | 2026-12-17 | 3.1.3 | **Recuperação de senha** no backend: link de uso único por 30 minutos, mesma resposta para qualquer e-mail, encerra as sessões depois da troca | `26dd0b9` |
 | 2026-12-17 | 3.1.3 | Correção de segurança: o par de tokens é salvo de uma vez (uma falha no meio não deixa sessão misturada) e respostas de uma conta encerrada não aparecem na conta nova | `c6e68bf` |
-| 2026-12-17 | 3.1.2 | Documentação: design system, Privacy by Design, novo cronograma da Fase 3 (OCR e login com Apple/Google no MVP), capturas reais em `docs/handoff/evidence/ciclo-3.1.2/` e handoff da CTO REVIEW 008 | `docs(mobile): ciclo 3.1.2…` (o hash muda no próprio commit) |
+| 2026-12-17 | 3.1.2 | Documentação: design system, Privacy by Design, novo cronograma da Fase 3 (OCR e login com Apple/Google no MVP), capturas reais em `docs/handoff/evidence/ciclo-3.1.2/` e handoff da CTO REVIEW 008 | `e5e4f25` |
 | 2026-12-17 | 3.1.2 | Ajustes vistos nas capturas reais: indicador de carregamento sempre visível e valor legível nas listas | `b946d3a` |
 | 2026-12-17 | 3.1.2 | CI do app formata o design system e pula as imagens de referência (geradas no macOS) | `4308716` |
 | 2026-12-17 | 3.1.2 | **Splash nativa** clara/escura no Android e no iOS, abertura sem rede, tela de entrada, navegação protegida (logout limpa o histórico, sessão expirada volta à entrada) | `61015ac` |
 | 2026-12-17 | 3.1.2 | **Design system**: cores, tipografia, espaçamentos, temas claro e escuro, 14 componentes, catálogo de desenvolvimento e testes de contraste e de telas de 320 a 430 pt | `291bc54` |
 | 2026-12-17 | 3.1.2 | Correção de segurança: depois de sair da conta, uma renovação antiga não traz a sessão de volta, e pedidos de uma conta nunca são repetidos com o login de outra | `c7ddb8c` |
-| 2026-12-17 | Processo | Este histórico de alterações no README, preenchido desde o início do projeto, e a regra de mantê-lo a cada mudança | `docs: histórico de alterações…` (o hash muda no próprio commit) |
+| 2026-12-17 | Processo | Este histórico de alterações no README, preenchido desde o início do projeto, e a regra de mantê-lo a cada mudança | `13c6652` |
 | 2026-12-17 | 3.1.1 | App validado no simulador iOS 27.3 (iPhone 18 Pro), sem exceção de segurança de rede (ATS) | `8f24db6` |
 | 2026-12-17 | 3.1.1 | Formatação do teste do app contra o backend (o primeiro `mobile-ci` falhou só nisso) | `06bd7d9` |
 | 2026-12-17 | 3.1.1 | Encerramento técnico da Fase 2 e início da Fase 3 registrados na documentação; handoff da CTO REVIEW 007 | `0ccd9c8` |

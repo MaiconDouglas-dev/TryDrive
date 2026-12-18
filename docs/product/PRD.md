@@ -34,7 +34,7 @@ Tipo (MOTORCYCLE, CAR, UTILITY, VAN, OTHER), consumo médio (km/l ou km/kWh), co
 combustível, custo/km estimado (calculado e sobrescrevível), capacidade (volume/peso opcionais).
 Perfil de roteamento de moto **não** será diferenciado até haver dados adequados (usa perfil `car`, avisado).
 ### RF-04 Importação de endereços
-- RF-04.1 Entrada manual com autocompletar de CEP.
+- RF-04.1 Entrada manual com autocompletar de CEP. _(3.2.1: entrada manual pronta; **autocompletar pendente** — nenhuma fonte de CEP aprovada; o app pede o CEP completo e não envia dados a terceiros. US-1205.)_
 - RF-04.2 Colagem de lista (uma linha por endereço; heurística de separação).
 - RF-04.3 CSV com mapeamento de colunas e pré-visualização.
 - RF-04.4 Parser extrai: logradouro, número, complemento, bairro, cidade, UF, CEP, id da encomenda.
