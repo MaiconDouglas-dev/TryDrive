@@ -10,7 +10,10 @@ O nome "Delivery Intelligence" é provisório. Não criar branding, logo ou iden
 Mudanças arquiteturais, de regra de negócio, despesas e ações externas exigem aprovação (registrar em `docs/adr/`).
 
 ## Estado atual
-**Fases 1 e 2 concluídas** (Fase 2 aprovada pelo CTO na REVIEW 007; resumo em `docs/handoff/PHASE2_REVIEW.md`). ADRs 0001–0009 aceitas; 0010 proposta. **Fase 3 (Mobile MVP): 3.1.1–3.1.3 na `main`; 3.1.4 (Ajustes, sessões revogáveis, exportação e exclusão de conta — ADR-0010) implementado, aguarda revisão**; 3.2.1 só com aprovação. Cronograma da Fase 3: `docs/ROADMAP.md`. Licença comercial do CNEFE a confirmar (bloqueia produção). Contexto: `docs/handoff/PROJECT_CONTEXT.md`.
+Fase, ciclo, decisões ativas e bloqueios: `docs/handoff/PROJECT_CONTEXT.md`. Último ciclo e evidências:
+`docs/handoff/LAST_SESSION.md`. Cronograma: `docs/ROADMAP.md`. Não registrar progresso aqui.
+**Bloqueio vigente:** a licença comercial do CNEFE não está confirmada e impede produção. Ciclo ou fase novos só com
+aprovação do PO; aceite técnico do CTO não substitui o aceite do PO.
 No início da sessão ou ciclo, leia `docs/handoff/PROJECT_CONTEXT.md` e `docs/handoff/LAST_SESSION.md` se ainda não estiverem no contexto atualizado; não os releia sem necessidade.
 
 ## Arquitetura (resumo — detalhes em `docs/architecture/ARCHITECTURE.md`)
@@ -54,7 +57,8 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
 - Isolamento por usuário em toda query (anti-IDOR/BOLA): controllers recebem `CurrentUser`; repositórios só
   expõem buscas com `userId` (sem `findById`); recurso alheio → `NotFoundException` (404). Teste de acesso cruzado obrigatório.
 - **Endpoint novo** ⇒ classificar em `ApiSecuritySweepIT.INVENTORY` e, se recebe ids, incluir na varredura de BOLA
-  (o build quebra até isso ser feito).
+  (o build quebra até isso ser feito). Se tiver dados do titular, entra também num `PersonalDataContributor`
+  (exportação) e na exclusão em cascata.
 - Logs sem endereço completo, nome/telefone de destinatário, tokens ou senhas.
 - Sem dados reais em dev/test. Sem tiles/geocoders públicos de demonstração em produção.
 - Sem tokens no repositório; usar variáveis de ambiente (`.env` é ignorado).
@@ -74,9 +78,7 @@ cada subpacote direto é um módulo verificado por `ModularityTests`.
   antes do servidor exigir. Preferência do aparelho em `core/preferences`; da conta, no backend (`/me`).
   Ferramentas de desenvolvimento ficam em Ajustes (só em dev), nunca no fluxo de login.
 - **Contrato da API:** o servidor envia `null` explícito; o cliente Dart só aguenta enum nulo por causa de
-  `tool/patch_nullable_enums.dart` (roda no `generate_api.sh` e no CI; nunca regenerar sem ele). Endpoint novo entra
-  no `ApiSecuritySweepIT` e, se tiver dados do titular, num `PersonalDataContributor` (exportação) e na exclusão em
-  cascata.
+  `tool/patch_nullable_enums.dart` (roda no `generate_api.sh` e no CI; nunca regenerar sem ele).
 
 ## Eficiência de contexto e consumo de tokens (obrigatório)
 
