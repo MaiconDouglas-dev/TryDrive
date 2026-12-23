@@ -131,7 +131,7 @@ class _FakeSharer implements FileSharer {
 
 void main() {
   group('Ajustes', () {
-    testWidgets('grupos da revisão, sem permissões pedidas e com a versão do app', (tester) async {
+    testWidgets('grupos da revisão, permissão da câmera informada e versão do app', (tester) async {
       await _open(tester, AppRoutes.settings, _Server());
       for (final text in [
         'Minha conta',
@@ -144,7 +144,8 @@ void main() {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       await tester.scrollUntilVisible(find.text('Sair da conta'), 200, scrollable: find.byType(Scrollable).last);
-      expect(find.text('Nenhuma em uso'), findsOneWidget);
+      expect(find.text('Só a câmera'), findsOneWidget);
+      expect(find.textContaining('A câmera serve só para ler etiquetas'), findsOneWidget);
       expect(find.text(appVersionLabel), findsOneWidget);
       expect(find.text('Ferramentas de desenvolvimento'), findsOneWidget); // dev: dentro de Ajustes
     });
@@ -155,6 +156,28 @@ void main() {
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Sair da conta'), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text('Ferramentas de desenvolvimento'), findsNothing);
+    });
+
+    testWidgets('Privacidade explica o uso da câmera e não nega que ela é usada', (tester) async {
+      await _open(tester, AppRoutes.settingsPrivacy, _Server());
+      await _reveal(tester, find.textContaining('Câmera: usada só quando você lê uma etiqueta'));
+      await _reveal(tester, find.text('O app ainda não usa sua localização.'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('nem a câmera'), findsNothing);
+    });
+
+    // Os textos acima dizem "só a câmera" e "não usa localização": permissão nova quebra aqui até o texto mudar.
+    test('permissões declaradas batem com o que Ajustes e Privacidade dizem', () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      final android = RegExp(r'<uses-permission\b[^>]*>', dotAll: true)
+          .allMatches(manifest)
+          .map((m) => m.group(0)!)
+          .where((tag) => !tag.contains('tools:node="remove"'))
+          .map((tag) => RegExp(r'android\.permission\.(\w+)').firstMatch(tag)!.group(1))
+          .toSet();
+      expect(android.difference({'INTERNET'}), {'CAMERA'});
+      final plist = File('ios/Runner/Info.plist').readAsStringSync();
+      expect(RegExp(r'NS\w+UsageDescription').allMatches(plist).map((m) => m.group(0)), ['NSCameraUsageDescription']);
     });
 
     test('a versão exibida é a do pubspec', () {

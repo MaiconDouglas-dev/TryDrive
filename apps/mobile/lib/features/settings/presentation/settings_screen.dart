@@ -105,11 +105,11 @@ class SettingsScreen extends ConsumerWidget {
               destructive: true,
               onTap: () => context.push(AppRoutes.settingsDeleteAccount),
             ),
-            // Informativo (sem toque): o app ainda não usa nenhuma permissão do aparelho.
+            // Informativo (sem toque): a câmera é a única permissão pedida; permissão nova exige texto novo.
             TdSettingsTile(
               icon: Icons.verified_user_outlined,
               title: l10n.settingsPermissions,
-              value: l10n.settingsPermissionsNone,
+              value: l10n.settingsPermissionsCamera,
             ),
           ],
         ),

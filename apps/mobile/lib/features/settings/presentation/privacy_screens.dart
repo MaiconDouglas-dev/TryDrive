@@ -43,6 +43,7 @@ class PrivacyScreen extends StatelessWidget {
             item(Icons.local_shipping_outlined, l10n.privacyDataProfile),
             item(Icons.route_outlined, l10n.privacyDataRoutes),
             item(Icons.people_outline, l10n.privacyDataRecipients),
+            item(Icons.photo_camera_outlined, l10n.privacyDataCamera),
             item(Icons.phone_iphone, l10n.privacyDataDevice),
           ],
         ),

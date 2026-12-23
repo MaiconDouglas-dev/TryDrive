@@ -4,6 +4,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Fixed (textos de privacidade, 2026-12-23)
+- Ajustes e Privacidade negavam o uso da câmera, existente desde o 3.2.2. Agora informam uso, leitura no aparelho e
+  descarte da foto; teste compara os textos com as permissões declaradas no Android e no iOS.
 ### Changed (documentação, 2026-12-23)
 - Histórico de alterações movido do README para `docs/history/`, um arquivo por mês; README reescrito e atualizado.
 ### Fixed (CTO REVIEW 012-R1, 2026-12-23)

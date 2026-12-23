@@ -11,10 +11,10 @@ armazenamento e no transporte · isolamento entre usuários · transparência.
 ## 2. Regras de produto (app e backend)
 | Regra | Situação |
 |---|---|
-| Não pedir câmera nem localização na abertura; pedir só no momento do uso, explicando o motivo | ✅ o app atual não pede nenhuma permissão; teste garante que a abertura não chama a rede |
+| Não pedir câmera nem localização na abertura; pedir só no momento do uso, explicando o motivo | ✅ a câmera, única permissão do app, é pedida só ao tocar em "Ler etiqueta"; localização não é usada; Ajustes e Privacidade explicam, e um teste compara o texto com as permissões declaradas |
 | Sempre oferecer alternativa manual (digitar endereço, escolher ponto no mapa) | regra para 3.2.x/3.3 |
 | Sem tokens, endereços, documentos ou imagens de etiqueta nos logs | ✅ `AppLogger` (só método, caminho sem query, status, duração); backend com máscara de PII (ciclo 7) |
-| OCR no aparelho primeiro; foto de etiqueta não é guardada por padrão | regra para 3.2.2/3.2.3 |
+| OCR no aparelho primeiro; foto de etiqueta não é guardada por padrão | ✅ na leitura de uma etiqueta (3.2.2); regra para 3.2.3 |
 | Não coletar CPF de destinatário | ✅ nenhum campo de CPF no modelo |
 | Sem dados pessoais desnecessários | ✅ destinatário só como endereço + identificador da encomenda |
 | Sem analytics de terceiros sem aprovação do PO | ✅ nenhum SDK de analytics |
@@ -32,7 +32,7 @@ armazenamento e no transporte · isolamento entre usuários · transparência.
 | Endereços de entrega e identificadores de encomenda | entregador (digitação, colagem, CSV; OCR no 3.2) | montar e otimizar rotas | backend; no aparelho (offline, 3.4, criptografado) | essencial | OSRM e geocodificador são **próprios** (sem envio a terceiros) | proposta: 90 dias após a rota; lotes de importação já têm retenção configurável (`ImportRetentionJob`) |
 | Coordenadas e correções de pino | geocodificador / entregador | parar no lugar certo | backend (memória privada por usuário) | essencial | nenhum | proposta: 12 meses sem uso ⇒ apagar |
 | Localização atual | aparelho (com permissão, só em rota) | reotimizar a partir de onde o entregador está | enviada só no pedido de reotimização | essencial à função | nenhum | não armazenada como histórico no MVP |
-| Foto de etiqueta | câmera (3.2.2) | extrair texto | só na memória do aparelho | transitória | nenhum (OCR local) | descartada após a leitura |
+| Foto de etiqueta | câmera (3.2.2) | extrair texto | arquivo temporário do app, só no aparelho | transitória | nenhum (OCR local) | descartada após a leitura |
 | Eventos de entrega (entregue/falhou, motivo) | entregador | execução e histórico | backend | essencial | nenhum | junto com a rota |
 | Logs técnicos | app/backend | diagnóstico | backend/aparelho (debug) | necessária | nenhum hoje | proposta: 30 dias |
 
