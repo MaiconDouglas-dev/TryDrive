@@ -60,8 +60,11 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Libera a câmera ao sair do app; volta a abrir se a pessoa estava enquadrando.
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+    // Libera a câmera ao sair do app; volta a abrir se a pessoa estava enquadrando. Durante a abertura, `inactive`
+    // é o próprio diálogo de permissão: reagir a ele pediria a câmera de novo depois de uma recusa.
+    final leaving =
+        state == AppLifecycleState.paused || (state == AppLifecycleState.inactive && _phase == _Phase.ready);
+    if (leaving) {
       if (_phase == _Phase.opening || _phase == _Phase.ready) {
         _seq++;
         _releaseCamera(nextPhase: _Phase.opening);
@@ -331,8 +334,15 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
             child: TdInlineMessage.warning(_ocrFailed ? l10n.labelScanOcrFailed : l10n.labelScanUnreadable),
           ),
         ] else ...[
+          if (reading.recipientMissing) ...[
+            Semantics(liveRegion: true, child: TdInlineMessage.warning(l10n.labelScanRecipientMissing)),
+            const SizedBox(height: TdSpace.lg),
+          ],
           if (reading.needsChoice) ...[
-            Text(l10n.labelScanChoose, style: text.titleMedium),
+            Text(
+              reading.addresses.length > 1 ? l10n.labelScanChoose : l10n.labelScanChooseOne,
+              style: text.titleMedium,
+            ),
             const SizedBox(height: TdSpace.sm),
             TdGroupedSection(
               children: [
@@ -362,7 +372,12 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
                 LabelDoubt.postalCodeIncomplete => l10n.labelDoubtCepIncomplete,
                 LabelDoubt.postalCodeMissing => l10n.labelDoubtCepMissing,
                 LabelDoubt.localityMissing => l10n.labelDoubtLocality,
+                LabelDoubt.districtUncertain => l10n.labelDoubtDistrict,
               }),
+            ],
+            if (selected.input.validate().isNotEmpty) ...[
+              const SizedBox(height: TdSpace.sm),
+              Text(l10n.labelScanIncomplete, style: text.bodyLarge),
             ],
             const SizedBox(height: TdSpace.lg),
             TdPrimaryButton(
@@ -381,7 +396,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         ],
         const SizedBox(height: TdSpace.sm),
         TdTextButton(label: l10n.labelScanRetry, onPressed: _added ? null : _again),
-        if (_ocrFailed || reading == null || reading.unreadable)
+        if (_ocrFailed || reading == null || reading.unreadable || reading.recipientMissing)
           TdTextButton(label: l10n.labelScanType, onPressed: _type),
       ],
     );

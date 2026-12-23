@@ -23,6 +23,7 @@ class FakeCamera implements LabelCamera {
   @override
   Future<void> open() async {
     owner.opened++;
+    await owner.gate?.future;
     final issue = owner.issue;
     if (issue != null) {
       throw LabelCameraFailure(issue);
@@ -53,6 +54,9 @@ class FakeCameras {
 
   final Directory dir;
   CameraIssue? issue;
+
+  /// Segura a abertura, como o diálogo de permissão do sistema.
+  Completer<void>? gate;
   int opened = 0;
   int closed = 0;
   final captures = <String>[];
@@ -162,7 +166,11 @@ void main() {
     expect(cameras.opened, 0, reason: 'nenhuma câmera antes da ação');
     await openScanner(tester);
     expect(cameras.opened, 1);
-    expect(ocr.purged, 1, reason: 'resíduos de leituras interrompidas são apagados');
+    expect(
+      ocr.purged,
+      2,
+      reason: 'ao iniciar o app e ao abrir a leitura: resíduos de leituras interrompidas são apagados',
+    );
     await tap(tester, 'Ler');
 
     expect(find.text('Rua das Flores'), findsOneWidget);
@@ -318,4 +326,49 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final issue in [CameraIssue.denied, null]) {
+    testWidgets('diálogo de permissão (${issue?.name ?? 'aceita'}): pede uma vez só', (tester) async {
+      await pumpHome(tester);
+      final gate = cameras.gate = Completer<void>();
+      cameras.issue = issue;
+      await reveal(tester, 'Ler etiqueta');
+      await tester.tap(find.text('Ler etiqueta').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive); // o diálogo do sistema aparece
+      await tester.pump();
+      gate.complete();
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(cameras.opened, 1);
+      expect(find.text(issue == null ? 'Ler' : 'Abrir ajustes'), findsOneWidget);
+    });
+  }
+
+  testWidgets('destinatário ilegível: avisa, não sugere o remetente e oferece digitar', (tester) async {
+    ocr.lines = ['Av. Industrial, 500', 'Campinas - SP', '13050-000', 'DESTINATÁRIO', '%%% 123'];
+    await pumpHome(tester);
+    await openScanner(tester);
+    await tap(tester, 'Ler');
+    expect(find.textContaining('Não deu para ler o endereço do destinatário'), findsOneWidget);
+    expect(find.text('Adicionar à lista'), findsNothing);
+    await reveal(tester, 'Digitar endereço');
+  });
+
+  testWidgets('Adicionar bloqueado sempre diz o que fazer', (tester) async {
+    ocr.lines = ['DESTINATÁRIO', 'Rua das Flores', 'Campinas - SP'];
+    await pumpHome(tester);
+    await openScanner(tester);
+    await tap(tester, 'Ler');
+    expect(await enabled(tester, 'Adicionar à lista'), isFalse);
+    expect(find.text('Falta completar o endereço. Toque em Editar.'), findsOneWidget);
+  });
+
+  testWidgets('foto esquecida é apagada ao iniciar o app, sem abrir a câmera', (tester) async {
+    await pumpHome(tester);
+    expect(ocr.purged, 1);
+    expect(cameras.opened, 0);
+  });
 }

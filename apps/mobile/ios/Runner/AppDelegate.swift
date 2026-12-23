@@ -75,25 +75,39 @@ enum LabelOcr {
       return FlutterError(code: "OCR_FAILED", message: nil, details: nil)
     }
     // Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto (90°, 180°…). Gira os
-    // centros pelo ângulo mediano das linhas e ordena de cima para baixo, depois da esquerda para a direita.
+    // centros pelo ângulo mediano das linhas, agrupa em fileiras de cima para baixo e ordena cada fileira da
+    // esquerda para a direita. Em pixels: as coordenadas do Vision são proporcionais a cada lado da foto.
+    let sideways = [.left, .right, .leftMirrored, .rightMirrored].contains(orientation)
+    let width = Double(sideways ? image.height : image.width)
+    let height = Double(sideways ? image.width : image.height)
+    func pixels(_ p: CGPoint) -> (x: Double, y: Double) { (Double(p.x) * width, Double(p.y) * height) }
     let observations = request.results ?? []
+    if observations.isEmpty { return [String]() }
     let angles = observations.map { o -> Double in
-      Double(atan2(o.topRight.y - o.topLeft.y, o.topRight.x - o.topLeft.x))
+      let (l, r) = (pixels(o.topLeft), pixels(o.topRight))
+      return atan2(r.y - l.y, r.x - l.x)
     }.sorted()
-    let angle = angles.isEmpty ? 0 : angles[angles.count / 2]
+    let angle = angles[angles.count / 2]
     let (c, s) = (cos(-angle), sin(-angle))
-    let placed = observations.map { o -> (Double, Double, String) in
-      let x = Double(o.boundingBox.midX)
-      let y = Double(o.boundingBox.midY)
-      return (x * c - y * s, x * s + y * c, o.topCandidates(1).first?.string ?? "")
+    let placed = observations.map { o -> (x: Double, y: Double, text: String) in
+      let p = pixels(CGPoint(x: o.boundingBox.midX, y: o.boundingBox.midY))
+      return (p.x * c - p.y * s, p.x * s + p.y * c, o.topCandidates(1).first?.string ?? "")
     }
-    let height = observations.map { Double($0.boundingBox.height) }.sorted()
-    let tolerance = (height.isEmpty ? 0.02 : height[height.count / 2]) * 0.5
-    let lines = placed
-      .sorted { a, b in abs(a.1 - b.1) > tolerance ? a.1 > b.1 : a.0 < b.0 }
-      .map { $0.2 }
-      .filter { !$0.isEmpty }
-    return lines
+    // Altura da linha medida nos cantos: a da caixa vira o comprimento do texto quando a etiqueta está girada.
+    let heights = observations.map { o -> Double in
+      let (t, b) = (pixels(o.topLeft), pixels(o.bottomLeft))
+      return hypot(t.x - b.x, t.y - b.y)
+    }.sorted()
+    let tolerance = heights[heights.count / 2] * 0.5
+    var rows: [[(x: Double, y: Double, text: String)]] = []
+    for line in placed.sorted(by: { $0.y > $1.y }) {
+      if let first = rows.last?.first, first.y - line.y <= tolerance {
+        rows[rows.count - 1].append(line)
+      } else {
+        rows.append([line])
+      }
+    }
+    return rows.flatMap { $0.sorted { $0.x < $1.x } }.map { $0.text }.filter { !$0.isEmpty }
   }
 
   /// Fotos que o plugin de câmera deixou em tmp/camera/pictures (ex.: app fechado no meio da leitura).

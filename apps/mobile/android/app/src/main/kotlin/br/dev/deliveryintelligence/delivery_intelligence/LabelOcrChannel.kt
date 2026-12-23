@@ -21,8 +21,9 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
 
     /**
      * Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto. Gira os centros pelo
-     * ângulo mediano das linhas e ordena de cima para baixo (y da imagem cresce para baixo), depois da esquerda
-     * para a direita.
+     * ângulo mediano das linhas, agrupa em fileiras de cima para baixo (y da imagem cresce para baixo) e ordena cada
+     * fileira da esquerda para a direita. Agrupar antes evita um comparador com tolerância, que não é transitivo e
+     * pode lançar exceção em etiquetas com muitas linhas.
      */
     private fun readingOrder(lines: List<com.google.mlkit.vision.text.Text.Line>): List<String> {
         val placed = lines.mapNotNull { line ->
@@ -39,10 +40,15 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
         val c = Math.cos(-angle)
         val s = Math.sin(-angle)
         val tolerance = placed.map { it.first[3] }.sorted()[placed.size / 2] * 0.5
-        return placed
+        val rows = mutableListOf<MutableList<Triple<Double, Double, String>>>()
+        placed
             .map { (v, text) -> Triple(v[1] * c - v[2] * s, v[1] * s + v[2] * c, text) }
-            .sortedWith { a, b -> if (Math.abs(a.second - b.second) > tolerance) a.second.compareTo(b.second) else a.first.compareTo(b.first) }
-            .map { it.third }
+            .sortedBy { it.second }
+            .forEach { line ->
+                val row = rows.lastOrNull()
+                if (row != null && line.second - row.first().second <= tolerance) row.add(line) else rows.add(mutableListOf(line))
+            }
+        return rows.flatMap { row -> row.sortedBy { it.first } }.map { it.third }
     }
 
     init {
@@ -62,7 +68,14 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
                     }
                     recognizer.process(image)
                         .addOnSuccessListener { text ->
-                            result.success(readingOrder(text.textBlocks.flatMap { it.lines }))
+                            val lines = try {
+                                readingOrder(text.textBlocks.flatMap { it.lines })
+                            } catch (e: RuntimeException) {
+                                // Uma exceção aqui derrubaria o app: vira falha de leitura, com nova tentativa.
+                                result.error("OCR_FAILED", null, null)
+                                return@addOnSuccessListener
+                            }
+                            result.success(lines)
                         }
                         .addOnFailureListener { result.error("OCR_FAILED", null, null) }
                 }
