@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:delivery_intelligence/core/session/token_store.dart';
@@ -137,6 +138,10 @@ void main() {
       ProviderScope.containerOf(tester.element(find.byType(Scaffold).first)).read(addressEntryProvider);
 
   Future<void> reveal(WidgetTester tester, String text) async {
+    if (find.text(text).evaluate().isEmpty) {
+      tester.state<ScrollableState>(find.byType(Scrollable).last).position.jumpTo(0);
+      await tester.pump();
+    }
     if (find.text(text).evaluate().isEmpty) {
       await tester.scrollUntilVisible(find.text(text), 200, scrollable: find.byType(Scrollable).last);
     }
@@ -370,5 +375,50 @@ void main() {
     await pumpHome(tester);
     expect(ocr.purged, 1);
     expect(cameras.opened, 0);
+  });
+
+  testWidgets('CTO 012-R1: trecho não identificado exige decisão; nada pessoal no corpo de POST /imports', (
+    tester,
+  ) async {
+    ocr.lines = [
+      'DESTINATARIO', 'Nome: Maria Sintetica', 'CPF 000.000.000-00', //
+      'Rua Exemplo, 45, apto 8, Tel: (00) 90000-0000 maria@exemplo.test', 'Obs: chamar Maria no portao',
+      'Maria Sintetica', 'Pinheiros', 'Cidade Teste - SP', '01310-100',
+    ];
+    final server = await pumpHome(tester);
+    await openScanner(tester);
+    await tap(tester, 'Ler');
+    expect(await enabled(tester, 'Adicionar à lista'), isFalse, reason: 'dois trechos sem decisão');
+
+    Future<void> decide(String part, String use) async {
+      await reveal(tester, 'O que é “$part”?');
+      final section = find.byKey(ValueKey('uncertain-$part'));
+      final option = find.descendant(of: section, matching: find.text(use));
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+    }
+
+    await decide('Maria Sintetica', 'Não usar');
+    expect(await enabled(tester, 'Adicionar à lista'), isFalse);
+    await decide('Pinheiros', 'Bairro');
+    await tap(tester, 'Adicionar à lista');
+    expect(server.requests.where((r) => r.path.startsWith('/api/v1/imports')), isEmpty);
+    await tap(tester, 'Verificar endereços');
+
+    final post = server.requests.singleWhere((r) => r.method == 'POST' && r.path == '/api/v1/imports');
+    final body = post.data is String ? jsonDecode(post.data as String) : jsonDecode(jsonEncode(post.data));
+    expect(body, {
+      'source': 'PASTE',
+      'text':
+          'Logradouro: Rua Exemplo | Número: 45 | Complemento: apto 8 | Bairro: Pinheiros | Cidade: Cidade Teste | '
+          'UF: SP | CEP: 01310100',
+    });
+    for (final r in server.requests) {
+      final sent = '${r.uri} ${r.data}';
+      for (final personal in ['Maria', '000.000', '90000', '@', 'portao', 'CAP_']) {
+        expect(sent, isNot(contains(personal)));
+      }
+    }
   });
 }

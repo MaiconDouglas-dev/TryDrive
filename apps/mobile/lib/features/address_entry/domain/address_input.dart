@@ -36,6 +36,18 @@ class AddressInput {
   final String postalCode;
   final String parcelId;
 
+  AddressInput copyWith({String? complement, String? district}) => AddressInput(
+    street: street,
+    number: number,
+    noNumber: noNumber,
+    complement: complement ?? this.complement,
+    district: district ?? this.district,
+    city: city,
+    state: state,
+    postalCode: postalCode,
+    parcelId: parcelId,
+  );
+
   static final _parcel = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]{3,29}$');
   static final _number = RegExp(r'^\d{1,6}[A-Za-z]?$');
   static const _ufs = {

@@ -27,6 +27,9 @@ class LabelScanScreen extends ConsumerStatefulWidget {
   ConsumerState<LabelScanScreen> createState() => _LabelScanScreenState();
 }
 
+/// O que a pessoa disse sobre um trecho não identificado da etiqueta.
+enum _Use { district, complement, discard }
+
 enum _Phase { opening, ready, reading, result, failure }
 
 class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsBindingObserver {
@@ -38,6 +41,9 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   LabelReading? _reading;
   int? _chosen;
   bool _added = false;
+
+  /// Decisões sobre os trechos de [LabelAddress.uncertain] do endereço escolhido.
+  final _uses = <String, _Use>{};
 
   /// Muda a cada abertura, leitura, saída ou troca de conta: resultados de uma etapa anterior são descartados.
   int _seq = 0;
@@ -154,6 +160,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         _chosen = recipient == null ? null : reading.addresses.indexOf(recipient);
         _phase = _Phase.result;
         _added = false;
+        _uses.clear();
       });
     } on LabelOcrFailure {
       if (seq == _seq && mounted) {
@@ -191,6 +198,26 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     final chosen = _chosen;
     return reading == null || chosen == null ? null : reading.addresses[chosen];
   }
+
+  /// Campos do endereço com as decisões da pessoa. Trecho sem decisão não entra.
+  AddressInput _resolved(LabelAddress address) {
+    var input = address.input;
+    for (final text in address.uncertain) {
+      input = switch (_uses[text]) {
+        _Use.district => input.copyWith(district: text),
+        _Use.complement => input.copyWith(complement: [input.complement, text].where((s) => s.isNotEmpty).join(', ')),
+        _Use.discard || null => input,
+      };
+    }
+    return input;
+  }
+
+  void _use(String text, _Use use) => setState(() {
+    if (use == _Use.district) {
+      _uses.removeWhere((_, other) => other == _Use.district);
+    }
+    _uses[text] = use;
+  });
 
   void _add(AddressInput input) {
     if (_added || ref.read(addressEntryProvider).busy) {
@@ -324,6 +351,8 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   Widget _resultView(BuildContext context, AppLocalizations l10n) {
     final reading = _reading;
     final selected = _selected;
+    final input = selected == null ? null : _resolved(selected);
+    final undecided = selected != null && selected.uncertain.any((t) => !_uses.containsKey(t));
     final text = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.all(TdSpace.screen),
@@ -355,16 +384,21 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
                       LabelRole.unknown => l10n.labelRoleUnknown,
                     },
                     selected: _chosen == i,
-                    onTap: () => setState(() => _chosen = i),
+                    onTap: () => setState(() {
+                      if (_chosen != i) {
+                        _uses.clear();
+                      }
+                      _chosen = i;
+                    }),
                   ),
               ],
             ),
             const SizedBox(height: TdSpace.lg),
           ],
-          if (selected != null) ...[
+          if (selected != null && input != null) ...[
             Semantics(liveRegion: true, child: TdInlineMessage.info(l10n.labelScanReview)),
             const SizedBox(height: TdSpace.md),
-            _Fields(address: selected),
+            _Fields(input: input),
             for (final doubt in selected.doubts) ...[
               const SizedBox(height: TdSpace.sm),
               TdInlineMessage.warning(switch (doubt) {
@@ -375,7 +409,34 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
                 LabelDoubt.districtUncertain => l10n.labelDoubtDistrict,
               }),
             ],
-            if (selected.input.validate().isNotEmpty) ...[
+            // Pode ser bairro, complemento ou o nome de alguém: a pessoa decide antes de adicionar.
+            for (final part in selected.uncertain) ...[
+              const SizedBox(height: TdSpace.md),
+              Text(l10n.labelUncertainQuestion(part), style: text.titleMedium),
+              const SizedBox(height: TdSpace.sm),
+              TdGroupedSection(
+                key: ValueKey('uncertain-$part'),
+                children: [
+                  if (selected.input.district.isEmpty)
+                    TdChoiceTile(
+                      title: l10n.entryDistrict,
+                      selected: _uses[part] == _Use.district,
+                      onTap: () => _use(part, _Use.district),
+                    ),
+                  TdChoiceTile(
+                    title: l10n.entryComplement,
+                    selected: _uses[part] == _Use.complement,
+                    onTap: () => _use(part, _Use.complement),
+                  ),
+                  TdChoiceTile(
+                    title: l10n.labelUncertainDiscard,
+                    selected: _uses[part] == _Use.discard,
+                    onTap: () => _use(part, _Use.discard),
+                  ),
+                ],
+              ),
+            ],
+            if (input.validate().isNotEmpty) ...[
               const SizedBox(height: TdSpace.sm),
               Text(l10n.labelScanIncomplete, style: text.bodyLarge),
             ],
@@ -384,13 +445,13 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
               label: l10n.labelScanAdd,
               icon: Icons.playlist_add,
               // Com campo faltando, completar em "Editar" (mesmas regras do formulário).
-              onPressed: _added || selected.input.validate().isNotEmpty ? null : () => _add(selected.input),
+              onPressed: _added || undecided || input.validate().isNotEmpty ? null : () => _add(input),
             ),
             const SizedBox(height: TdSpace.sm),
             TdSecondaryButton(
               label: l10n.labelScanEdit,
               icon: Icons.edit_outlined,
-              onPressed: _added ? null : () => _edit(selected.input),
+              onPressed: _added ? null : () => _edit(input),
             ),
           ],
         ],
@@ -409,14 +470,14 @@ String _summary(AddressInput a) => [
 ].where((s) => s.isNotEmpty).join(' · ');
 
 class _Fields extends StatelessWidget {
-  const _Fields({required this.address});
+  const _Fields({required this.input});
 
-  final LabelAddress address;
+  final AddressInput input;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final a = address.input;
+    final a = input;
     String show(String v) => v.isEmpty ? l10n.labelFieldEmpty : v;
     return TdGroupedSection(
       children: [

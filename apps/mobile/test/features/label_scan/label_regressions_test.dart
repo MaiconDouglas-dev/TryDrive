@@ -148,4 +148,83 @@ void main() {
       expect((a.number, a.complement), ('123', 'Apto 4'));
     });
   });
+
+  group('CTO 012-R1, item 1: dados pessoais na linha do endereço', () {
+    test('CPF na linha da rua não entra no complemento', () {
+      final a = read(['Rua Exemplo, 45, CPF 000.000.000-00', 'Cidade Teste - SP']);
+      expect(a.street, 'Rua Exemplo');
+      expect(a.number, '45');
+      expect(a.complement, isEmpty);
+      expect(a.toLine(), isNot(contains('000.000.000-00')));
+    });
+
+    test('preserva o apartamento e descarta o telefone na mesma linha', () {
+      final a = read(['Rua Exemplo, 45, apto 8, Tel: (00) 90000-0000', 'Cidade Teste - SP']);
+      expect(a.complement, 'apto 8');
+      expect(a.toLine(), isNot(contains('90000-0000')));
+    });
+
+    test('nome solto não vira bairro confirmado automaticamente', () {
+      final a = read(['Rua Exemplo, 45', 'Maria Sintetica', 'Cidade Teste - SP']);
+      expect(a.toLine(), isNot(contains('Maria Sintetica')));
+    });
+
+    for (final line in [
+      'Rua Exemplo, 45 apto 8 CPF 000.000.000-00',
+      'Rua Exemplo 45 apto 8 Tel (00) 90000-0000',
+      'Rua Exemplo, 45, apto 8, 00 90000-0000',
+      'Rua Exemplo, 45, apto 8 CPF: 00000000000',
+      'Rua Exemplo, 45, apto 8, CNPJ 00.000.000/0000-00',
+      'Rua Exemplo, 45, apto 8, maria@exemplo.test',
+      'Rua Exemplo, 45, apto 8 e-mail: maria@exemplo.test',
+      'Rua Exemplo, 45 A/C Maria Sintetica, apto 8',
+      'Rua Exemplo, 45, A/C Maria Sintetica apto 8',
+      'Rua Exemplo, 45, apto 8, Obs: portao azul, chamar Maria Sintetica',
+      'Rua Exemplo, 45, apto 8 Contato: Maria Sintetica',
+      'Rua Exemplo, 45, apto 8, Nome: Maria Sintetica',
+      'Rua Exemplo, 45, apto 8, Maria Sintetica',
+      'Rua Exemplo, 45, apto 8 Maria Sintetica',
+    ]) {
+      test('"$line": só o endereço fica', () {
+        final a = read([line, 'Cidade Teste - SP', '01310-100']);
+        expect((a.street, a.number, a.complement, a.district), ('Rua Exemplo', '45', 'apto 8', ''));
+        expect((a.city, a.state, a.postalCode), ('Cidade Teste', 'SP', '01310100'));
+      });
+    }
+
+    test('campos rotulados com dado pessoal na mesma linha', () {
+      final a = read([
+        'Rua Exemplo, 45', 'Complemento: apto 8 Tel: (00) 90000-0000', 'Bairro: Pinheiros A/C Maria Sintetica', //
+        'Cidade: Cidade Teste CPF: 000.000.000-00', 'UF: SP',
+      ]);
+      expect((a.complement, a.district, a.city, a.state), ('apto 8', 'Pinheiros', 'Cidade Teste', 'SP'));
+    });
+
+    test('ruas com nome de pessoa e bairros identificados são preservados', () {
+      for (final district in ['Jardim Exemplo', 'Vila Maria', 'Centro', 'Bairro: Maria Goretti', 'Santa Teste']) {
+        final a = read(['Rua Maria Sintetica, 45', district, 'Cidade Teste - SP']);
+        expect((a.street, a.number), ('Rua Maria Sintetica', '45'));
+        expect(a.district, district.replaceFirst('Bairro: ', ''));
+      }
+      expect(read(['Avenida Tel Aviv, 45', 'Cidade Teste - SP']).street, 'Avenida Tel Aviv');
+    });
+
+    test('bairro sem palavra conhecida fica como dúvida, com o trecho para a pessoa decidir', () {
+      final r = parseLabel(['DESTINATARIO', 'Rua Exemplo, 45', 'Pinheiros', 'Cidade Teste - SP']).recipient!;
+      expect(r.input.district, '');
+      expect(r.doubts, contains(LabelDoubt.districtUncertain));
+      expect(r.uncertain, ['Pinheiros']);
+    });
+
+    test('"Rua Projetada 2, 145"', () {
+      final a = read(['Rua Projetada 2, 145', 'Cidade Teste - SP']);
+      expect((a.street, a.number, a.complement), ('Rua Projetada 2', '145', ''));
+    });
+
+    test('documento entre os marcadores não parece etiqueta de duas colunas', () {
+      final r = parseLabel(['REMETENTE', 'CNPJ 00.000.000/0000-00', 'DESTINATARIO', 'Rua A, 1', 'Cidade Teste - SP']);
+      expect(r.columns, isFalse);
+      expect(r.recipient?.input.city, 'Cidade Teste');
+    });
+  });
 }

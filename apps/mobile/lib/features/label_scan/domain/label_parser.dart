@@ -17,17 +17,21 @@ enum LabelDoubt {
   /// Cidade ou UF não encontradas.
   localityMissing,
 
-  /// Mais de uma linha sem rótulo poderia ser o bairro (uma delas pode ser um nome): o campo fica vazio.
+  /// Trechos sem rótulo que podem ser bairro, complemento ou o nome de alguém ([LabelAddress.uncertain]): ficam fora
+  /// do endereço até a pessoa decidir.
   districtUncertain,
 }
 
 /// Um endereço encontrado na etiqueta.
 class LabelAddress {
-  const LabelAddress({required this.input, required this.role, required this.doubts});
+  const LabelAddress({required this.input, required this.role, required this.doubts, this.uncertain = const []});
 
   final AddressInput input;
   final LabelRole role;
   final Set<LabelDoubt> doubts;
+
+  /// Trechos não identificados com segurança. Só para a tela perguntar o que são; não fazem parte de [input].
+  final List<String> uncertain;
 }
 
 /// Resultado da leitura de uma etiqueta. Só campos de entrega: nome, CPF, telefone e outros textos ficam de fora.
@@ -78,16 +82,19 @@ LabelReading parseLabel(List<String> rawLines) {
       var line = part.replaceAll(RegExp(r'\s+'), ' ').trim();
       for (var marker = _marker(line); marker != null; marker = _marker(line)) {
         // Dois marcadores diferentes sem nada entre eles: cabeçalhos de colunas lado a lado.
-        if (current != null &&
-            current.role != LabelRole.unknown &&
-            current.role != marker.$1 &&
-            current.lines.isEmpty) {
+        if (current != null && current.role != LabelRole.unknown && current.role != marker.$1 && !current.touched) {
           columns = true;
         }
         current = _Block(marker.$1);
         blocks.add(current);
         line = marker.$2;
       }
+      if (line.isEmpty) {
+        continue;
+      }
+      current?.touched = true;
+      // Documentos, contatos, nomes e observações saem antes de qualquer interpretação.
+      line = _scrub(line);
       if (line.isEmpty) {
         continue;
       }
@@ -123,6 +130,9 @@ class _Block {
   final lines = <String>[];
   int? streetLine;
 
+  /// Já teve alguma linha, mesmo que descartada (documento, telefone).
+  bool touched = false;
+
   /// Indício de ordem embaralhada: a marcação (destinatário/remetente) deixa de valer e a pessoa escolhe.
   bool scrambled = false;
 
@@ -130,9 +140,21 @@ class _Block {
   LabelAddress toAddress({required bool columns}) {
     final doubts = <LabelDoubt>{};
     var (:text, :district, :city, :uf, :cep) = _splitInline(lines[streetLine!]);
-    var (street, number, noNumber, complement) = _splitStreet(text);
+    var (street, number, noNumber, rest) = _splitStreet(text);
+    var complement = '';
     var cepIncomplete = false;
-    // Linhas sem rótulo entre o logradouro e a cidade: bairro só quando há uma única candidata.
+    // Trechos que não são complemento reconhecido.
+    final uncertain = <String>[];
+    void addComplement(String part) {
+      final (known, other) = _splitComplement(part);
+      complement = _join(complement, known);
+      if (other.isNotEmpty) {
+        uncertain.add(other);
+      }
+    }
+
+    rest.forEach(addComplement);
+    // Linhas sem rótulo entre o logradouro e a cidade: bairro só quando há uma única candidata, e reconhecível.
     final districtCandidates = <String>[];
     for (final raw in columns ? const <String>[] : lines.skip(streetLine! + 1)) {
       if (_ignored(raw)) {
@@ -174,7 +196,7 @@ class _Block {
               noNumber = true;
             } else if (number.isEmpty && n != null) {
               number = n.group(1)!;
-              complement = _join(complement, _trimSeparators(n.group(2)!));
+              addComplement(n.group(2)!);
             }
         }
         continue;
@@ -185,21 +207,25 @@ class _Block {
         uf = uf.isEmpty ? cityUf.$2 : uf;
         // "Bairro - Cidade/UF" na mesma linha.
         if (cityUf.$3.isNotEmpty && district.isEmpty) {
-          district = cityUf.$3;
+          districtCandidates.add(cityUf.$3);
         }
         continue;
       }
       if (_complementStart.hasMatch(line)) {
-        complement = _join(complement, line);
+        line.split(',').forEach(addComplement);
         continue;
       }
       if (city.isEmpty && _hasWord.hasMatch(line) && !RegExp(r'\d{3,}').hasMatch(line)) {
         districtCandidates.add(line);
       }
     }
-    if (district.isEmpty && districtCandidates.length == 1) {
-      district = districtCandidates.single;
-    } else if (district.isEmpty && districtCandidates.length > 1) {
+    if (district.isEmpty) {
+      uncertain.addAll(districtCandidates);
+      if (uncertain.length == 1 && _districtStart.hasMatch(uncertain.single)) {
+        district = uncertain.removeLast();
+      }
+    }
+    if (uncertain.isNotEmpty) {
       doubts.add(LabelDoubt.districtUncertain);
     }
     if (!noNumber && number.isEmpty) {
@@ -224,6 +250,7 @@ class _Block {
       ),
       role: scrambled || columns ? LabelRole.unknown : role,
       doubts: doubts,
+      uncertain: uncertain.toSet().toList(),
     );
   }
 }
@@ -289,7 +316,6 @@ final _numberAlone = RegExp(
   caseSensitive: false,
 );
 final _hasWord = RegExp(r'[A-Za-zÀ-ú]{3}');
-final _cpf = RegExp(r'\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b');
 final _phone = RegExp(r'(\(?\b\d{2}\)?\s?)?\b9?\d{4}[\-\s]?\d{4}\b');
 final _ignoredLabel = RegExp(
   r'^(nome|cpf|cnpj|tel|telefone|fone|celular|cel|e-?mail|nf|nota|peso|volume|pedido|rastreio|c[óo]digo|contrato|'
@@ -303,6 +329,88 @@ final _personOrNote = RegExp(
   r'(?![\wÀ-ú])',
   caseSensitive: false,
 );
+
+/// "Rua X 45 apto 8": o complemento depois do número, sem vírgula.
+final _gluedComplement = RegExp(
+  r'(?<=\d[A-Za-z]?)\s+(?=(?:apto|apt|ap|apartamento|bloco|bl|casa|sala|loja|conj|fundos)\b)',
+  caseSensitive: false,
+);
+
+/// Complemento de formato conhecido no começo do trecho ("apto 8 bloco B", "2 andar", "Casa 2 Fundos").
+final _complementUnits = RegExp(
+  r'^(?:(?:(?:apartamento|apto|apt|ap|bloco|bl|casa|sala|conjunto|conj|cj|lote|lt|quadra|qd|andar|torre|loja|box|'
+  r'unidade|galp[ãa]o|pavimento|pav)\.?\s*(?:n[º°o.]\s*)?(?:\d+[A-Za-z]?(?:[/\-]\w{1,4})?|[A-Za-z])|'
+  r'\d+\s*[ºª°]?\s*(?:andar|pavimento|pav)|\d{1,5}[A-Za-z]?|[A-Za-z]|casa|loja|sobreloja|fundos|frente|t[ée]rreo|'
+  r'portaria|sobrado|subsolo|recep[çc][ãa]o|norte|sul|leste|oeste|superior|inferior)(?![\wÀ-ú])[\s,/\-–.]*)+',
+  caseSensitive: false,
+);
+
+/// Nome de prédio: complemento legítimo mesmo sem número.
+final _building = RegExp(r'^(?:edif[íi]cio|ed\.?|pr[ée]dio|condom[íi]nio|cond\.?)\s+\S', caseSensitive: false);
+
+/// Palavras que iniciam nomes de bairro. Sem elas não dá para diferenciar um bairro do nome de uma pessoa.
+final _districtStart = RegExp(
+  r'^(?:jardim|jd\.?|vila|vl\.?|parque|pq\.?|centro|distrito|setor|conjunto|residencial|n[úu]cleo|ch[áa]cara|s[íi]tio|'
+  r'loteamento|zona|alto|morro|cidade|nova|novo|santa|santo|s[ãa]o|recanto|portal|bosque|campo|barra|praia|ilha|'
+  r'bairro|cohab|quinta|granja|vale|lagoa|povoado)(?![\wÀ-ú])',
+  caseSensitive: false,
+);
+
+/// Dados que identificam uma pessoa, em qualquer ponto da linha: documento, e-mail e telefone, com ou sem rótulo.
+final _personalData = [
+  RegExp(r'(?:\be-?mail\s*:?\s*)?[\w.+\-]+\s?@\s?[\w.\-]+', caseSensitive: false),
+  RegExp(
+    r'\b(?:cpf\s*/\s*cnpj|cpf|cnpj|rg)\b\s*(?:n[º°o.]\s*)?[:.]?\s*'
+    r'(?:\d{2}[.\s]?\d{3}[.\s]?\d{3}\s?/\s?\d{4}[\-\s]?\d{2}|\d{3}[.\s]?\d{3}[.\s]?\d{3}[\-\s]?\d{2}|[\d*.\-/xX]*)',
+    caseSensitive: false,
+  ),
+  RegExp(r'(?<!\d)\d{2}\.?\d{3}\.?\d{3}/\d{4}-?\d{2}(?!\d)'),
+  RegExp(r'(?<!\d)\d{3}\.\d{3}\.\d{3}[\-\s]?\d{2}(?!\d)'),
+  RegExp(
+    r'\b(?:telefone|tel|fone|celular|cel|whatsapp|whats|zap)\b\.?\s*:?\s*(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)?'
+    r'9?\s?\d{4}[\-\s.]?\d{4}(?!\d)',
+    caseSensitive: false,
+  ),
+  RegExp(r'(?:\+?55\s*)?\(\s*\d{2}\s*\)\s*9?\s?\d{4}[\-\s.]?\d{4}(?!\d)'),
+  RegExp(r'(?:(?<=(?:^|[,;|:])\s*)\d{2}\s+)?(?<![\d.\-])(?:9\d{4}[\-\s]|\d{4}-)\d{4}(?!\d)'),
+  RegExp(r'(?<!\d)\d{9,}(?!\d)'),
+];
+
+/// Pessoa ou contato: sai até o próximo separador, complemento ou campo.
+final _personFragment = RegExp(
+  r'(?:\ba\s*/\s*c\b\s*:?|\ba\.\s?c\.|\baos?\s+cuidados\b|'
+  r'\b(?:nome|cliente|comprador|recebedor|contato|respons[áa]vel|telefone|tel|fone|celular|cel|whatsapp|e-?mail)\s*:)'
+  r'.*?(?=[,;|]|\s[\-–]\s|\s(?:apto|apt|ap|apartamento|bloco|casa|fundos)\b|\bcep\b|$)',
+  caseSensitive: false,
+);
+
+/// Observação livre: sai até o fim da linha (vírgulas fazem parte dela).
+final _noteFragment = RegExp(
+  r'\b(?:obs(?:erva[çc][ãa]o|erva[çc][õo]es)?|refer[êe]ncia|ref|ponto\s+de\s+refer[êe]ncia)\s*\.?\s*:.*$',
+  caseSensitive: false,
+);
+
+/// Tira da linha os trechos com dado pessoal ou observação e preserva o resto.
+String _scrub(String line) {
+  var text = line;
+  for (final pattern in [_noteFragment, ..._personalData, _personFragment]) {
+    text = text.replaceAll(pattern, ' ');
+  }
+  return text == line
+      ? line
+      : _trimSeparators(text.replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'(?:\s*,\s*)+'), ', '));
+}
+
+/// Separa o complemento reconhecido do que sobra no trecho ("apto 8 Fulano" → "apto 8" e "Fulano").
+(String, String) _splitComplement(String part) {
+  final text = _trimSeparators(part);
+  if (_building.hasMatch(text)) {
+    return (text, '');
+  }
+  final units = _complementUnits.stringMatch(text) ?? '';
+  final other = _trimSeparators(text.substring(units.length));
+  return (_trimSeparators(units), _hasWord.hasMatch(other) && !_personOrNote.hasMatch(other) ? other : '');
+}
 
 (LabelRole, String)? _marker(String line) {
   final r = _recipientMarker.firstMatch(line);
@@ -322,7 +430,6 @@ bool _isStreet(String line) => _streetStart.hasMatch(line) || _streetAbbreviated
 bool _ignored(String line) =>
     _ignoredLabel.hasMatch(line) ||
     _personOrNote.hasMatch(line) ||
-    _cpf.hasMatch(line) ||
     (_phone.hasMatch(line) && _findCep(line) == null && !_hasWord.hasMatch(line));
 
 typedef _Cep = ({String text, String digits, int strength});
@@ -364,18 +471,22 @@ String _trimSeparators(String text) => text.replaceAll(RegExp(r'^[\s,;|\-–]+|[
     bool isPlace(String p) => _hasWord.hasMatch(p) && !RegExp(r'\d').hasMatch(p) && !_complementStart.hasMatch(p);
     if (parts.length >= 2 && isPlace(parts.last)) {
       final city = parts.removeLast();
-      final district = parts.length >= 2 && isPlace(parts.last) && !_personOrNote.hasMatch(parts.last)
-          ? parts.removeLast()
-          : '';
+      // Sem palavra de bairro reconhecida, o trecho fica na linha e vira dúvida (pode ser um nome).
+      final district = parts.length >= 2 && _districtStart.hasMatch(parts.last) ? parts.removeLast() : '';
       return (text: parts.join(', '), district: district, city: city, uf: uf, cep: cep);
     }
   }
   return (text: text, district: '', city: '', uf: '', cep: cep);
 }
 
-/// "Rua X, 123, apto 4" / "Rua X 123" / "Rua 10, 250" / "Rua X, S/N" → (logradouro, número, S/N, complemento).
-(String, String, bool, String) _splitStreet(String text) {
-  final parts = text.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+/// "Rua X, 123, apto 4" / "Rua X 123" / "Rua 10, 250" / "Rua X, S/N" → (logradouro, número, S/N, demais trechos).
+(String, String, bool, List<String>) _splitStreet(String text) {
+  final parts = text
+      .replaceAll(_gluedComplement, ', ')
+      .split(',')
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
   var street = parts.isEmpty ? text : parts.first;
   var number = '';
   var noNumber = false;
@@ -398,7 +509,7 @@ String _trimSeparators(String text) => text.replaceAll(RegExp(r'^[\s,;|\-–]+|[
       rest.add(part);
     }
   }
-  return (street.trim(), number, noNumber, rest.fold('', _join));
+  return (street.trim(), number, noNumber, rest);
 }
 
 /// "Bairro: X", "Cidade: Y", "UF: SP", "Complemento: …", "Número: 12".
