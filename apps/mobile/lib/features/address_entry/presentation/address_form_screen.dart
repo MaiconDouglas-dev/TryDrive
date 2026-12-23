@@ -3,17 +3,28 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
+import '../../../core/api/api_providers.dart';
 import '../../../core/design/design.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/address_entry_controller.dart';
 import '../domain/address_input.dart';
 import 'entry_messages.dart';
 
+/// Pedido de formulário vindo da leitura de etiquetas: o endereço conferido volta para lá, sem entrar no rascunho.
+class ScanFormRequest {
+  const ScanFormRequest([this.initial]);
+
+  final AddressInput? initial;
+}
+
 /// Um endereço campo a campo (RF-04.1). Vira uma linha da conferência; nada sai do aparelho aqui.
 ///
 /// Sem autocompletar de CEP: não há fonte aprovada (lacuna registrada do RF-04.1). Nenhum dado vai a terceiros.
 class AddressFormScreen extends ConsumerStatefulWidget {
-  const AddressFormScreen({this.initial, super.key});
+  const AddressFormScreen({this.initial, this.forScan = false, super.key});
+
+  /// Devolve o endereço a quem abriu o formulário ([ScanFormRequest]).
+  final bool forScan;
 
   /// Campos já preenchidos (leitura de etiqueta, ciclo 3.2.2), para a pessoa conferir e completar.
   final AddressInput? initial;
@@ -81,6 +92,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
       setState(() => _errors = errors);
       return;
     }
+    if (widget.forScan) {
+      context.pop(input);
+      return;
+    }
     ref.read(addressEntryProvider.notifier).appendLine(input.toLine());
     context.pushReplacement(AppRoutes.entryReview);
   }
@@ -98,6 +113,10 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    if (widget.forScan) {
+      // Troca de conta: o endereço lido na outra conta sai da tela.
+      ref.listen(sessionGenerationProvider, (_, _) => context.go(AppRoutes.home));
+    }
     final busy = ref.watch(addressEntryProvider.select((s) => s.busy));
     final tooLong = _error([AddressInputError.tooLong]);
     return Scaffold(
@@ -183,7 +202,11 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
             ),
             if (tooLong != null) ...[const SizedBox(height: TdSpace.md), TdInlineMessage.error(tooLong)],
             const SizedBox(height: TdSpace.xl),
-            TdPrimaryButton(label: l10n.entryAddToList, icon: Icons.playlist_add, onPressed: busy ? null : _add),
+            TdPrimaryButton(
+              label: widget.forScan ? l10n.labelScanUseEdited : l10n.entryAddToList,
+              icon: widget.forScan ? Icons.check : Icons.playlist_add,
+              onPressed: busy ? null : _add,
+            ),
           ],
         ),
       ),

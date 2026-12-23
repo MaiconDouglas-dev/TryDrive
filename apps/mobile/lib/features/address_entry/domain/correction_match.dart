@@ -31,6 +31,32 @@ bool sameAddress(String text, Fields? fields) {
       (comma < 0 || _tokens(text.substring(0, comma)).length == server['logradouro']!.length);
 }
 
+/// A linha [line] do rascunho parece ser a mesma entrega que [input]? Mesmo logradouro, número e complemento, sem CEP
+/// ou cidade diferentes. Serve só para avisar: na dúvida com texto livre, avisa.
+bool sameDelivery(AddressInput input, String line) {
+  final a = _labelled(input.toLine())!;
+  List<String> of(Map<String, List<String>> fields, String key) => fields[key] ?? const [];
+  final b = _labelled(line);
+  if (b == null) {
+    final start = [...of(a, 'logradouro'), ...of(a, 'numero')];
+    final text = _tokens(line);
+    return text.length >= start.length && _equal(text.sublist(0, start.length), start);
+  }
+  bool compatible(String key) => of(a, key).isEmpty || of(b, key).isEmpty || _equal(of(a, key), of(b, key));
+  return const ['logradouro', 'numero', 'complemento'].every((k) => _equal(of(a, k), of(b, k))) &&
+      compatible('cep') &&
+      compatible('cidade');
+}
+
+/// Quantos lugares diferentes há nas linhas (logradouro e número): encomendas no mesmo lugar são uma parada só.
+int distinctPlaces(Iterable<String> lines) => {
+  for (final line in lines)
+    if (_labelled(line) case final fields?)
+      [...?fields['logradouro'], ...?fields['numero']].join(' ')
+    else
+      _tokens(line.split(',').take(2).join(' ')).join(' '),
+}.length;
+
 bool sameFields(Fields? a, Fields? b) =>
     a?.street == b?.street &&
     a?.number == b?.number &&

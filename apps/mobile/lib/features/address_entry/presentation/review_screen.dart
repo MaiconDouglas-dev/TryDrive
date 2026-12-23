@@ -121,6 +121,12 @@ class ReviewScreen extends ConsumerWidget {
       icon: Icons.add,
       onPressed: enabled ? () => context.pushReplacement(AppRoutes.entryForm) : null,
     ),
+    const SizedBox(height: TdSpace.sm),
+    TdSecondaryButton(
+      label: l10n.homeReadLabel,
+      icon: Icons.document_scanner_outlined,
+      onPressed: enabled ? () => context.pushReplacement(AppRoutes.entryLabel) : null,
+    ),
     const SizedBox(height: TdSpace.xs),
     TdTextButton(
       label: l10n.entryEditText,

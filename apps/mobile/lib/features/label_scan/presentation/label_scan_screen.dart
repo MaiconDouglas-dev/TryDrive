@@ -10,10 +10,15 @@ import '../../../core/api/api_providers.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../address_entry/application/address_entry_controller.dart';
 import '../../address_entry/domain/address_input.dart';
+import '../../address_entry/presentation/address_form_screen.dart' show ScanFormRequest;
+import '../application/scan_session.dart';
 import '../data/label_scan_device.dart';
 import '../domain/label_parser.dart';
 
-/// Leitura de UMA etiqueta com a câmera (ciclo 3.2.2), com o veículo parado.
+/// Leitura de etiquetas com a câmera, uma por vez e com o veículo parado (ciclos 3.2.2 e 3.2.3).
+///
+/// "Adicionar e ler próxima" aceita uma encomenda na [ScanSession] e prepara a câmera; a foto seguinte só sai com outro
+/// toque em "Ler". As leituras entram no rascunho juntas, em "Adicionar à lista" ou "Revisar lista".
 ///
 /// A câmera só é pedida depois do toque em "Ler etiqueta". A foto é lida no aparelho e apagada em seguida; só os
 /// campos de entrega ficam, e só vão para o rascunho quando a pessoa toca em "Adicionar à lista". Nada é enviado
@@ -21,7 +26,8 @@ import '../domain/label_parser.dart';
 class LabelScanScreen extends ConsumerStatefulWidget {
   const LabelScanScreen({super.key});
 
-  /// Tempos medidos (abertura da câmera até a prévia; leitura da foto). Só para medição em teste.
+  /// Tempos medidos: `preview` (abertura da câmera), `ocr` (leitura da foto), `result` (toque em "Ler" até o resultado)
+  /// e `next` (inclusão até a prévia seguinte). Só para medição em teste.
   @visibleForTesting
   static void Function(String phase, Duration elapsed)? onTiming;
 
@@ -31,6 +37,9 @@ class LabelScanScreen extends ConsumerStatefulWidget {
 
 /// O que a pessoa disse sobre um trecho não identificado da etiqueta.
 enum _Use { district, complement, discard }
+
+/// O que fazer com as leituras aceitas ao sair.
+enum _Leave { stay, review, discard }
 
 enum _Phase { opening, ready, reading, result, failure }
 
@@ -43,6 +52,18 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   LabelReading? _reading;
   int? _chosen;
   bool _added = false;
+
+  /// A pessoa disse que o endereço repetido é de outra encomenda.
+  bool _otherParcel = false;
+
+  /// O rascunho tem uma pendência que a leitura apagaria: a câmera nem abre.
+  late bool _gated = !ref.read(addressEntryProvider).acceptsScans;
+
+  /// O formulário está por cima desta tela: a câmera fica fechada até voltar.
+  bool _covered = false;
+
+  /// Tempo desde a última inclusão, até a prévia seguinte.
+  Stopwatch? _sinceAdded;
 
   /// Decisões sobre os trechos de [LabelAddress.uncertain] do endereço escolhido.
   final _uses = <String, _Use>{};
@@ -60,7 +81,9 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _open();
+    if (!_gated) {
+      _open();
+    }
   }
 
   @override
@@ -89,7 +112,9 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         _releaseCamera(nextPhase: _Phase.opening);
       }
     } else if (state == AppLifecycleState.resumed && _phase == _Phase.opening && _camera == null) {
-      _open();
+      if (!_gated && !_covered) {
+        _open();
+      }
     }
   }
 
@@ -178,6 +203,10 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
       return;
     }
     LabelScanScreen.onTiming?.call('preview', watch.elapsed);
+    if (_sinceAdded case final since?) {
+      LabelScanScreen.onTiming?.call('next', since.elapsed);
+      _sinceAdded = null;
+    }
     setState(() => _phase = _Phase.ready);
   }
 
@@ -187,6 +216,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
       return;
     }
     final seq = ++_seq;
+    final total = Stopwatch()..start();
     setState(() {
       _phase = _Phase.reading;
       _ocrFailed = false;
@@ -209,15 +239,8 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
       if (seq != _seq || !mounted) {
         return;
       }
-      final reading = parseLabel(lines);
-      final recipient = reading.recipient;
-      setState(() {
-        _reading = reading;
-        _chosen = recipient == null ? null : reading.addresses.indexOf(recipient);
-        _phase = _Phase.result;
-        _added = false;
-        _uses.clear();
-      });
+      _show(parseLabel(lines));
+      LabelScanScreen.onTiming?.call('result', total.elapsed);
     } on LabelOcrFailure {
       if (seq == _seq && mounted) {
         setState(() {
@@ -238,11 +261,26 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     }
   }
 
+  void _show(LabelReading reading) {
+    final recipient = reading.recipient;
+    setState(() {
+      _reading = reading;
+      _chosen = recipient == null ? null : reading.addresses.indexOf(recipient);
+      _phase = _Phase.result;
+      _ocrFailed = false;
+      _added = false;
+      _otherParcel = false;
+      _uses.clear();
+    });
+  }
+
   void _again() {
     setState(() {
       _reading = null;
       _chosen = null;
       _ocrFailed = false;
+      // Solta a trava do toque duplo; fora de `result` nada é aceito.
+      _added = false;
     });
     _open();
   }
@@ -273,23 +311,129 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     _uses[text] = use;
   });
 
+  int? get _maxStops => ref.read(maxStopsProvider).value;
+
+  /// Aceita a encomenda na sessão, uma vez por leitura.
+  bool _accept(AddressInput input) {
+    if (_added || _phase != _Phase.result) {
+      return false;
+    }
+    return _added = ref.read(scanSessionProvider.notifier).add(input, maxStops: _maxStops);
+  }
+
   void _add(AddressInput input) {
-    if (_added || ref.read(addressEntryProvider).busy) {
-      return;
+    if (_accept(input)) {
+      _review();
     }
-    setState(() => _added = true);
-    ref.read(addressEntryProvider.notifier).appendLine(input.toLine());
-    context.pushReplacement(AppRoutes.entryReview);
   }
 
-  void _edit(AddressInput input) {
-    if (_added) {
-      return;
+  /// Aceita e prepara a câmera. A próxima foto depende de um novo toque em "Ler".
+  void _addAndNext(AddressInput input) {
+    if (_accept(input)) {
+      _sinceAdded = Stopwatch()..start();
+      _again();
     }
-    context.pushReplacement(AppRoutes.entryForm, extra: input);
   }
 
-  void _type() => context.pushReplacement(AppRoutes.entryForm);
+  /// Passa as leituras para o rascunho e abre a conferência. Foto ou resultado ainda não aceito fica de fora.
+  void _review() {
+    if (ref.read(scanSessionProvider.notifier).integrate()) {
+      _seq++;
+      context.pushReplacement(AppRoutes.entryReview);
+    } else {
+      // O rascunho não pode mudar agora: as leituras continuam na sessão e a tela diz o que resolver.
+      _seq++;
+      _releaseCamera(nextPhase: _Phase.opening);
+      setState(() => _gated = true);
+    }
+  }
+
+  /// Abre o formulário por cima; o endereço conferido volta como resultado desta leitura.
+  Future<void> _openForm(AddressInput? initial) async {
+    if (_added || _covered || _phase == _Phase.reading) {
+      return;
+    }
+    _covered = true;
+    _seq++;
+    final generation = ref.read(sessionGenerationProvider);
+    if (_camera != null || _phase == _Phase.opening) {
+      unawaited(_releaseCamera(nextPhase: _Phase.opening));
+    }
+    final edited = await context.push<AddressInput>(AppRoutes.entryForm, extra: ScanFormRequest(initial));
+    _covered = false;
+    if (!mounted || generation != ref.read(sessionGenerationProvider)) {
+      return;
+    }
+    if (edited != null) {
+      _show(LabelReading([LabelAddress(input: edited, role: LabelRole.recipient, doubts: const {})]));
+    } else if (_phase == _Phase.opening) {
+      await _open();
+    }
+  }
+
+  /// Sem leituras aceitas, digitar segue o fluxo normal; no meio de uma sequência, volta para ela.
+  void _type() {
+    if (ref.read(scanSessionProvider).isEmpty) {
+      context.pushReplacement(AppRoutes.entryForm);
+    } else {
+      _openForm(null);
+    }
+  }
+
+  /// Sair com leituras aceitas: continuar, revisar ou descartar, sempre por escolha.
+  Future<void> _leave() async {
+    final l10n = AppLocalizations.of(context);
+    final count = ref.read(scanSessionProvider).length;
+    final pending = _phase == _Phase.reading || (_phase == _Phase.result && _selected != null);
+    final generation = ref.read(sessionGenerationProvider);
+    final choice = await showTdBottomSheet<_Leave>(
+      context,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(TdSpace.screen, TdSpace.xs, TdSpace.screen, TdSpace.screen),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.labelScanLeaveTitle(count), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: TdSpace.xs),
+            Text(l10n.labelScanLeaveBody, style: Theme.of(context).textTheme.bodyLarge),
+            if (pending) ...[const SizedBox(height: TdSpace.md), TdInlineMessage.warning(l10n.labelScanLeavePending)],
+            const SizedBox(height: TdSpace.lg),
+            TdPrimaryButton(
+              label: l10n.labelScanLeaveContinue,
+              onPressed: () => Navigator.of(context).pop(_Leave.stay),
+            ),
+            const SizedBox(height: TdSpace.sm),
+            TdSecondaryButton(
+              label: l10n.labelScanReviewList,
+              icon: Icons.fact_check_outlined,
+              onPressed: () => Navigator.of(context).pop(_Leave.review),
+            ),
+            const SizedBox(height: TdSpace.sm),
+            TdSecondaryButton(
+              label: l10n.labelScanLeaveDiscard(count),
+              icon: Icons.delete_outline,
+              destructive: true,
+              onPressed: () => Navigator.of(context).pop(_Leave.discard),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || generation != ref.read(sessionGenerationProvider)) {
+      return;
+    }
+    switch (choice) {
+      case _Leave.review:
+        _review();
+      case _Leave.discard:
+        _seq++;
+        ref.read(scanSessionProvider.notifier).discard();
+        context.canPop() ? context.pop() : context.go(AppRoutes.home);
+      case _Leave.stay || null:
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -301,30 +445,116 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         context.go(AppRoutes.home);
       }
     });
+    // A pendência da conferência terminou (resposta chegou): a leitura pode começar.
+    ref.listen(addressEntryProvider.select((s) => s.acceptsScans), (_, accepts) {
+      if (_gated && accepts) {
+        setState(() => _gated = false);
+        _open();
+      }
+    });
     final l10n = AppLocalizations.of(context);
+    final session = ref.watch(scanSessionProvider);
+    ref.watch(maxStopsProvider);
+    if (_gated) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.labelScanTitle)),
+        body: SafeArea(top: false, child: _gatedView(context, l10n)),
+      );
+    }
     final body = switch (_phase) {
       _Phase.opening => _Centered(child: TdLoadingIndicator(label: l10n.labelScanOpening)),
       _Phase.ready || _Phase.reading => _cameraView(context, l10n),
       _Phase.result => _resultView(context, l10n),
       _Phase.failure => _failureView(context, l10n),
     };
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.labelScanTitle)),
-      body: SafeArea(
-        top: false,
-        child: AnimatedSwitcher(
-          duration: TdMotion.of(context, TdMotion.standard),
-          child: KeyedSubtree(key: ValueKey(_phase), child: body),
+    return PopScope(
+      canPop: session.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _leave();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(l10n.labelScanTitle)),
+        body: SafeArea(
+          top: false,
+          child: AnimatedSwitcher(
+            duration: TdMotion.of(context, TdMotion.standard),
+            child: KeyedSubtree(key: ValueKey(_phase), child: body),
+          ),
         ),
       ),
     );
   }
 
+  Widget _gatedView(BuildContext context, AppLocalizations l10n) => ListView(
+    padding: const EdgeInsets.all(TdSpace.screen),
+    children: [
+      TdInlineMessage.warning(l10n.labelScanBlocked),
+      const SizedBox(height: TdSpace.lg),
+      TdPrimaryButton(
+        label: l10n.labelScanReviewList,
+        icon: Icons.fact_check_outlined,
+        onPressed: () => context.pushReplacement(AppRoutes.entryReview),
+      ),
+    ],
+  );
+
+  /// Total na lista, última leitura, desfazer e revisar. Vazio enquanto não há nada na lista.
+  List<Widget> _progress(BuildContext context, AppLocalizations l10n) {
+    final session = ref.watch(scanSessionProvider);
+    final total = ref.watch(addressEntryProvider.select((s) => s.preview.count)) + session.length;
+    if (total == 0) {
+      return const [];
+    }
+    final text = Theme.of(context).textTheme;
+    final enabled = _phase != _Phase.reading && !_added;
+    final unaccepted = _phase == _Phase.result && _selected != null;
+    return [
+      Semantics(
+        liveRegion: true,
+        container: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.labelScanTotal(total), style: text.titleMedium),
+            if (session.isNotEmpty)
+              Text(
+                l10n.labelScanLast(_place(session.last)),
+                style: text.bodyMedium?.copyWith(color: TdTheme.of(context).colors.textSecondary),
+              ),
+          ],
+        ),
+      ),
+      Wrap(
+        spacing: TdSpace.sm,
+        children: [
+          if (session.isNotEmpty)
+            TdTextButton(
+              label: l10n.labelScanUndo,
+              onPressed: enabled ? ref.read(scanSessionProvider.notifier).undo : null,
+            ),
+          // Com uma leitura na tela, "Revisar" avisa antes que ela fica de fora.
+          if (!unaccepted || session.isNotEmpty)
+            TdTextButton(label: l10n.labelScanReviewList, onPressed: enabled ? (unaccepted ? _leave : _review) : null),
+        ],
+      ),
+    ];
+  }
+
   Widget _cameraView(BuildContext context, AppLocalizations l10n) {
     final reading = _phase == _Phase.reading;
+    final progress = _progress(context, l10n);
     final hint = Padding(
       padding: const EdgeInsets.fromLTRB(TdSpace.screen, TdSpace.md, TdSpace.screen, TdSpace.md),
-      child: Text(l10n.labelScanHint, style: Theme.of(context).textTheme.bodyLarge),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.labelScanHint, style: Theme.of(context).textTheme.bodyLarge),
+          if (progress.isNotEmpty) const SizedBox(height: TdSpace.sm),
+          ...progress,
+        ],
+      ),
     );
     final preview = Stack(
       fit: StackFit.expand,
@@ -353,23 +583,27 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         ],
       ),
     );
-    // Texto ampliado: a tela rola e a prévia tem altura fixa, para nada ficar cortado.
-    if (MediaQuery.textScalerOf(context).scale(16) > 24) {
-      return ListView(
-        children: [
-          hint,
-          SizedBox(height: 320, child: preview),
-          actions,
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        hint,
-        Expanded(child: preview),
-        actions,
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Texto ampliado ou tela baixa: a tela rola e a prévia tem altura fixa, para nada ficar cortado.
+        if (MediaQuery.textScalerOf(context).scale(16) > 24 || constraints.maxHeight < 600) {
+          return ListView(
+            children: [
+              hint,
+              SizedBox(height: (constraints.maxHeight * 0.45).clamp(200, 320), child: preview),
+              actions,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            hint,
+            Expanded(child: preview),
+            actions,
+          ],
+        );
+      },
     );
   }
 
@@ -398,6 +632,8 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
           const SizedBox(height: TdSpace.sm),
           TdTextButton(label: l10n.commonRetry, onPressed: _again),
         ],
+        const SizedBox(height: TdSpace.lg),
+        ..._progress(context, l10n),
       ],
     );
   }
@@ -406,7 +642,13 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     final reading = _reading;
     final selected = _selected;
     final input = selected == null ? null : _resolved(selected);
+    final session = ref.read(scanSessionProvider.notifier);
+    final repeated = input != null && !_added && session.repeated(input);
+    final limit = input == null || _added ? null : session.limitFor(input, maxStops: _maxStops);
     final undecided = selected != null && selected.uncertain.any((t) => !_uses.containsKey(t));
+    // Com campo faltando, completar em "Editar" (mesmas regras do formulário).
+    final blocked =
+        _added || undecided || limit != null || (repeated && !_otherParcel) || (input?.validate().isNotEmpty ?? true);
     final text = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.all(TdSpace.screen),
@@ -443,6 +685,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
                         _uses.clear();
                       }
                       _chosen = i;
+                      _otherParcel = false;
                     }),
                   ),
               ],
@@ -490,22 +733,49 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
                 ],
               ),
             ],
-            if (input.validate().isNotEmpty) ...[
+            if (repeated) ...[
+              const SizedBox(height: TdSpace.md),
+              TdInlineMessage.warning(l10n.labelScanRepeated),
+              const SizedBox(height: TdSpace.sm),
+              TdGroupedSection(
+                children: [
+                  TdChoiceTile(
+                    title: l10n.labelScanOtherParcel,
+                    selected: _otherParcel,
+                    onTap: () => setState(() => _otherParcel = !_otherParcel),
+                  ),
+                ],
+              ),
+            ],
+            if (limit != null) ...[
+              const SizedBox(height: TdSpace.md),
+              TdInlineMessage.error(switch (limit) {
+                ScanLimit.lineTooLong => l10n.entryErrorTooLong,
+                ScanLimit.tooManyLines => l10n.labelScanLimitLines(ImportLimits.maxLines),
+                ScanLimit.tooManyChars => l10n.entryTooManyChars(ImportLimits.maxChars),
+                ScanLimit.planStops => l10n.labelScanLimitPlan(_maxStops ?? 0),
+              }),
+            ] else if (input.validate().isNotEmpty) ...[
               const SizedBox(height: TdSpace.sm),
               Text(l10n.labelScanIncomplete, style: text.bodyLarge),
             ],
             const SizedBox(height: TdSpace.lg),
             TdPrimaryButton(
+              label: l10n.labelScanAddNext,
+              icon: Icons.document_scanner_outlined,
+              onPressed: blocked ? null : () => _addAndNext(input),
+            ),
+            const SizedBox(height: TdSpace.sm),
+            TdSecondaryButton(
               label: l10n.labelScanAdd,
               icon: Icons.playlist_add,
-              // Com campo faltando, completar em "Editar" (mesmas regras do formulário).
-              onPressed: _added || undecided || input.validate().isNotEmpty ? null : () => _add(input),
+              onPressed: blocked ? null : () => _add(input),
             ),
             const SizedBox(height: TdSpace.sm),
             TdSecondaryButton(
               label: l10n.labelScanEdit,
               icon: Icons.edit_outlined,
-              onPressed: _added ? null : () => _edit(input),
+              onPressed: _added ? null : () => _openForm(input),
             ),
           ],
         ],
@@ -513,13 +783,17 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         TdTextButton(label: l10n.labelScanRetry, onPressed: _added ? null : _again),
         if (_ocrFailed || reading == null || reading.unreadable || reading.recipientMissing)
           TdTextButton(label: l10n.labelScanType, onPressed: _type),
+        const SizedBox(height: TdSpace.lg),
+        ..._progress(context, l10n),
       ],
     );
   }
 }
 
+String _place(AddressInput a) => [a.street, if (a.noNumber) 'S/N' else a.number].where((s) => s.isNotEmpty).join(', ');
+
 String _summary(AddressInput a) => [
-  [a.street, if (a.noNumber) 'S/N' else a.number].where((s) => s.isNotEmpty).join(', '),
+  _place(a),
   [a.city, a.state].where((s) => s.isNotEmpty).join(' - '),
 ].where((s) => s.isNotEmpty).join(' · ');
 

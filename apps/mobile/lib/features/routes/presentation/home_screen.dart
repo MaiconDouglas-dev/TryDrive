@@ -170,7 +170,10 @@ class _AddStopButtonState extends ConsumerState<_AddStopButton> {
     final entry = ref.read(addressEntryProvider.notifier);
     final routeId = widget.routeId;
     // A rota marcada na Home vira o destino; sem rota marcada, a conferência pede a escolha.
-    routeId == null ? entry.clearTarget() : entry.chooseExisting(routeId);
+    // Com uma pendência na conferência, a leitura de etiquetas não abre: o destino em dúvida fica como está.
+    if (path != AppRoutes.entryLabel || ref.read(addressEntryProvider).acceptsScans) {
+      routeId == null ? entry.clearTarget() : entry.chooseExisting(routeId);
+    }
     context.push(path);
   }
 

@@ -146,6 +146,7 @@ class AddressEntryState {
     this.stalled = false,
     this.target,
     this.createUncertain = false,
+    this.commitUncertain = false,
     this.retryingLocate = false,
     this.correcting = false,
     this.pendingCorrection,
@@ -176,6 +177,9 @@ class AddressEntryState {
 
   /// A criação da rota ficou sem resposta: não se sabe se a rota existe. Tocar de novo repete a mesma intenção.
   final bool createUncertain;
+
+  /// A confirmação ficou sem resposta e a conferência no servidor também falhou: o lote pode já estar na rota.
+  final bool commitUncertain;
 
   /// `POST /imports/{id}/geocoding/retry` em andamento.
   final bool retryingLocate;
@@ -214,6 +218,11 @@ class AddressEntryState {
       pendingCorrection == null &&
       !correcting;
 
+  /// Leituras de etiqueta podem entrar no rascunho (CTO REVIEW 013): nenhum pedido em curso, correção pendente ou
+  /// resultado incerto que a mudança do texto apagaria.
+  bool get acceptsScans =>
+      !busy && pendingCorrection == null && sync == BatchSync.inSync && !createUncertain && !commitUncertain;
+
   /// Dá para corrigir linhas no mesmo lote (o rascunho corresponde ao lote linha a linha).
   bool get canCorrectInBatch =>
       batch?.id != null && lineNos != null && (phase == EntryPhase.reviewed || phase == EntryPhase.verifying);
@@ -230,6 +239,7 @@ class AddressEntryState {
     EntryTarget? target,
     bool clearTarget = false,
     bool? createUncertain,
+    bool? commitUncertain,
     bool? retryingLocate,
     bool? correcting,
     PendingCorrection? pendingCorrection,
@@ -248,6 +258,7 @@ class AddressEntryState {
     stalled: stalled ?? this.stalled,
     target: clearTarget ? null : target ?? this.target,
     createUncertain: createUncertain ?? this.createUncertain,
+    commitUncertain: clearBatch ? false : commitUncertain ?? this.commitUncertain,
     retryingLocate: retryingLocate ?? this.retryingLocate,
     correcting: correcting ?? this.correcting,
     pendingCorrection: clearBatch || clearPending ? null : pendingCorrection ?? this.pendingCorrection,
@@ -330,6 +341,15 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   void appendLine(String line) {
     final current = state.text.trimRight();
     setText(current.isEmpty ? line : '$current\n$line');
+  }
+
+  /// Acrescenta as encomendas de uma sequência de leituras, na ordem e de uma vez só. Falso = nada mudou.
+  bool appendScanned(List<String> lines) {
+    if (!state.acceptsScans || lines.isEmpty) {
+      return false;
+    }
+    appendLine(lines.join('\n'));
+    return true;
   }
 
   /// Troca a linha útil [index] (base 0) por [text]; texto vazio remove a linha.
@@ -668,6 +688,8 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       batch: batch,
       phase: pending ? EntryPhase.verifying : EntryPhase.reviewed,
       clearFailure: true,
+      // O servidor respondeu que o lote continua fora de qualquer rota.
+      commitUncertain: batch.committedRouteId == null ? false : null,
     );
     if (pending) {
       _pollStarted ??= DateTime.now();
@@ -832,7 +854,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   }
 
   Future<void> _afterCommitFailure(ApiFailure failure, String routeId) async {
-    var next = state.copyWith(phase: EntryPhase.reviewed, failure: failure);
+    var next = state.copyWith(
+      phase: EntryPhase.reviewed,
+      failure: failure,
+      commitUncertain: failure is TimeoutFailure || failure is NetworkFailure || failure is ServerFailure,
+    );
     if (failure is NotFoundFailure) {
       // A rota sumiu (arquivada em outro aparelho): esquece a escolha; o lote continua intacto.
       next = next.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: true);
