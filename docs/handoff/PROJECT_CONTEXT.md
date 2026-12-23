@@ -20,8 +20,8 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | Fase 2, motor de rotas | concluída, aprovada pelo CTO (REVIEW 007) | `PHASE2_REVIEW.md` |
 | 3.1.1 a 3.1.4, fundação, design, autenticação, ajustes | na `main`, revisados pelo CTO (3.1.4 na REVIEW 011) | `SESSION_2026-12-17_FASE3_*.md` |
 | 3.2.1, início e entrada de endereços | implementado, na `main`, com as correções 011-R1 e 012 | `SESSION_2026-12-18_*.md` |
-| 3.2.2, leitura de uma etiqueta | na `main` com as correções 012-R1; **falta validar em aparelho físico (US-1211)** | `LAST_SESSION.md`, `docs/research/LABEL_OCR_BENCHMARK.md` |
-| 3.2.3, leitura contínua | não iniciado | `docs/ROADMAP.md` |
+| 3.2.2, leitura de uma etiqueta | na `main` com as correções 012-R1; **falta validar em aparelho físico (US-1211)** | `SESSION_2026-12-23_CTO_REVIEW_012_R1.md`, `docs/research/LABEL_OCR_BENCHMARK.md` |
+| 3.2.3, leitura contínua (CTO REVIEW 013) | em revisão, só na branch local `feat/leitura-continua` | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 18 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -39,7 +39,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 - **Otimização:** proposta assíncrona, nunca aplicada sozinha; reotimização não relaxa restrição obrigatória sem decisão.
 - **Entrada de endereços:** rascunho só em memória; a rota criada usa `Idempotency-Key`; a conferência só confirma o lote
   que a pessoa revisou; conflito entre aparelhos é decidido por ela.
-- **Etiqueta:** OCR no aparelho, foto apagada após a leitura, dúvida vira pergunta e nunca palpite.
+- **Etiqueta:** OCR no aparelho, foto apagada após a leitura, dúvida vira pergunta e nunca palpite. Na sequência, cada
+  encomenda é aceita uma a uma e a sessão só entra no rascunho ao revisar; com pendência na conferência, a câmera não abre.
 - **Login:** Google e Apple entram no MVP, desligados até haver credenciais. Tema claro por padrão.
 - **Regras críticas:** `CLAUDE.md`.
 
@@ -55,7 +56,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Leitura contínua (3.2.3), conforme a aprovação do PO e a revisão do CTO.
+Revisão da CTO REVIEW 013 pelo CTO e autorização de push e merge pelo PO. O 3.2.4 não foi iniciado.
 
 ## Mapa de documentos
 

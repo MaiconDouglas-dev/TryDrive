@@ -66,7 +66,7 @@ flowchart LR
 |---|:---:|:---:|
 | Conta com e-mail e senha, sessões por aparelho, exportar dados e excluir conta | ✅ | ✅ |
 | Endereços digitados ou colados em lista, com conferência | ✅ | ✅ |
-| Leitura de uma etiqueta pela câmera, processada no próprio aparelho | 🟡 falta testar em celular físico | n/a |
+| Leitura de etiquetas pela câmera, uma a uma ou em sequência, processada no próprio aparelho | 🟡 falta testar em celular físico | n/a |
 | Localização do endereço no mapa (São Paulo e Campinas) | ✅ | ✅ |
 | Várias encomendas do mesmo endereço em uma só parada | ✅ | ✅ |
 | Entrar com Google e Apple; recuperar senha por e-mail | 🔑 falta configurar | 🔑 falta configurar |
@@ -124,8 +124,8 @@ entram na Fase 5. Detalhes em [Planos](docs/product/PLANS.md).
 
 ## 📍 Onde estamos
 
-**Fase 3, Mobile MVP.** Última entrega: correções da leitura de etiqueta (CTO REVIEW 012-R1).
-Próximo ciclo: 3.2.3, leitura contínua, ainda não iniciado.
+**Fase 3, Mobile MVP.** Última entrega: leitura contínua de etiquetas (3.2.3, CTO REVIEW 013), em revisão.
+Próximo ciclo: 3.2.4, revisão e organização das paradas, ainda não iniciado.
 
 | Fase | Entrega | Status |
 |---|---|:---:|
@@ -151,7 +151,7 @@ Próximo ciclo: 3.2.3, leitura contínua, ainda não iniciado.
 | 3.1.4 | Ajustes, segurança e privacidade | ✅ |
 | 3.2.1 | Início e entrada de endereços | ✅ |
 | 3.2.2 | Leitura de uma etiqueta pela câmera | 🟡 na `main`; faltam a revisão do CTO e o teste em aparelho físico |
-| 3.2.3 | Leitura contínua de etiquetas | ⏳ |
+| 3.2.3 | Leitura contínua de etiquetas | 🟡 em revisão; falta o teste em aparelho físico |
 | 3.2.4 | Revisão e organização das paradas | ⏳ |
 | 3.3 | Mapas e otimização no app | ⏳ |
 | 3.4 | Execução, navegação externa e offline | ⏳ |
@@ -501,9 +501,9 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | Suíte | Última execução no CI | Comando |
 |---|---|---|
 | **Backend** | 287 unitários e 195 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 382 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **App** | 431 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Backend em `2204da6` (18/12/2026) e app em `895592a` (23/12/2026).</sub>
+<sub>Backend em `2204da6` (18/12/2026) e app em `f761b3c` (23/12/2026, execução local).</sub>
 
 | Workflow | Quando roda |
 |---|---|

@@ -86,3 +86,11 @@ herdado do limite global; medir o custo do validador em carga antes do beta.
 | Endereço do remetente usado como destino (erro silencioso) | parser não escolhe entre dois endereços plausíveis; ordem de leitura duvidosa derruba a marcação; conferência obrigatória antes de adicionar |
 | Resultado de outra conta ou leitura atrasada | sequência por leitura e geração da sessão; troca de conta descarta a leitura e volta à Home |
 
+### 8.1 Leitura contínua (ciclo 3.2.3, CTO REVIEW 013)
+
+| Ameaça | Controle |
+|---|---|
+| Nome junto do complemento rotulado ("Complemento: apto 8 Fulano") | só o formato conhecido entra; a sobra exige decisão, fica fora do formulário ao editar e nunca vira bairro sozinha |
+| Leituras de uma conta passarem para outra | sessão em memória ligada à geração da sessão; formulário, pergunta de saída e OCR em andamento também são encerrados |
+| Foto pendente aceita sem a pessoa ver | só o toque em "Adicionar" aceita; revisar ou sair avisa que a etiqueta na tela fica de fora |
+| Leitura nova apagar correção pendente ou confirmação incerta | a câmera não abre e o rascunho recusa a inclusão até a pendência ser resolvida na conferência |

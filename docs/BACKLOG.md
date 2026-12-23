@@ -115,7 +115,7 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1131 | Encerrar sessão derruba o acesso na hora (sem esperar o token expirar) | logout, todos os aparelhos, troca/redefinição de senha, exclusão | P0 | ✅ 3.1.4 (ADR-0010) |
 | US-1132 | Preferências: tema, aplicativo de navegação, vibração | tema aplicado na hora; navegação salva na conta | P1 | ✅ 3.1.4 (abrir o app de navegação: 3.4) |
 | US-1133 | Textos legais (termos, política) e decisões de retenção | links em Ajustes → Sobre; prazos aprovados | P1 | ⏳ PO + jurídico |
-| US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | 🟡 3.2.2: uma etiqueta por vez, em revisão (CTO REVIEW 012); leitura contínua no 3.2.3 |
+| US-1114 | OCR de etiquetas no aparelho | sem guardar foto; alternativa manual | P1 | 🟡 3.2.2: uma etiqueta por vez, em revisão (CTO REVIEW 012); leitura contínua (US-1215) em revisão |
 | US-1108 | Nulabilidade explícita no backend (JSpecify) | campos sempre presentes viram obrigatórios no contrato | P2 | ⏳ |
 
 ## EPIC-12 App mobile — Home e entrada de endereços (Fase 3, ciclo 3.2)
@@ -133,5 +133,6 @@ Cada item foi reproduzido antes da correção (teste falhando ou leitura do cód
 | US-1212 | Leitura de etiqueta sem erro silencioso (revisão do 3.2.2) | remetente nunca sugerido no lugar do destinatário; número, CEP e bairro duvidosos ficam vazios com aviso; nome de pessoa descartado; trecho que pode ser nome ou bairro exige decisão | P0 | 🟡 implementado (`15f0344`, `47385a1`), aguarda revisão |
 | US-1213 | Conflito entre aparelhos na mesma linha (CTO REVIEW 012-R1) | correção só é salva com prova de conteúdo; conflito mostra os dois valores e exige escolha; nada reenviado sozinho | P0 | 🟡 implementado (`554d556`), aguarda revisão |
 | US-1214 | Câmera estável ao sair durante a foto (CTO REVIEW 012-R1) | câmera liberada sem depender de quadro; foto atrasada apagada; câmera nova intacta | P0 | 🟡 implementado (`08c5be1`), aguarda revisão; falta aparelho físico (US-1211) |
+| US-1215 | Leitura contínua de etiquetas (CTO REVIEW 013) | uma encomenda aceita por vez; foto só com toque; sessão em memória, com desfazer, revisar e descartar; repetição exige escolha; limites do total combinado; um só `POST /imports` | P0 | 🟡 implementado (`39a5fea`, `f761b3c`), aguarda revisão; falta aparelho físico (US-1211) |
 | US-1211 | OCR com etiquetas reais e aparelho físico | amostra autorizada (ML, Shopee, Correios), tempo e acerto por campo em campo | P1 | ⏳ PO (amostra e aparelho) |
 | US-1209 | Retenção dos lotes abandonados | decisão do PO: prazo de expiração ou descarte explícito do lote pelo app (hoje a limpeza vem desligada e o limite é 20 abertos) | P1 | ⏳ PO |

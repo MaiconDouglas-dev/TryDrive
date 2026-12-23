@@ -122,3 +122,17 @@ simulador e emulador, não em aparelho físico:
 | tempo | 429–558 ms (1085 ms na 1ª); ilegível 156–163 ms | 14–89 ms (307 ms na 1ª) |
 
 Os testes de lógica da ordenação (JVM e `RunnerTests`) são outra medição: não passam pelo OCR.
+
+## Repetição e sequência na CTO REVIEW 013 (2026-12-23)
+
+OCR real com as mesmas etiquetas, 3 leituras cada, em simulador iOS 27.3 e emulador Android 17:
+
+| Etiqueta | iOS | Android |
+|---|---|---|
+| limpa, 8°, 90°, desfocada, S/N com CEP incompleto | 7/7 | 7/7 |
+| pouca luz | 7/7 | 6/7 (CEP) |
+| ilegível, dois endereços | correto | correto |
+| tempo | 436–493 ms (843 ms na 1ª); ilegível 162–165 ms | 14–65 ms (220 ms na 1ª) |
+
+Sequência de 5 leituras (`label_camera_test.dart`): câmera do emulador, texto sintético no lugar do OCR, uma execução.
+Toque em "Ler" até o resultado: 469–1387 ms. Inclusão até a prévia seguinte: 44–227 ms. Falta o aparelho físico (US-1211).

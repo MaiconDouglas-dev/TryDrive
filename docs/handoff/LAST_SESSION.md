@@ -1,84 +1,96 @@
-# HANDOFF — CHATGPT CTO · CTO REVIEW 012-R1 (pendências)
+# HANDOFF — CHATGPT CTO · CTO REVIEW 013 e ENV-001
 
-_Sessão de 2026-12-23 · Branch `fix/pendencias-012-r1`, a partir da `main` em `261386e` · **na `main` em `895592a`**, com o
-`mobile-ci` verde (382 testes); o relatório abaixo foi escrito antes do merge. Handoff
-anterior: `SESSION_2026-12-23_LEITURA_ETIQUETA_R1.md`. O ciclo 3.2.3 **não** foi iniciado._
+_Sessão de 2026-12-23 · branch local `feat/leitura-continua`, criada sobre `docs/env-001-contexto` (base `main` em
+`d4b62d7`) · **sem push nem merge**. Handoff anterior: `SESSION_2026-12-23_CTO_REVIEW_012_R1.md`. O 3.2.4 **não** foi
+iniciado. Backend, API, contrato e dependências não mudaram._
 
-Backend, API e contrato não mudaram. Única dependência nova: JUnit 4.13.2, só nos testes do Android.
+## 013-A — nome no complemento rotulado
 
-## Item 1 — dados pessoais no endereço
+A hipótese se confirmou: `Complemento: apto 8 Maria Sintetica` ia inteiro para o endereço.
 
-- **Antes:** CPF, telefone, e-mail e observação na linha da rua viravam complemento. Um nome solto virava bairro.
-- **Agora:** documento, telefone, e-mail, "A/C", rótulos de pessoa e observações saem de qualquer ponto da linha, com ou
-  sem vírgula, antes da interpretação. O complemento de formato conhecido ("apto 8", "bloco B", "Edifício X") fica.
-- **Nome ou bairro?** Só entra sozinho o bairro com rótulo ou palavra de bairro no começo (Jardim, Vila, Centro,
-  Santa…). O resto ("Pinheiros", "Maria Sintetica") aparece como pergunta: Bairro, Complemento ou Não usar. "Adicionar à
-  lista" só libera depois da resposta.
-- `POST /imports` interceptado: o corpo tem só os campos do endereço. A verificação explícita continua.
-
-## Item 2 — a mesma linha em dois aparelhos
-
-- **Antes:** qualquer mudança na linha era tomada como prova. A tentava 30, B gravava 31, e o app mostrava 30.
-- **Agora:** o app compara o conteúdo (campos do servidor x correção pretendida). Sem prova, a correção fica guardada, o
-  rascunho e a prévia mostram o que o servidor tem, e a tela exibe os dois valores com "Usar minha correção" e "Manter a
-  do servidor". "Conferi as linhas" não aparece nem libera enquanto houver correção pendente. Nada é reenviado sozinho.
-- Também cobertos: linha tirada em outro aparelho, mudança em outra linha, falha na consulta, novo conflito ao
-  reaplicar, troca de conta e mudança percebida na consulta automática.
-- **Limite:** a comparação é conservadora. Se o servidor gravou a correção, mas a leu de forma diferente do texto, o app
-  pergunta em vez de supor.
-
-## Item 3 — câmera e ordenação
-
-- Sair do app, da tela ou da conta com a foto sem resposta cancela a leitura; a foto atrasada só é apagada. Antes, ela
-  podia fechar a câmera nova. No reconhecimento a câmera já está livre, e o resultado aparece na volta.
-- A liberação não depende mais de um quadro desenhado; a próxima câmera só abre depois da anterior liberada.
-- Fileiras mantidas nas duas plataformas, em função pura (`ReadingOrder`). Centros (30,0), (20,4), (10,8), tolerância 5:
-  mesma ordem nas 6 permutações. No iOS, coberto também o eixo y do Vision, que cresce para cima.
-
-## Evidências
-
-Reprodução antes de corrigir, no código de `261386e`:
-
-| Item | Falhas antes | Depois |
+| | Antes (`d4b62d7`) | Depois |
 |---|---|---|
-| 1 — parser | 18 de 22 casos novos, incluindo os três do CTO | todos passam |
-| 2 — dois aparelhos | 10 de 10 (*) | todos passam |
-| 3 — câmera | 8 de 9 | todos passam |
+| Parser, 13 casos | 8 falham | todos passam |
+| Tela, corpo do `POST /imports` e Editar | 2 de 2 falham | todos passam |
 
-(*) O caso da consulta automática foi refeito depois, porque o primeiro cenário não exercitava a consulta. A versão
-final foi confirmada reativando o comportamento antigo: falha sem a correção e passa com ela.
+- O valor rotulado passa por `addComplement`. "apto 8" fica; a sobra vira pergunta e bloqueia a inclusão.
+- A sobra de um complemento rotulado nunca vira bairro sozinha, mesmo que comece com "Santa" ou "Vila".
+- "Compl." com ou sem dois-pontos é reconhecido. "apto 8 bloco B", "Edifício Horizonte", "casa fundos" e ruas numeradas
+  não mudam. Sem lista de nomes.
 
-Execuções **locais** (feitas antes do merge; depois dele o `mobile-ci` passou com os mesmos 382 testes):
+## 013-B — leitura contínua
+
+- **Fluxo:** "Adicionar e ler próxima" aceita uma encomenda e abre a câmera; a foto exige toque em "Ler". A tela mostra
+  total, última inclusão, "Desfazer" e "Revisar lista".
+- **Sessão (`ScanSession`):** só em memória, separada do rascunho, integrada uma vez. Desfazer e descartar não tocam nas
+  linhas anteriores. Sair oferece continuar, revisar ou descartar, e avisa se a etiqueta na tela fica de fora.
+- **Repetição:** mesmo logradouro, número e complemento pedem "É outra encomenda".
+- **Limites do total combinado:** 500 linhas, 50.000 caracteres com quebras, 300 por linha e o `route.max_stops` da conta.
+- **Pendências:** com correção pendente, pedido em curso ou resultado incerto, a câmera não abre e o rascunho recusa a
+  inclusão. Novo no estado: `commitUncertain`, a confirmação sem resposta e sem conferência.
+
+**Mudança na leitura única:** "Editar" agora devolve o endereço à tela da leitura ("Usar este endereço"), e não direto à
+conferência. É um toque a mais, em troca de poder continuar a sequência.
+
+## Critérios de aceite
+
+| Critério | Evidência (câmera, OCR e servidor simulados) |
+|---|---|
+| 1. 2 + 3 − 1 = 4 em ordem; descartar preserva 2 | sessão e tela |
+| 2. Repetidas e toque duplo; falha na 7ª; limites exatos e com excesso | sessão e tela |
+| 3. Pausa na foto, volta rápida, saída, troca de conta | tela; troca durante OCR, edição e pergunta de saída |
+| 4. Sem rede e verificação posterior; 10, 20 e 50 etiquetas | um `POST` no sucesso; no máximo 1 câmera e 1 OCR ao mesmo tempo |
+| 5. 320 e 430 pt, texto a 200%, alvos de 48, rótulos, movimento reduzido | tela; leitor de tela real **não** testado |
+
+Bugs do código novo achados pelos testes e corrigidos: "Desfazer" e "Revisar" presos após incluir; corte de 38 px em 320 pt.
+
+## Execuções locais
 
 | Verificação | Resultado |
 |---|---|
-| Suíte equivalente ao CI (`--exclude-tags backend,golden`) | **382 aprovados** (base no CI: 338) |
-| Suíte local com imagens de referência | **388 aprovados** (eram 344) |
-| Contrato contra o backend local real | **10 aprovados**, um novo com dois aparelhos |
+| Suíte equivalente ao CI | **431 aprovados** (eram 384) |
+| Imagens de referência | 6 aprovadas |
 | Formatação, `flutter analyze` | sem problemas |
-| Builds debug Android e iOS (simulador) | ✓ / ✓ |
+| Build debug Android e iOS (simulador) | ✓ / ✓ |
+| Nativos: JVM / `RunnerTests` | 2 aprovados / 3 aprovados |
+| OCR real, emulador Android | 7/7 campos; pouca luz 6/7 (CEP), como antes; 14–65 ms (1ª: 220 ms) |
+| OCR real, simulador iOS | 7/7 em todas; 436–493 ms (1ª: 843 ms) |
+| **Contrato contra o backend local** | **não executado:** a VM do Docker Desktop parou de responder |
 
-Ordenação e leitura, medidas em separado:
+**Tempos com a câmera do emulador Android 17** (cena virtual), uma execução, 5 leituras com texto sintético no lugar do OCR:
 
-| Tipo | Onde | Resultado |
-|---|---|---|
-| Lógica | JVM (`./gradlew :app:testDebugUnitTest`) | 2 aprovados |
-| Lógica | simulador iOS (`RunnerTests`) | 3 aprovados |
-| OCR real | simulador iOS | 7/7 campos em todas as etiquetas; 429–558 ms (1ª: 1085 ms) |
-| OCR real | emulador Android | 7/7, exceto pouca luz 6/7 (CEP), como antes; 14–89 ms (1ª: 307 ms) |
-| Câmera real | emulador Android, permissão por adb | aprovado; reabertura em 41 ms |
+| Medida | ms |
+|---|---|
+| Primeira abertura (inclui a concessão da permissão) | 6842 |
+| Toque em "Ler" → resultado | 1182, 1387, 473, 469, 510 |
+| Inclusão → prévia seguinte | 196, 227, 55, 44, 50 |
 
-Os testes nativos de lógica não rodam no CI.
+Amostra pequena e emulador: não representa um aparelho físico.
 
-## Pendências
+## ENV-001
 
-- **US-1211:** sem aparelho físico nesta sessão. Continuam sem validação: etiqueta impressa, modo avião, recusa da
-  permissão no diálogo real, giro de 90°, pouca luz e duas colunas com câmera de verdade, e a saída do app durante a foto
-  com o plugin real (aqui, só com câmera simulada).
-- Um nome que comece com palavra de bairro ("Santa…", "Vila…") ainda pode ser lido como bairro. A conferência mostra.
-- Bairro comum sem palavra conhecida exige um toque a mais. É o preço da regra pedida; vale medir em campo.
-- "Rua das Flores 123, 45" continua lido como nº 45.
+- `CLAUDE.md` não guarda mais progresso; a exigência do `ApiSecuritySweepIT` ficou num só lugar, com inventário, BOLA,
+  exportação e exclusão. `PROJECT_CONTEXT.md` virou estado, decisões, bloqueios e próxima ação. `MCP_SETUP.md` separa
+  projeto, registro histórico e máquina, sem o passo de criar o remoto.
+- Linhas/palavras (`wc -lw`): `CLAUDE.md` 124/1459 → 126/1444 · `PROJECT_CONTEXT.md` 108/1347 → 67/589 ·
+  `LAST_SESSION.md` 84/845 sem mudança na ENV-001. Total 316/3651 → 277/2878. Não indica economia de cota.
+- Não verificados: Playwright, autenticação do GitHub MCP, plugins, hooks e consumo do plano.
+
+## Pendências e limites
+
+- **US-1211 aberta:** aparelho físico, etiquetas autorizadas, pouca luz, giro, duas colunas, modo avião, recusa da
+  permissão e interrupção real.
+- **Contrato:** repetir os 10 testes com o Docker de volta, antes do merge.
+- **Plano:** o app conta logradouro + número distintos. Sem rede, ou se a rota já tiver paradas, só o servidor bloqueia,
+  na confirmação. Grafias diferentes do mesmo lugar podem contar duas vezes.
+- **Sessão em memória:** se o sistema encerrar o app, as leituras ainda não revisadas se perdem, como o rascunho.
+- "Bairro: Pinheiros Fulano", com rótulo e nome na mesma linha, ainda entra como bairro. A conferência mostra.
+
+## Decisões necessárias
+
+- **CTO:** revisar 013 e ENV-001; aceitar ou não o "Editar" que volta à leitura.
+- **PO:** push e merge; aparelho e etiquetas; aceite da ADR-0010.
 
 ## Commits
 
-`47385a1` item 1 · `554d556` item 2 · `08c5be1` câmera · `a539ff8` ordenação · teste de contrato e documentação em seguida.
+`d7f48ae` ENV-001 · `39a5fea` 013-A · `f761b3c` 013-B · `6adbc2e` formatação · documentação em seguida.
