@@ -435,6 +435,43 @@ void main() {
     }
   });
 
+  group('CTO 013-A: nome no complemento rotulado', () {
+    const lines = [
+      'DESTINATARIO', 'Rua Exemplo, 45', 'Complemento: apto 8 Maria Sintetica', 'Bairro: Pinheiros', //
+      'Cidade Teste - SP', '01310-100',
+    ];
+
+    testWidgets('pergunta antes de adicionar; "Não usar" tira o nome do POST /imports', (tester) async {
+      ocr.lines = lines;
+      final server = await pumpHome(tester);
+      await openScanner(tester);
+      await tap(tester, 'Ler');
+      expect(await enabled(tester, 'Adicionar à lista'), isFalse);
+      await tap(tester, 'Não usar');
+      await tap(tester, 'Adicionar à lista');
+      expect(server.requests.where((r) => r.path.startsWith('/api/v1/imports')), isEmpty);
+      await tap(tester, 'Verificar endereços');
+      final post = server.requests.singleWhere((r) => r.method == 'POST' && r.path == '/api/v1/imports');
+      expect(jsonDecode(post.data is String ? post.data as String : jsonEncode(post.data)), {
+        'source': 'PASTE',
+        'text':
+            'Logradouro: Rua Exemplo | Número: 45 | Complemento: apto 8 | Bairro: Pinheiros | Cidade: Cidade Teste | '
+            'UF: SP | CEP: 01310100',
+      });
+      expect(server.requests.where((r) => '${r.uri} ${r.data}'.contains('Maria')), isEmpty);
+    });
+
+    testWidgets('Editar sem decidir abre o formulário sem o trecho incerto', (tester) async {
+      ocr.lines = lines;
+      await pumpHome(tester);
+      await openScanner(tester);
+      await tap(tester, 'Ler');
+      await tap(tester, 'Editar');
+      expect(find.text('apto 8'), findsOneWidget);
+      expect(find.textContaining('Maria'), findsNothing);
+    });
+  });
+
   group('CTO 012-R1, item 3: ciclo de vida durante a foto e a leitura', () {
     void leave(WidgetTester tester) {
       for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {

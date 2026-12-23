@@ -145,11 +145,13 @@ class _Block {
     var cepIncomplete = false;
     // Trechos que não são complemento reconhecido.
     final uncertain = <String>[];
-    void addComplement(String part) {
+    // Sobras de um complemento rotulado: sempre viram pergunta, nunca bairro automático.
+    final labelledRest = <String>[];
+    void addComplement(String part, {List<String>? leftover}) {
       final (known, other) = _splitComplement(part);
       complement = _join(complement, known);
       if (other.isNotEmpty) {
-        uncertain.add(other);
+        (leftover ?? uncertain).add(other);
       }
     }
 
@@ -189,7 +191,10 @@ class _Block {
           case 'uf':
             uf = _toUf(value);
           case 'complemento':
-            complement = _join(complement, value);
+            // O rótulo não garante o conteúdo: "apto 8 Fulano" traz o nome junto (CTO 013-A).
+            for (final part in value.split(',')) {
+              addComplement(part, leftover: labelledRest);
+            }
           case 'numero':
             final n = _numberPart.firstMatch(value);
             if (_sn.hasMatch(value)) {
@@ -225,6 +230,7 @@ class _Block {
         district = uncertain.removeLast();
       }
     }
+    uncertain.addAll(labelledRest);
     if (uncertain.isNotEmpty) {
       doubts.add(LabelDoubt.districtUncertain);
     }
@@ -267,7 +273,7 @@ final _ufs = _ufNames.values.toSet();
 
 /// Rótulos que começam um campo novo na mesma linha ("Bairro: X Cidade: Y UF: SP").
 final _labelStart = RegExp(
-  r'(?<![/\wÀ-ú])(?=(?:endere[çc]o|bairro|cidade|munic[íi]pio|uf|estado|complemento|n[úu]mero|cep)\s*(?:/\s*uf\s*)?:)',
+  r'(?<![/\wÀ-ú])(?=(?:endere[çc]o|bairro|cidade|munic[íi]pio|uf|estado|complemento|compl\.?|n[úu]mero|cep)\s*(?:/\s*uf\s*)?:)',
   caseSensitive: false,
 );
 final _recipientMarker = RegExp(
@@ -514,8 +520,13 @@ String _trimSeparators(String text) => text.replaceAll(RegExp(r'^[\s,;|\-–]+|[
 
 /// "Bairro: X", "Cidade: Y", "UF: SP", "Complemento: …", "Número: 12".
 (String, String)? _labelled(String line) {
+  // "Compl. apto 8" e "Complemento apto 8": o rótulo do complemento também aparece sem dois-pontos.
+  final complement = RegExp(r'^(?:complemento|compl)\b[\s.:\-]*(.*)$', caseSensitive: false).firstMatch(line);
+  if (complement != null) {
+    return ('complemento', _trimSeparators(complement.group(1)!));
+  }
   final m = RegExp(
-    r'^(bairro|cidade(?:\s*/\s*uf)?|munic[íi]pio(?:\s*/\s*uf)?|uf|estado|complemento|compl\.?|n[úu]mero|n[º°o.])\s*:\s*(.+)$',
+    r'^(bairro|cidade(?:\s*/\s*uf)?|munic[íi]pio(?:\s*/\s*uf)?|uf|estado|n[úu]mero|n[º°o.])\s*:\s*(.+)$',
     caseSensitive: false,
   ).firstMatch(line);
   if (m == null) {
@@ -526,7 +537,6 @@ String _trimSeparators(String text) => text.replaceAll(RegExp(r'^[\s,;|\-–]+|[
   if (key.startsWith('bairro')) return ('bairro', value);
   if (key.startsWith('cidade') || key.startsWith('munic')) return ('cidade', value);
   if (key == 'uf' || key == 'estado') return ('uf', value);
-  if (key.startsWith('compl')) return ('complemento', value);
   return ('numero', value);
 }
 

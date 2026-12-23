@@ -227,4 +227,49 @@ void main() {
       expect(r.recipient?.input.city, 'Cidade Teste');
     });
   });
+
+  group('CTO 013-A: complemento rotulado com nome junto', () {
+    LabelAddress scan(String complement) => parseLabel([
+      'DESTINATARIO', 'Rua Exemplo, 45', complement, 'Bairro: Pinheiros', 'Cidade Teste - SP', '01310-100', //
+    ]).recipient!;
+
+    for (final line in [
+      'Complemento: apto 8 Maria Sintetica',
+      'Complemento: apto 8, Maria Sintetica',
+      'Compl.: apto 8 Maria Sintetica',
+      'Compl: apto 8, Maria Sintetica',
+      'Compl. apto 8 Maria Sintetica',
+      'Complemento apto 8, Maria Sintetica',
+    ]) {
+      test('"$line": o apto fica e o resto vira pergunta', () {
+        final a = scan(line);
+        expect(a.input.complement, 'apto 8');
+        expect(a.input.district, 'Pinheiros');
+        expect(a.input.toLine(), isNot(contains('Maria')));
+        expect(a.uncertain, ['Maria Sintetica']);
+        expect(a.doubts, contains(LabelDoubt.districtUncertain));
+      });
+    }
+
+    for (final value in ['apto 8 bloco B', 'apto 8, bloco B', 'Edifício Horizonte', 'casa fundos', 'apto 8']) {
+      test('"$value" continua inteiro, sem dúvida', () {
+        final a = scan('Complemento: $value');
+        expect(a.input.complement, value);
+        expect(a.uncertain, isEmpty);
+        expect(a.doubts, isEmpty);
+      });
+    }
+
+    test('complemento só com um nome: fica vazio e pergunta', () {
+      final a = scan('Complemento: Maria Sintetica');
+      expect(a.input.complement, '');
+      expect(a.uncertain, ['Maria Sintetica']);
+    });
+
+    test('rua numerada não muda', () {
+      final r = parseLabel(['DESTINATARIO', 'Rua 10, 250', 'Complemento: apto 8 Maria Sintetica', 'Goiania - GO']);
+      final a = r.recipient!.input;
+      expect((a.street, a.number, a.complement), ('Rua 10', '250', 'apto 8'));
+    });
+  });
 }
