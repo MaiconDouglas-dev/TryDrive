@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -48,11 +50,16 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   /// Muda a cada abertura, leitura, saída ou troca de conta: resultados de uma etapa anterior são descartados.
   int _seq = 0;
 
+  /// Liberação da câmera anterior em andamento: a próxima só abre depois dela.
+  Future<void>? _closing;
+
+  /// Espera do quadro sem a prévia; termina também se o app parar de desenhar (suspenso).
+  Completer<void>? _frame;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _ocr.purgeCaptures();
     _open();
   }
 
@@ -60,6 +67,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _seq++;
+    _stopWaitingFrame();
     _closeCamera();
     super.dispose();
   }
@@ -68,10 +76,15 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Libera a câmera ao sair do app; volta a abrir se a pessoa estava enquadrando. Durante a abertura, `inactive`
     // é o próprio diálogo de permissão: reagir a ele pediria a câmera de novo depois de uma recusa.
+    // Na foto (`reading` com a câmera ainda aberta), sair do app cancela a leitura; no reconhecimento a câmera já foi
+    // liberada e o resultado aparece na volta.
     final leaving =
         state == AppLifecycleState.paused || (state == AppLifecycleState.inactive && _phase == _Phase.ready);
+    if (state != AppLifecycleState.resumed && state != AppLifecycleState.inactive) {
+      _stopWaitingFrame();
+    }
     if (leaving) {
-      if (_phase == _Phase.opening || _phase == _Phase.ready) {
+      if (_phase == _Phase.opening || _phase == _Phase.ready || (_phase == _Phase.reading && _camera != null)) {
         _seq++;
         _releaseCamera(nextPhase: _Phase.opening);
       }
@@ -80,36 +93,72 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     }
   }
 
-  Future<void> _closeCamera() async {
-    final camera = _camera;
-    _camera = null;
-    await camera?.close();
+  void _stopWaitingFrame() {
+    final frame = _frame;
+    _frame = null;
+    frame?.complete();
   }
 
-  /// Tira a prévia da tela e só depois libera a câmera: o plugin não aceita desenhar uma câmera já liberada.
-  Future<void> _releaseCamera({required _Phase nextPhase}) async {
+  Future<void> _closeCamera() {
     final camera = _camera;
-    if (mounted) {
-      setState(() {
-        _camera = null;
-        _phase = nextPhase;
-      });
-      await WidgetsBinding.instance.endOfFrame;
-    } else {
-      _camera = null;
+    _camera = null;
+    return _close(camera);
+  }
+
+  Future<void> _close(LabelCamera? camera, {Future<void>? after}) {
+    if (camera == null) {
+      return _closing ?? Future.value();
     }
-    await camera?.close();
+    final previous = _closing;
+    return _closing = () async {
+      await previous;
+      await after;
+      try {
+        await camera.close();
+      } on Exception {
+        // O plugin pode recusar a liberação no meio de uma foto: não impede abrir de novo.
+      }
+    }();
+  }
+
+  /// Tira a prévia da tela e só depois libera a câmera: o plugin não aceita desenhar uma câmera já liberada. Com o app
+  /// suspenso nenhum quadro é desenhado: libera sem esperar.
+  Future<void> _releaseCamera({required _Phase nextPhase}) {
+    final camera = _camera;
+    if (!mounted) {
+      return _closeCamera();
+    }
+    setState(() {
+      _camera = null;
+      _phase = nextPhase;
+    });
+    Future<void>? drawn;
+    if (WidgetsBinding.instance.framesEnabled) {
+      final frame = _frame ??= Completer<void>();
+      WidgetsBinding.instance.endOfFrame.then((_) {
+        if (identical(_frame, frame)) {
+          _stopWaitingFrame();
+        }
+      });
+      drawn = frame.future;
+    }
+    return _close(camera, after: drawn);
   }
 
   Future<void> _open() async {
     final seq = ++_seq;
+    if (_phase != _Phase.opening) {
+      setState(() => _phase = _Phase.opening);
+    }
+    _issue = null;
+    unawaited(_ocr.purgeCaptures());
     await _closeCamera();
+    // Durante a espera a pessoa pode ter saído da tela, do app ou da conta.
+    if (seq != _seq || !mounted) {
+      return;
+    }
     final camera = ref.read(labelCameraFactoryProvider)();
     _camera = camera;
-    setState(() {
-      _phase = _Phase.opening;
-      _issue = null;
-    });
     final watch = Stopwatch()..start();
     try {
       await camera.open();
@@ -145,8 +194,15 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     String? path;
     try {
       path = await camera.capture();
+      // Foto atrasada (saiu da tela, do app ou da conta): só apaga o arquivo; a câmera atual pode ser outra.
+      if (seq != _seq || !mounted) {
+        return;
+      }
       // A foto já foi tirada: a câmera é liberada enquanto lê.
       await _releaseCamera(nextPhase: _Phase.reading);
+      if (seq != _seq || !mounted) {
+        return;
+      }
       final watch = Stopwatch()..start();
       final lines = await _ocr.recognize(path);
       LabelScanScreen.onTiming?.call('ocr', watch.elapsed);
@@ -172,10 +228,8 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
       }
     } on LabelCameraFailure catch (e) {
       if (seq == _seq && mounted) {
+        _issue = e.issue;
         await _releaseCamera(nextPhase: _Phase.failure);
-        if (mounted) {
-          setState(() => _issue = e.issue);
-        }
       }
     } finally {
       if (path != null) {

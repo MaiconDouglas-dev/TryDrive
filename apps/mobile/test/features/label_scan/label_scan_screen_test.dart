@@ -24,6 +24,7 @@ class FakeCamera implements LabelCamera {
   @override
   Future<void> open() async {
     owner.opened++;
+    owner.log.add('open');
     await owner.gate?.future;
     final issue = owner.issue;
     if (issue != null) {
@@ -36,6 +37,10 @@ class FakeCamera implements LabelCamera {
 
   @override
   Future<String> capture() async {
+    await owner.captureGate?.future;
+    if (owner.captureFails) {
+      throw const LabelCameraFailure(CameraIssue.unavailable);
+    }
     final file = File('${owner.dir.path}/CAP_${owner.captures.length}.jpg')..writeAsBytesSync([0xFF, 0xD8]);
     owner.captures.add(file.path);
     return file.path;
@@ -45,7 +50,9 @@ class FakeCamera implements LabelCamera {
   Future<void> close() async {
     if (!closed) {
       closed = true;
+      await owner.closeGate?.future;
       owner.closed++;
+      owner.log.add('close');
     }
   }
 }
@@ -58,6 +65,12 @@ class FakeCameras {
 
   /// Segura a abertura, como o diálogo de permissão do sistema.
   Completer<void>? gate;
+
+  /// Segura a foto (`takePicture` ainda sem resposta) e a liberação da câmera.
+  Completer<void>? captureGate;
+  Completer<void>? closeGate;
+  bool captureFails = false;
+  final log = <String>[];
   int opened = 0;
   int closed = 0;
   final captures = <String>[];
@@ -420,5 +433,167 @@ void main() {
         expect(sent, isNot(contains(personal)));
       }
     }
+  });
+
+  group('CTO 012-R1, item 3: ciclo de vida durante a foto e a leitura', () {
+    void leave(WidgetTester tester) {
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+    }
+
+    void comeBack(WidgetTester tester) {
+      for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+    }
+
+    /// Toca em "Ler" com a foto ainda sem resposta.
+    Future<void> startCapture(WidgetTester tester) async {
+      await pumpHome(tester);
+      await openScanner(tester);
+      cameras.captureGate = Completer<void>();
+      await tester.tap(find.text('Ler'));
+      await tester.pump();
+    }
+
+    /// A foto chega tarde: nada é lido e o arquivo é apagado.
+    Future<void> lateCapture(WidgetTester tester) async {
+      cameras.captureGate!.complete();
+      await tester.idle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(cameras.captures, hasLength(1));
+      expect(File(cameras.captures.single).existsSync(), isFalse, reason: 'a foto não fica no aparelho');
+      expect(ocr.seen, isEmpty);
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('sair do app antes de a foto chegar libera a câmera, mesmo sem outro quadro', (tester) async {
+      ocr.lines = _label;
+      await startCapture(tester);
+      leave(tester);
+      await tester.idle(); // sem pump: suspenso, o app não desenha
+      expect(cameras.closed, 1);
+      await lateCapture(tester);
+      comeBack(tester);
+      await tester.pumpAndSettle();
+      expect(cameras.opened, 2);
+      expect(find.text('Ler'), findsOneWidget);
+    });
+
+    testWidgets('voltar rápido: a foto atrasada não fecha a câmera nova nem mostra resultado', (tester) async {
+      ocr.lines = _label;
+      await startCapture(tester);
+      leave(tester);
+      comeBack(tester);
+      await tester.pumpAndSettle();
+      expect(cameras.log, ['open', 'close', 'open'], reason: 'só abre depois de liberar a anterior');
+      await lateCapture(tester);
+      expect(cameras.closed, 1);
+      expect(find.text('Rua das Flores'), findsNothing);
+      cameras.captureGate = null;
+      await tap(tester, 'Ler');
+      expect(find.text('Rua das Flores'), findsOneWidget);
+    });
+
+    testWidgets('voltar rápido: a falha atrasada da foto não derruba a câmera nova', (tester) async {
+      await startCapture(tester);
+      leave(tester);
+      comeBack(tester);
+      await tester.pumpAndSettle();
+      cameras.captureFails = true;
+      cameras.captureGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Ler'), findsOneWidget);
+      expect(cameras.closed, 1);
+    });
+
+    testWidgets('fechar a tela antes de a foto chegar', (tester) async {
+      await startCapture(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Ler'), findsNothing);
+      await lateCapture(tester);
+      expect(cameras.closed, 1);
+      expect(cameras.opened, 1);
+    });
+
+    testWidgets('trocar de conta antes de a foto chegar', (tester) async {
+      ocr.lines = _label;
+      await startCapture(tester);
+      await store.start(const SessionTokens(accessToken: 'b', refreshToken: 'rb'));
+      await tester.pump();
+      await lateCapture(tester);
+      expect(cameras.closed, 1);
+      expect(entry(tester).hasDraft, isFalse);
+    });
+
+    testWidgets('sair durante o reconhecimento: câmera já liberada, foto apagada e resultado na volta', (tester) async {
+      ocr.lines = _label;
+      await pumpHome(tester);
+      await openScanner(tester);
+      ocr.gate = Completer<void>();
+      await tester.tap(find.text('Ler'));
+      await tester.pump();
+      await tester.pump();
+      expect(ocr.seen, hasLength(1));
+      leave(tester);
+      await tester.idle();
+      expect(cameras.closed, 1);
+      ocr.gate!.complete();
+      await tester.idle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(File(cameras.captures.single).existsSync(), isFalse);
+      comeBack(tester);
+      await tester.pumpAndSettle();
+      expect(cameras.opened, 1);
+      expect(find.text('Rua das Flores'), findsOneWidget);
+    });
+
+    testWidgets('foto pronta com o app já sem desenhar: libera a câmera e lê mesmo assim', (tester) async {
+      ocr.lines = _label;
+      await startCapture(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      cameras.captureGate!.complete();
+      await tester.idle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await tester.idle();
+      expect(cameras.closed, 1);
+      expect(ocr.seen, hasLength(1));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('enquadrando: sair do app libera a câmera sem depender de outro quadro', (tester) async {
+      await pumpHome(tester);
+      await openScanner(tester);
+      leave(tester);
+      await tester.idle();
+      expect(cameras.closed, 1);
+      comeBack(tester);
+      await tester.pumpAndSettle();
+      expect(cameras.log, ['open', 'close', 'open']);
+    });
+
+    testWidgets('fechar a tela enquanto a câmera anterior ainda é liberada: não abre outra', (tester) async {
+      await pumpHome(tester);
+      await openScanner(tester);
+      cameras.closeGate = Completer<void>();
+      leave(tester);
+      await tester.idle();
+      comeBack(tester);
+      await tester.pump();
+      expect(cameras.opened, 1, reason: 'espera a anterior ser liberada');
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      cameras.closeGate!.complete();
+      await tester.pumpAndSettle();
+      expect(cameras.opened, 1);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
