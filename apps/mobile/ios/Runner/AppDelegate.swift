@@ -74,9 +74,9 @@ enum LabelOcr {
     } catch {
       return FlutterError(code: "OCR_FAILED", message: nil, details: nil)
     }
-    // Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto (90°, 180°…). Gira os
-    // centros pelo ângulo mediano das linhas, agrupa em fileiras de cima para baixo e ordena cada fileira da
-    // esquerda para a direita. Em pixels: as coordenadas do Vision são proporcionais a cada lado da foto.
+    // Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto (90°, 180°…). O ângulo e
+    // a altura vêm da mediana das linhas; as fileiras, de ReadingOrder. Em pixels: as coordenadas do Vision são
+    // proporcionais a cada lado da foto.
     let sideways = [.left, .right, .leftMirrored, .rightMirrored].contains(orientation)
     let width = Double(sideways ? image.height : image.width)
     let height = Double(sideways ? image.width : image.height)
@@ -88,10 +88,9 @@ enum LabelOcr {
       return atan2(r.y - l.y, r.x - l.x)
     }.sorted()
     let angle = angles[angles.count / 2]
-    let (c, s) = (cos(-angle), sin(-angle))
-    let placed = observations.map { o -> (x: Double, y: Double, text: String) in
+    let placed = observations.map { o -> PlacedLine in
       let p = pixels(CGPoint(x: o.boundingBox.midX, y: o.boundingBox.midY))
-      return (p.x * c - p.y * s, p.x * s + p.y * c, o.topCandidates(1).first?.string ?? "")
+      return PlacedLine(x: p.x, y: p.y, text: o.topCandidates(1).first?.string ?? "")
     }
     // Altura da linha medida nos cantos: a da caixa vira o comprimento do texto quando a etiqueta está girada.
     let heights = observations.map { o -> Double in
@@ -99,15 +98,7 @@ enum LabelOcr {
       return hypot(t.x - b.x, t.y - b.y)
     }.sorted()
     let tolerance = heights[heights.count / 2] * 0.5
-    var rows: [[(x: Double, y: Double, text: String)]] = []
-    for line in placed.sorted(by: { $0.y > $1.y }) {
-      if let first = rows.last?.first, first.y - line.y <= tolerance {
-        rows[rows.count - 1].append(line)
-      } else {
-        rows.append([line])
-      }
-    }
-    return rows.flatMap { $0.sorted { $0.x < $1.x } }.map { $0.text }.filter { !$0.isEmpty }
+    return ReadingOrder.sort(placed, angle: angle, tolerance: tolerance).filter { !$0.isEmpty }
   }
 
   /// Fotos que o plugin de câmera deixou em tmp/camera/pictures (ex.: app fechado no meio da leitura).
@@ -119,5 +110,31 @@ enum LabelOcr {
       if (try? FileManager.default.removeItem(at: file)) != nil { removed += 1 }
     }
     return removed
+  }
+}
+
+/// Uma linha lida: centro em pixels, com o y do Vision (cresce para CIMA), e texto.
+struct PlacedLine {
+  let x: Double
+  let y: Double
+  let text: String
+}
+
+/// Ordem de leitura das linhas de uma etiqueta. Sem Vision, para ser testada em RunnerTests.
+enum ReadingOrder {
+  /// Gira os centros por `angle` (direção do texto, em radianos) e ordena por fileiras: de cima para baixo e, em cada
+  /// fileira, da esquerda para a direita. A fileira é medida a partir da sua primeira linha.
+  static func sort(_ lines: [PlacedLine], angle: Double, tolerance: Double) -> [String] {
+    let (c, s) = (cos(-angle), sin(-angle))
+    let turned = lines.map { PlacedLine(x: $0.x * c - $0.y * s, y: $0.x * s + $0.y * c, text: $0.text) }
+    var rows: [[PlacedLine]] = []
+    for line in turned.sorted(by: { ($1.y, $0.x) < ($0.y, $1.x) }) {
+      if let first = rows.last?.first, first.y - line.y <= tolerance {
+        rows[rows.count - 1].append(line)
+      } else {
+        rows.append([line])
+      }
+    }
+    return rows.flatMap { $0.sorted { $0.x < $1.x } }.map { $0.text }
   }
 }

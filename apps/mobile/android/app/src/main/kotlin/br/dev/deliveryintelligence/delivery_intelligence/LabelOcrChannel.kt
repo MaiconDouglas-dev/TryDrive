@@ -20,10 +20,8 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     /**
-     * Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto. Gira os centros pelo
-     * ângulo mediano das linhas, agrupa em fileiras de cima para baixo (y da imagem cresce para baixo) e ordena cada
-     * fileira da esquerda para a direita. Agrupar antes evita um comparador com tolerância, que não é transitivo e
-     * pode lançar exceção em etiquetas com muitas linhas.
+     * Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto. O ângulo e a altura vêm da
+     * mediana das linhas; o agrupamento em fileiras está em [ReadingOrder].
      */
     private fun readingOrder(lines: List<com.google.mlkit.vision.text.Text.Line>): List<String> {
         val placed = lines.mapNotNull { line ->
@@ -37,18 +35,8 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
         }
         if (placed.isEmpty()) return lines.map { it.text }
         val angle = placed.map { it.first[0] }.sorted()[placed.size / 2]
-        val c = Math.cos(-angle)
-        val s = Math.sin(-angle)
         val tolerance = placed.map { it.first[3] }.sorted()[placed.size / 2] * 0.5
-        val rows = mutableListOf<MutableList<Triple<Double, Double, String>>>()
-        placed
-            .map { (v, text) -> Triple(v[1] * c - v[2] * s, v[1] * s + v[2] * c, text) }
-            .sortedBy { it.second }
-            .forEach { line ->
-                val row = rows.lastOrNull()
-                if (row != null && line.second - row.first().second <= tolerance) row.add(line) else rows.add(mutableListOf(line))
-            }
-        return rows.flatMap { row -> row.sortedBy { it.first } }.map { it.third }
+        return ReadingOrder.sort(placed.map { (v, text) -> PlacedLine(v[1], v[2], text) }, angle, tolerance)
     }
 
     init {
