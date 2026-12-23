@@ -108,3 +108,17 @@ Mesmas etiquetas, 3 leituras cada, com o parser e a ordenação nativa corrigido
 O bairro perdido no iOS a 90° vinha da tolerância entre linhas, medida pela caixa do texto: com a etiqueta girada, ela
 virava o comprimento da linha. O benchmark não tinha pego os erros do parser porque as etiquetas eram bem formatadas;
 os formatos que falhavam agora estão em `test/features/label_scan/label_regressions_test.dart`.
+
+## Repetição na CTO REVIEW 012-R1 (2026-12-23)
+
+Mesmas etiquetas, 3 leituras cada, com `ReadingOrder` extraído e a limpeza de dados pessoais no parser. OCR real em
+simulador e emulador, não em aparelho físico:
+
+| Etiqueta | iOS | Android |
+|---|---|---|
+| limpa, 8°, 90°, desfocada, S/N com CEP incompleto | 7/7 | 7/7 |
+| pouca luz | 7/7 | 6/7 (CEP) |
+| ilegível, dois endereços | correto | correto |
+| tempo | 429–558 ms (1085 ms na 1ª); ilegível 156–163 ms | 14–89 ms (307 ms na 1ª) |
+
+Os testes de lógica da ordenação (JVM e `RunnerTests`) são outra medição: não passam pelo OCR.

@@ -68,7 +68,12 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
-| 2026-12-23 | 3.2.2-R1 | Documentação das correções da leitura de etiqueta: handoff, benchmark repetido, backlog e modelo de ameaças | `docs: correções da leitura de etiqueta…` (o hash muda no próprio commit) |
+| 2026-12-23 | 012-R1 | Documentação da CTO REVIEW 012-R1: handoff com as reproduções, OCR medido de novo, backlog, roadmap e modelo de ameaças; teste de contrato com dois aparelhos contra o servidor real | `docs: CTO REVIEW 012-R1…` (o hash muda no próprio commit) |
+| 2026-12-23 | 012-R1 | Testes: a ordem de leitura das linhas da etiqueta agora é testada sozinha no Android e no iOS, com qualquer ordem de entrada e com a etiqueta girada | `a539ff8` |
+| 2026-12-23 | 012-R1 | App: sair do app, da tela ou da conta durante a foto libera a câmera e apaga a foto atrasada, sem atrapalhar a câmera reaberta | `08c5be1` |
+| 2026-12-23 | 012-R1 | App: quando outro aparelho muda a mesma linha da lista, o app não mostra mais a sua correção como salva. Mostra os dois valores e a pessoa escolhe qual fica | `554d556` |
+| 2026-12-23 | 012-R1 | App: CPF, telefone, e-mail, nome e observação da etiqueta não entram mais no endereço. Trecho que pode ser bairro ou nome vira pergunta antes de adicionar | `47385a1` |
+| 2026-12-23 | 3.2.2-R1 | Documentação das correções da leitura de etiqueta: handoff, benchmark repetido, backlog e modelo de ameaças | `261386e` |
 | 2026-12-23 | 3.2.2-R1 | App: a leitura de etiqueta não monta mais endereço errado em silêncio (remetente como destino, rua numerada, CEP trocado, nome no bairro), lê formatos comuns em uma linha, pede a câmera uma vez só e apaga fotos esquecidas ao iniciar | `15f0344` |
 | 2026-12-18 | 3.2.2 | Documentação da CTO REVIEW 012: handoff com as reproduções da etapa A, benchmark do OCR no aparelho, backlog, roadmap, contratos e modelo de ameaças | `2204da6` |
 | 2026-12-18 | 3.2.2 | App: "Ler etiqueta" — câmera e leitura de texto no próprio aparelho (ML Kit no Android, Vision no iOS), foto apagada logo após a leitura, conferência com Adicionar/Editar/Ler novamente; nada é enviado antes de "Verificar endereços" | `401425d` |

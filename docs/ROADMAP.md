@@ -48,7 +48,7 @@ OCR saiu da Fase 4 e entrou na Fase 3. Login com Google e com Apple entram no MV
 | 3.1.3 | Autenticação: cadastro, login, recuperação; Sign in with Apple e Google | ✅ (login social aguarda credenciais) |
 | 3.1.4 | Configurações, segurança, privacidade e resposta dos botões ([interações por ciclo](architecture/DESIGN_SYSTEM.md#quando-usar-movimento)) | ✅ |
 | 3.2.1 | Home e inserção manual de endereços | 🟡 em revisão |
-| 3.2.2 | Câmera e reconhecimento OCR (no aparelho), uma etiqueta por vez | 🟡 em revisão (CTO REVIEW 012) |
+| 3.2.2 | Câmera e reconhecimento OCR (no aparelho), uma etiqueta por vez | 🟡 em revisão (CTO REVIEW 012 e 012-R1); falta aparelho físico (US-1211) |
 | 3.2.3 | Leitura contínua de etiquetas | ⏳ |
 | 3.2.4 | Revisão e organização das paradas | ⏳ |
 | 3.3 | Mapas e otimização | ⏳ |

@@ -4,6 +4,14 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Fixed (CTO REVIEW 012-R1, 2026-12-23)
+- Etiqueta: documento, telefone, e-mail, nome e observação saem de qualquer ponto da linha; trecho não identificado
+  (bairro ou nome) exige decisão antes de "Adicionar à lista".
+- Correção de linha: só é dada como salva se o conteúdo do servidor for o dela. Conflito com outro aparelho mostra os
+  dois valores e pede escolha; "Conferi as linhas" não o libera.
+- Câmera: sair durante a foto cancela a leitura, libera a câmera sem depender de outro quadro e apaga a foto atrasada.
+### Added (CTO REVIEW 012-R1)
+- `ReadingOrder` (Kotlin e Swift) com testes próprios; JUnit só nos testes do Android.
 ### Fixed (revisão de código do 3.2.2, 2026-12-23)
 - Leitura de etiqueta: o remetente não é mais sugerido quando o destinatário marcado não foi lido ou quando as colunas
   se misturam; "Rua 10, 250" e "Rodovia BR 101, 500" mantêm o número no nome da via; outro número de 8 dígitos não

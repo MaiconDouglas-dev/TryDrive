@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-23 · Fase atual: **3 — Mobile MVP; CTO REVIEW 012 (3.2.1 bordas + 3.2.2) na `main` (`2204da6`); correções da leitura de etiqueta na branch local `fix/leitura-etiqueta-3-2-2`, aguardando revisão**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
+_Atualizado: 2026-12-23 · Fase atual: **3 — Mobile MVP; CTO REVIEW 012 (3.2.1 bordas + 3.2.2) na `main` (`2204da6`); correções da leitura de etiqueta na `main` (`261386e`); CTO REVIEW 012-R1 na branch local `fix/pendencias-012-r1`, aguardando revisão**. 3.1.1–3.1.4 na `main` (`ee80024`; tema claro e botões do PR #1 em `878458f`). Fase 2 aprovada pelo CTO (REVIEW 007)._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório) — copiloto logístico para entregadores autônomos
 brasileiros (Mercado Livre, Shopee, Amazon, transportadoras). Importa endereços, agrupa encomendas em paradas, ordena,
@@ -95,8 +95,11 @@ custos `docs/architecture/COST_MODEL.md` · otimização `docs/architecture/OPTI
 `docs/security/` · pesquisa `docs/research/` · OSRM `infrastructure/routing/README.md` · roadmap `docs/ROADMAP.md` ·
 app `apps/mobile/README.md` · plano mobile `docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md` · backlog `docs/BACKLOG.md` · última sessão `docs/handoff/LAST_SESSION.md`.
 
-- **Correções da leitura de etiqueta (2026-12-23, branch `fix/leitura-etiqueta-3-2-2`, sem push):** na dúvida, campo vazio e
-  aviso, nunca palpite; sem sugerir o remetente; câmera pedida uma vez. Handoff: `LAST_SESSION.md`.
+- **CTO REVIEW 012-R1 (2026-12-23, branch `fix/pendencias-012-r1`, sem push):** dado pessoal fora do endereço e trecho
+  duvidoso vira pergunta; conflito entre aparelhos decidido pelo conteúdo do servidor e pela pessoa; câmera liberada ao
+  sair durante a foto; `ReadingOrder` testável. Handoff: `LAST_SESSION.md`.
+- **Correções da leitura de etiqueta (2026-12-23, na `main` em `261386e`):** na dúvida, campo vazio e aviso, nunca
+  palpite; sem sugerir o remetente; câmera pedida uma vez. Handoff: `SESSION_2026-12-23_LEITURA_ETIQUETA_R1.md`.
 - **CTO REVIEW 012 (2026-12-18, na `main` em `2204da6`):** etapa A — conferência só confirma o
   lote revisado (resposta perdida/conflito ⇒ consulta o mesmo lote e pede nova conferência), `NO_ACTIVE_LINES` no
   servidor e estado vazio no app, paradas por `stats.stops`, destino invalidado exige escolha. Etapa B (ciclo 3.2.2) —

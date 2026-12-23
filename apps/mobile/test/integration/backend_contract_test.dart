@@ -14,6 +14,7 @@ import 'package:delivery_intelligence/features/address_entry/application/address
     show newIntentKey;
 import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
+import 'package:delivery_intelligence/features/address_entry/domain/correction_match.dart';
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
 import 'package:delivery_intelligence/features/routes/data/routes_repository.dart';
 import 'package:dio/dio.dart';
@@ -347,5 +348,51 @@ void main() {
         .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
     expect(refused, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_NOT_READY'));
     expect((await imports.get(batch.id!)).committedRouteId, isNull);
+  });
+
+  test('CTO 012-R1, item 2: dois aparelhos na mesma linha — o conteúdo do servidor decide', () async {
+    final email = 'r2-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    Future<ImportsRepository> device() async {
+      final token = (await publicApi.auth.authLogin(
+        body: LoginRequest(email: email, password: password),
+      )).accessToken!;
+      return ImportsRepository(DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token'));
+    }
+
+    final a = await device();
+    final b = await device();
+    const tail = 'Cidade: São Paulo | UF: SP | CEP: 01310200';
+    const mine = 'Logradouro: Avenida Paulista | Número: 30 | $tail';
+    const theirs = 'Logradouro: Avenida Paulista | Número: 31 | $tail';
+    final seen = await a.create('Logradouro: Avenida Paulista | Número: 3 | $tail');
+    final id = seen.id!;
+
+    // B salva 31; A tenta 30 com a versão antiga.
+    await b.fixLine(id, 1, theirs, version: seen.version);
+    final refused = await a
+        .fixLine(id, 1, mine, version: seen.version)
+        .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
+    expect(refused, isA<ConflictFailure>().having((f) => f.code, 'code', 'VERSION_CONFLICT'));
+    var now = await a.get(id);
+    var line = now.lines!.single;
+    expect(lineChanged(seen.lines!.single, line), isTrue);
+    expect(sameAddress(mine, line.fields), isFalse);
+    expect(sameAddress(theirs, line.fields), isTrue);
+    expect(sameAddress(lineText(line), line.fields), isTrue, reason: 'o rascunho refeito é o endereço do servidor');
+
+    // A linha tirada por B volta quando A decide usar a sua; texto livre também é reconhecido depois de salvo.
+    await b.ignoreLine(id, 1, version: now.version);
+    now = await a.get(id);
+    expect(now.lines!.single.resolution, LineResponseResolution.ignored);
+    const free = 'Avenida Paulista, 30, São Paulo - SP, 01310-200';
+    await a.fixLine(id, 1, free, version: now.version);
+    line = (await a.get(id)).lines!.single;
+    expect(line.resolution, LineResponseResolution.fixed);
+    expect(sameAddress(free, line.fields), isTrue);
   });
 }
