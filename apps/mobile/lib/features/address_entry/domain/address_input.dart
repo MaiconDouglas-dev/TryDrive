@@ -95,7 +95,7 @@ class AddressInput {
     final parts = <String>[
       if (_clean(parcelId).isNotEmpty) 'Pedido: ${_clean(parcelId)}',
       'Logradouro: ${_clean(street)}',
-      'Número: ${noNumber ? 'S/N' : _clean(number)}',
+      if (noNumber || _clean(number).isNotEmpty) 'Número: ${noNumber ? 'S/N' : _clean(number)}',
       if (_clean(complement).isNotEmpty) 'Complemento: ${_clean(complement)}',
       if (_clean(district).isNotEmpty) 'Bairro: ${_clean(district)}',
       if (_clean(city).isNotEmpty) 'Cidade: ${_clean(city)}',

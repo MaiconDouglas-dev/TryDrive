@@ -191,16 +191,27 @@ class ReviewScreen extends ConsumerWidget {
         const SizedBox(height: TdSpace.md),
       ] else ...[
         if (pending != null) ...[
-          TdInlineMessage.warning(l10n.entryCorrectionNotSaved(_position(state, pending.lineNo))),
+          TdInlineMessage.warning(_pendingMessage(l10n, state, pending)),
+          if (pending.status != PendingStatus.notSaved) ...[
+            const SizedBox(height: TdSpace.xs),
+            Text(_pendingDetail(l10n, state, pending), style: Theme.of(context).textTheme.bodyMedium),
+          ],
           const SizedBox(height: TdSpace.sm),
           TdSecondaryButton(
-            label: l10n.entryCorrectionRetry,
+            label: pending.status == PendingStatus.notSaved ? l10n.entryCorrectionRetry : l10n.entryConflictUseMine,
             icon: Icons.refresh,
             onPressed: checking ? null : entry.retryPendingCorrection,
           ),
+          const SizedBox(height: TdSpace.xs),
+          TdTextButton(
+            label: pending.status == PendingStatus.notSaved
+                ? l10n.entryCorrectionDiscard
+                : l10n.entryConflictKeepServer,
+            onPressed: checking ? null : entry.discardPendingCorrection,
+          ),
           const SizedBox(height: TdSpace.md),
         ],
-        if (state.reviewAgain && !empty) ...[
+        if (pending == null && state.reviewAgain && !empty) ...[
           TdInlineMessage.warning(l10n.entryBatchChanged),
           const SizedBox(height: TdSpace.sm),
           TdSecondaryButton(
@@ -245,7 +256,7 @@ class ReviewScreen extends ConsumerWidget {
       _LineResults(
         lines: lines,
         // Corrigir ou tirar uma linha no próprio lote (sem criar outro lote).
-        onTap: state.canCorrectInBatch && !state.busy && !state.retryingLocate
+        onTap: state.canCorrectInBatch && pending == null && !state.busy && !state.retryingLocate
             ? (line) => _correctLine(context, entry, state, line)
             : null,
       ),
@@ -475,6 +486,21 @@ class _ConfirmSection extends ConsumerWidget {
 }
 
 /// Posição (1, 2, …) da linha [lineNo] no rascunho, como a pessoa a vê; o próprio número quando não há correspondência.
+String _pendingMessage(AppLocalizations l10n, AddressEntryState state, PendingCorrection pending) {
+  final line = _position(state, pending.lineNo);
+  return pending.status == PendingStatus.notSaved ? l10n.entryCorrectionNotSaved(line) : l10n.entryConflictTitle(line);
+}
+
+/// Os dois conteúdos, para a pessoa comparar antes de decidir.
+String _pendingDetail(AppLocalizations l10n, AddressEntryState state, PendingCorrection pending) {
+  if (pending.status == PendingStatus.removedOnServer) {
+    return l10n.entryConflictRemoved(_position(state, pending.lineNo), pending.text);
+  }
+  return pending.text.isEmpty
+      ? l10n.entryConflictMineRemoves(pending.serverAddress)
+      : l10n.entryConflictBoth(pending.serverAddress, pending.text);
+}
+
 int _position(AddressEntryState state, int lineNo) {
   final i = state.lineNos?.indexOf(lineNo) ?? -1;
   return i >= 0 ? i + 1 : lineNo;

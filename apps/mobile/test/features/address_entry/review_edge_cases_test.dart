@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart';
 import 'package:delivery_intelligence/features/routes/application/home_providers.dart';
@@ -231,6 +233,195 @@ void main() {
       await tester.pumpAndSettle();
       expect(entry(tester).hasDraft, isFalse);
       expect(entry(tester).batch, isNull);
+    });
+  });
+
+  group('CTO 012-R1, item 2: a mesma linha mudou em outro aparelho', () {
+    const mine = 'Rua C, 30';
+
+    /// O outro aparelho grava [text] na linha ('' = tira a linha), direto no servidor.
+    void otherDevice(int lineNo, String text) {
+      final batch = backend.batches['batch-1']!;
+      final line = (batch['lines']! as List).cast<Map<String, Object?>>().firstWhere((l) => l['lineNo'] == lineNo);
+      if (text.isEmpty) {
+        line['resolution'] = 'IGNORED';
+      } else {
+        final parts = text.split(',');
+        line['resolution'] = 'FIXED';
+        line['fields'] = {'street': parts.first.trim(), 'number': parts.last.trim()};
+      }
+      batch['version'] = (batch['version']! as int) + 1;
+    }
+
+    void expectConflict(WidgetTester tester, {required String server}) {
+      final state = entry(tester);
+      expect(state.pendingCorrection?.text, mine, reason: 'a intenção deste aparelho não se perde');
+      expect(state.text, isNot(contains('30')), reason: 'o rascunho não mostra como salvo o que não foi');
+      expect(find.text('Conferi as linhas'), findsNothing, reason: 'um toque não resolve o conflito');
+      expect(confirmEnabled(tester), isFalse);
+      if (server.isNotEmpty) {
+        expect(state.text, contains(server));
+        expect(find.textContaining('No servidor: Rua C, $server. Sua correção: Rua C, 30.'), findsOneWidget);
+      }
+    }
+
+    for (final (name, lost) in [('409', false), ('resposta de escrita perdida', true)]) {
+      testWidgets('$name e o servidor tem 31: não indica 30 como salvo; usar a minha é decisão explícita', (
+        tester,
+      ) async {
+        final server = await pumpHome(tester);
+        await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+        if (lost) {
+          var first = true;
+          backend.override = (r) async {
+            if (r.method == 'PUT' && first) {
+              first = false;
+              await backend.handle(r); // grava 30…
+              otherDevice(2, 'Rua C, 31'); // …e o outro aparelho grava 31 por cima
+              throw timeout(r);
+            }
+            return null;
+          };
+        } else {
+          otherDevice(2, 'Rua C, 31');
+        }
+        await editLine(tester, 'Rua C, 3', to: mine);
+        await settle(tester);
+        expect(puts(server), hasLength(1), reason: 'nada é reenviado sozinho');
+        expectConflict(tester, server: '31');
+
+        container(tester).read(addressEntryProvider.notifier).acknowledgeReview();
+        await tester.pumpAndSettle();
+        expect(confirmEnabled(tester), isFalse);
+
+        await tapText(tester, 'Usar minha correção');
+        await settle(tester);
+        expect(puts(server), hasLength(2));
+        expect(entry(tester).pendingCorrection, isNull);
+        expect(entry(tester).text, 'Rua A, 1\nRua C, 30');
+        expect(confirmEnabled(tester), isFalse, reason: 'ainda exige conferir a lista');
+        await tapText(tester, 'Conferi as linhas');
+        expect(confirmEnabled(tester), isTrue);
+      });
+    }
+
+    testWidgets('manter a do servidor: descarta a minha e o rascunho fica com 31', (tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(2, 'Rua C, 31');
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      await tapText(tester, 'Manter a do servidor');
+      expect(puts(server), hasLength(1));
+      expect(entry(tester).pendingCorrection, isNull);
+      expect(entry(tester).text, contains('31'));
+      await tapText(tester, 'Conferi as linhas');
+      expect(confirmEnabled(tester), isTrue);
+    });
+
+    testWidgets('novo conflito ao reaplicar: volta a perguntar com o valor mais novo', (tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(2, 'Rua C, 31');
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      otherDevice(2, 'Rua C, 32');
+      await tapText(tester, 'Usar minha correção');
+      await settle(tester);
+      expect(puts(server), hasLength(2));
+      expectConflict(tester, server: '32');
+    });
+
+    testWidgets('a linha foi tirada no outro aparelho: avisa e só volta por decisão', (tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(2, '');
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      expectConflict(tester, server: '');
+      expect(entry(tester).text, 'Rua A, 1');
+      expect(find.text('A linha 2 foi tirada da lista no servidor. Sua correção: Rua C, 30.'), findsOneWidget);
+      await tapText(tester, 'Usar minha correção');
+      await settle(tester);
+      expect(puts(server), hasLength(2));
+      expect(entry(tester).text, 'Rua A, 1\nRua C, 30');
+    });
+
+    testWidgets('mudança em outra linha: rascunho segue o servidor e a minha continua pendente', (tester) async {
+      await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(1, 'Rua A, 11');
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      final lines = entry(tester).text.split('\n');
+      expect(lines, hasLength(2));
+      expect(lines.first, contains('11'));
+      expect(lines.last, 'Rua C, 3');
+      expect(find.text('A correção da linha 2 não foi salva.'), findsOneWidget);
+      expect(confirmEnabled(tester), isFalse);
+    });
+
+    testWidgets('com uma correção pendente, corrigir outra linha não a apaga', (tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(2, 'Rua C, 31');
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      // Sem await: a chamada só anda com o relógio do teste (settle).
+      unawaited(container(tester).read(addressEntryProvider.notifier).correctLine(1, 'Rua A, 10'));
+      await settle(tester);
+      expect(puts(server), hasLength(1));
+      expect(entry(tester).pendingCorrection?.text, mine);
+    });
+
+    testWidgets('consulta falha e depois mostra 31: conflito, não sucesso', (tester) async {
+      await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(2, 'Rua C, 31');
+      var failGets = true;
+      backend.override = (r) async =>
+          failGets && r.method == 'GET' && r.path == '/api/v1/imports/batch-1' ? problem(503, 'UNAVAILABLE') : null;
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      expect(find.text('Não deu para conferir a lista no servidor.'), findsOneWidget);
+      expect(entry(tester).pendingCorrection?.text, mine);
+      expect(confirmEnabled(tester), isFalse);
+      failGets = false;
+      await tapText(tester, 'Conferir de novo');
+      await settle(tester);
+      expectConflict(tester, server: '31');
+    });
+
+    testWidgets('troca de conta com conflito aberto: nada passa para a outra conta', (tester) async {
+      await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      otherDevice(2, 'Rua C, 31');
+      await editLine(tester, 'Rua C, 3', to: mine);
+      await settle(tester);
+      expectConflict(tester, server: '31');
+      await store.start(const SessionTokens(accessToken: 'b', refreshToken: 'rb'));
+      await tester.pumpAndSettle();
+      expect(entry(tester).pendingCorrection, isNull);
+      expect(entry(tester).hasDraft, isFalse);
+    });
+
+    testWidgets('mudança vista na consulta automática: rascunho acompanha e exige conferir', (tester) async {
+      backend.pollsUntilLocated = 3;
+      var first = true;
+      backend.override = (r) async {
+        if (first && r.method == 'GET' && r.path == '/api/v1/imports/batch-1') {
+          first = false;
+          otherDevice(2, 'Rua C, 31');
+        }
+        return null;
+      };
+      await pumpHome(tester);
+      await pasteAndVerify(tester, 'Rua A, 1\nRua C, 3');
+      await settle(tester, seconds: 12);
+      expect(entry(tester).text, contains('31'));
+      expect(confirmEnabled(tester), isFalse);
+      await tapText(tester, 'Conferi as linhas');
+      expect(confirmEnabled(tester), isTrue);
     });
   });
 

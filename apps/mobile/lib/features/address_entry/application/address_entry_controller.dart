@@ -12,6 +12,7 @@ import '../../routes/application/home_providers.dart';
 import '../../routes/data/routes_repository.dart';
 import '../data/imports_repository.dart';
 import '../domain/address_input.dart';
+import '../domain/correction_match.dart';
 
 /// Etapa da entrada de endereços.
 enum EntryPhase {
@@ -70,10 +71,34 @@ final class NewRouteTarget extends EntryTarget {
 
 /// Correção de linha pedida e ainda não confirmada pelo servidor ('' = tirar a linha).
 class PendingCorrection {
-  const PendingCorrection({required this.lineNo, required this.text});
+  const PendingCorrection({
+    required this.lineNo,
+    required this.text,
+    this.status = PendingStatus.notSaved,
+    this.serverAddress = '',
+  });
 
   final int lineNo;
   final String text;
+  final PendingStatus status;
+
+  /// O que o servidor tem na linha, para a pessoa comparar.
+  final String serverAddress;
+
+  PendingCorrection withStatus(PendingStatus status, {required String serverAddress}) =>
+      PendingCorrection(lineNo: lineNo, text: text, status: status, serverAddress: serverAddress);
+}
+
+/// Situação da linha no servidor em relação à correção pendente.
+enum PendingStatus {
+  /// A linha está como antes: a correção não chegou.
+  notSaved,
+
+  /// A linha tem outro conteúdo (outro aparelho): conflito.
+  changedOnServer,
+
+  /// A linha foi tirada da lista.
+  removedOnServer,
 }
 
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
@@ -430,7 +455,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       final batch = await _imports.retryGeocoding(id);
       if (epoch == _epoch && batch.id == state.batch?.id) {
         state = state.copyWith(retryingLocate: false);
-        _applyBatch(batch);
+        _receive(batch);
       }
     } on ApiFailure catch (failure) {
       if (epoch == _epoch) {
@@ -448,12 +473,19 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     final batch = state.batch;
     final lineNos = state.lineNos;
     final index = lineNos?.indexOf(lineNo) ?? -1;
-    if (batch?.id == null || lineNos == null || index < 0 || state.busy || state.retryingLocate) {
+    final pending = state.pendingCorrection;
+    // Repetir a correção pendente pode trazer de volta uma linha tirada em outro aparelho.
+    final retry = pending != null && pending.lineNo == lineNo && pending.text == text;
+    if (batch?.id == null || lineNos == null || (index < 0 && !retry) || state.busy || state.retryingLocate) {
+      return;
+    }
+    // Uma correção pendente por vez: outra linha só depois de decidir sobre ela.
+    if (pending != null && pending.lineNo != lineNo) {
       return;
     }
     final clean = text.trim();
     final draft = state.preview.lines.map((l) => l.text).toList();
-    if (index >= draft.length || clean == draft[index]) {
+    if (!retry && (index >= draft.length || clean == draft[index])) {
       return;
     }
     _stopPolling();
@@ -468,7 +500,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         return;
       }
       final nos = [...lineNos];
-      if (clean.isEmpty) {
+      if (index < 0) {
+        final at = nos.where((n) => n < lineNo).length;
+        draft.insert(at, clean);
+        nos.insert(at, lineNo);
+      } else if (clean.isEmpty) {
         draft.removeAt(index);
         nos.removeAt(index);
       } else {
@@ -492,7 +528,12 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       }
       state = state.copyWith(
         correcting: false,
-        pendingCorrection: PendingCorrection(lineNo: lineNo, text: clean),
+        pendingCorrection: PendingCorrection(
+          lineNo: lineNo,
+          text: clean,
+          status: pending?.status ?? PendingStatus.notSaved,
+          serverAddress: pending?.serverAddress ?? '',
+        ),
         sync: BatchSync.checking,
       );
       await _resync(epoch);
@@ -508,6 +549,13 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     await correctLine(pending.lineNo, pending.text);
   }
 
+  /// Desiste da correção pendente: fica o que o servidor tem (o rascunho já mostra isso).
+  void discardPendingCorrection() {
+    if (state.pendingCorrection != null && state.sync == BatchSync.inSync && !state.busy) {
+      state = state.copyWith(clearPending: true);
+    }
+  }
+
   /// "Conferir de novo": consulta o mesmo lote depois de uma falha na conferência.
   Future<void> resyncBatch() async {
     if (state.batch?.id == null || state.sync == BatchSync.checking || state.busy) {
@@ -517,9 +565,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     await _resync(_epoch);
   }
 
-  /// A pessoa conferiu as linhas atualizadas.
+  /// A pessoa conferiu as linhas atualizadas. Não resolve uma correção pendente: essa pede decisão própria.
   void acknowledgeReview() {
-    if (state.sync == BatchSync.inSync) {
+    if (state.sync == BatchSync.inSync && state.pendingCorrection == null) {
       state = state.copyWith(reviewAgain: false);
     }
   }
@@ -544,62 +592,75 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
   }
 
-  /// Ajusta o rascunho ao lote do servidor: linhas tiradas lá saem daqui (e nunca voltam), uma correção pendente que
-  /// o servidor gravou entra no rascunho, e a que não gravou continua pendente. Exige nova conferência.
+  /// Refaz o rascunho a partir do lote do servidor (CTO REVIEW 012-R1, item 2): linha sem mudança mantém o texto da
+  /// pessoa; linha mudada, tirada ou devolvida em outro aparelho segue o servidor. A correção pendente só é dada como
+  /// salva se o conteúdo do servidor for o dela; senão continua guardada e a pessoa decide. Exige nova conferência.
   void _reconcile(BatchResponse fresh) {
-    final old = state.batch!;
-    final pending = state.pendingCorrection;
-    final oldLines = {for (final l in old.lines ?? const <LineResponse>[]) l.lineNo: l};
+    final oldLines = {for (final l in state.batch?.lines ?? const <LineResponse>[]) l.lineNo: l};
     final freshLines = {for (final l in fresh.lines ?? const <LineResponse>[]) l.lineNo: l};
-    final draft = state.preview.lines.map((l) => l.text).toList();
-    final nos = [...?state.lineNos];
-    for (var i = nos.length - 1; i >= 0; i--) {
-      final line = freshLines[nos[i]];
-      if (line == null || line.resolution == LineResponseResolution.ignored) {
-        if (i < draft.length) {
-          draft.removeAt(i);
-        }
-        nos.removeAt(i);
-      }
-    }
-    var applied = false;
+    var pending = state.pendingCorrection;
+    var saved = false;
     if (pending != null) {
       final now = freshLines[pending.lineNo];
-      if (pending.text.isEmpty) {
-        applied = now == null || now.resolution == LineResponseResolution.ignored;
-      } else {
-        final before = oldLines[pending.lineNo];
-        applied =
-            now != null &&
-            now.resolution == LineResponseResolution.fixed &&
-            (before?.resolution != LineResponseResolution.fixed || !_sameFields(before?.fields, now.fields));
-        final i = nos.indexOf(pending.lineNo);
-        if (applied && i >= 0 && i < draft.length) {
-          draft[i] = pending.text;
-        }
-      }
+      final removed = now == null || now.resolution == LineResponseResolution.ignored;
+      final changed = lineChanged(oldLines[pending.lineNo], now);
+      saved = pending.text.isEmpty
+          ? removed
+          : !removed && (changed || pending.status != PendingStatus.notSaved) && sameAddress(pending.text, now.fields);
+      pending = pending.withStatus(
+        removed
+            ? PendingStatus.removedOnServer
+            : changed || pending.status != PendingStatus.notSaved
+            ? PendingStatus.changedOnServer
+            : PendingStatus.notSaved,
+        serverAddress: shortAddress(now?.fields),
+      );
     }
-    final active = (fresh.lines ?? const <LineResponse>[]).where((l) => l.resolution != LineResponseResolution.ignored);
+    final lineNos = state.lineNos;
+    if (lineNos != null) {
+      final draft = state.preview.lines.map((l) => l.text).toList();
+      final texts = <String>[];
+      final nos = <int>[];
+      for (final line in fresh.lines ?? const <LineResponse>[]) {
+        final no = line.lineNo;
+        if (no == null || line.resolution == LineResponseResolution.ignored) {
+          continue;
+        }
+        final i = lineNos.indexOf(no);
+        nos.add(no);
+        texts.add(
+          saved && no == pending!.lineNo
+              ? pending.text
+              : i >= 0 && i < draft.length && !lineChanged(oldLines[no], line)
+              ? draft[i]
+              : lineText(line),
+        );
+      }
+      state = state.copyWith(text: texts.join('\n'), lineNos: nos);
+    }
     state = state.copyWith(
-      text: draft.join('\n'),
-      // Sem correspondência linha a linha, a correção no mesmo lote fica indisponível (resta corrigir pelo texto).
-      lineNos: active.length == nos.length && draft.length == nos.length ? nos : const [],
       sync: BatchSync.inSync,
       reviewAgain: true,
-      clearPending: applied || pending == null,
+      pendingCorrection: pending,
+      clearPending: saved || pending == null,
     );
     _applyBatch(fresh);
   }
 
-  static bool _sameFields(Fields? a, Fields? b) =>
-      a?.street == b?.street &&
-      a?.number == b?.number &&
-      a?.complement == b?.complement &&
-      a?.district == b?.district &&
-      a?.city == b?.city &&
-      a?.state == b?.state &&
-      a?.postalCode == b?.postalCode &&
-      a?.parcelId == b?.parcelId;
+  /// Recebe uma consulta do lote: se o conteúdo mudou desde a última resposta (outro aparelho) ou a cópia local ainda
+  /// não tinha sido conferida, o rascunho é refeito; senão, só a localização andou.
+  void _receive(BatchResponse fresh) {
+    final old = {for (final l in state.batch?.lines ?? const <LineResponse>[]) l.lineNo: l};
+    final lines = fresh.lines ?? const <LineResponse>[];
+    if (state.sync != BatchSync.inSync ||
+        old.length != lines.length ||
+        lines.any((l) => lineChanged(old[l.lineNo], l))) {
+      _syncSeq++;
+      _reconcile(fresh);
+    } else {
+      _applyBatch(fresh);
+    }
+  }
 
   void _applyBatch(BatchResponse batch) {
     final pending = isLocating(batch);
@@ -643,7 +704,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       if (epoch != _epoch || batch.id != state.batch?.id || state.correcting) {
         return;
       }
-      _applyBatch(batch);
+      _receive(batch);
     } on ApiFailure catch (failure) {
       if (epoch != _epoch || failure is CancelledFailure) {
         return;
