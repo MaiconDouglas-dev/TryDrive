@@ -92,3 +92,19 @@ carregado sob demanda.
   podem ter colunas, códigos de barras e abreviações não cobertos: falta amostra real autorizada.
 - Não há "confiança numérica" exibida (a revisão pediu para não inventar). As dúvidas são qualitativas: número, CEP
   incompleto ou ausente, cidade/UF ausentes.
+
+## Repetição após a revisão de código (2026-12-23)
+
+Mesmas etiquetas, 3 leituras cada, com o parser e a ordenação nativa corrigidos:
+
+| Etiqueta | iOS | Android |
+|---|---|---|
+| limpa, 8°, desfocada, S/N com CEP incompleto | 7/7 | 7/7 |
+| girada 90° | **7/7** (antes 6/7) | 7/7 |
+| pouca luz | 7/7 | 6/7 (CEP) |
+| ilegível, dois endereços | correto | correto |
+| tempo | 426–494 ms (837 ms na 1ª) | 16–57 ms (262 ms na 1ª) |
+
+O bairro perdido no iOS a 90° vinha da tolerância entre linhas, medida pela caixa do texto: com a etiqueta girada, ela
+virava o comprimento da linha. O benchmark não tinha pego os erros do parser porque as etiquetas eram bem formatadas;
+os formatos que falhavam agora estão em `test/features/label_scan/label_regressions_test.dart`.

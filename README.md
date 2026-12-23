@@ -68,7 +68,9 @@ a rota, lembra as particularidades de cada endereço e, mais adiante, mostra o l
 
 | Data | Ciclo | O que mudou | Commits |
 |---|---|---|---|
-| 2026-12-18 | 3.2.2 | Documentação da CTO REVIEW 012: handoff com as reproduções da etapa A, benchmark do OCR no aparelho, backlog, roadmap, contratos e modelo de ameaças | `docs: CTO REVIEW 012…` (o hash muda no próprio commit) |
+| 2026-12-23 | 3.2.2-R1 | Documentação das correções da leitura de etiqueta: handoff, benchmark repetido, backlog e modelo de ameaças | `docs: correções da leitura de etiqueta…` (o hash muda no próprio commit) |
+| 2026-12-23 | 3.2.2-R1 | App: a leitura de etiqueta não monta mais endereço errado em silêncio (remetente como destino, rua numerada, CEP trocado, nome no bairro), lê formatos comuns em uma linha, pede a câmera uma vez só e apaga fotos esquecidas ao iniciar | `15f0344` |
+| 2026-12-18 | 3.2.2 | Documentação da CTO REVIEW 012: handoff com as reproduções da etapa A, benchmark do OCR no aparelho, backlog, roadmap, contratos e modelo de ameaças | `2204da6` |
 | 2026-12-18 | 3.2.2 | App: "Ler etiqueta" — câmera e leitura de texto no próprio aparelho (ML Kit no Android, Vision no iOS), foto apagada logo após a leitura, conferência com Adicionar/Editar/Ler novamente; nada é enviado antes de "Verificar endereços" | `401425d` |
 | 2026-12-18 | 3.2.1-A | App: a conferência só confirma o que a pessoa revisou (resposta perdida ou conflito consulta o mesmo lote e pede nova conferência), lote vazio mostra estado vazio, paradas contadas certo e rota sumida exige nova escolha | `efeb513` |
 | 2026-12-18 | 3.2.1-A | Backend: lote com todas as linhas tiradas não fica pronto nem é associado (`NO_ACTIVE_LINES`) | `1d0d63c` |

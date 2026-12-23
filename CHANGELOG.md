@@ -4,6 +4,15 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Fixed (revisão de código do 3.2.2, 2026-12-23)
+- Leitura de etiqueta: o remetente não é mais sugerido quando o destinatário marcado não foi lido ou quando as colunas
+  se misturam; "Rua 10, 250" e "Rodovia BR 101, 500" mantêm o número no nome da via; outro número de 8 dígitos não
+  substitui o CEP; "A/C Fulano" e observações são descartados; bairro ambíguo fica vazio, com aviso.
+- Lidos agora: endereço inteiro em uma linha, "Bairro: … Cidade: … UF: …" juntos, "Cidade UF" sem traço, CEP
+  `01.310-100`, estado por extenso e "R FLORES, 123" sem ponto.
+- O diálogo de permissão não faz a câmera ser pedida de novo; "Adicionar" bloqueado diz o que fazer.
+- Ordenação das linhas por fileiras (Android: sem o comparador que podia lançar exceção; iOS: em pixels).
+- Fotos de leituras interrompidas são apagadas também ao iniciar o app.
 ### Added (ciclo 3.2.2, CTO REVIEW 012 etapa B, 2026-12-18)
 - "Ler etiqueta": câmera pedida só após o toque; OCR no aparelho por canal próprio (ML Kit embutido no Android, Vision
   `pt-BR` no iOS), linhas na ordem da direção do texto; foto apagada após a leitura e resíduos limpos ao abrir; parser
