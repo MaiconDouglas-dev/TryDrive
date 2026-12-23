@@ -123,7 +123,7 @@ delivery-intelligence/
 ├── infrastructure/
 │   ├── docker/               # Fase 1 (compose de dev)
 │   └── routing/              # Fase 2 (scripts OSRM; dados .osm.pbf ignorados no git)
-├── docs/ (product, architecture, api, research, security, adr, tooling, handoff)
+├── docs/ (product, architecture, api, research, security, adr, tooling, handoff, history)
 ├── tests/benchmarks/         # Fase 2 (datasets sintéticos + resultados)
 ├── CLAUDE.md, README.md, CHANGELOG.md, .mcp.json, .env.example, .gitignore
 └── docker-compose.yml        # Fase 1

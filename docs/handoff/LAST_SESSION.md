@@ -1,6 +1,7 @@
 # HANDOFF — CHATGPT CTO · CTO REVIEW 012-R1 (pendências)
 
-_Sessão de 2026-12-23 · Branch local `fix/pendencias-012-r1`, a partir da `main` em `261386e` · **sem push**. Handoff
+_Sessão de 2026-12-23 · Branch `fix/pendencias-012-r1`, a partir da `main` em `261386e` · **na `main` em `895592a`**, com o
+`mobile-ci` verde (382 testes); o relatório abaixo foi escrito antes do merge. Handoff
 anterior: `SESSION_2026-12-23_LEITURA_ETIQUETA_R1.md`. O ciclo 3.2.3 **não** foi iniciado._
 
 Backend, API e contrato não mudaram. Única dependência nova: JUnit 4.13.2, só nos testes do Android.
@@ -47,7 +48,7 @@ Reprodução antes de corrigir, no código de `261386e`:
 (*) O caso da consulta automática foi refeito depois, porque o primeiro cenário não exercitava a consulta. A versão
 final foi confirmada reativando o comportamento antigo: falha sem a correção e passa com ela.
 
-Execuções **locais** (o CI ainda não rodou nesta branch):
+Execuções **locais** (feitas antes do merge; depois dele o `mobile-ci` passou com os mesmos 382 testes):
 
 | Verificação | Resultado |
 |---|---|

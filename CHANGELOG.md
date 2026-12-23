@@ -4,6 +4,8 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 Versionamento semântico será adotado a partir da primeira release.
 
 ## [Unreleased]
+### Changed (documentação, 2026-12-23)
+- Histórico de alterações movido do README para `docs/history/`, um arquivo por mês; README reescrito e atualizado.
 ### Fixed (CTO REVIEW 012-R1, 2026-12-23)
 - Etiqueta: documento, telefone, e-mail, nome e observação saem de qualquer ponto da linha; trecho não identificado
   (bairro ou nome) exige decisão antes de "Adicionar à lista".
