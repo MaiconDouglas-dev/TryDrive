@@ -69,15 +69,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const HomeScreen())),
       GoRoute(
         path: AppRoutes.entryForm,
-        pageBuilder: (context, state) => _page(
-          context,
-          state,
-          switch (state.extra) {
-            final ScanFormRequest request => AddressFormScreen(initial: request.initial, forScan: true),
-            final AddressInput initial => AddressFormScreen(initial: initial),
-            _ => const AddressFormScreen(),
-          },
-        ),
+        pageBuilder: (context, state) => _page(context, state, switch (state.extra) {
+          final ScanFormRequest request => AddressFormScreen(initial: request.initial, forScan: true),
+          final AddressInput initial => AddressFormScreen(initial: initial),
+          _ => const AddressFormScreen(),
+        }),
       ),
       GoRoute(
         path: AppRoutes.entryLabel,
