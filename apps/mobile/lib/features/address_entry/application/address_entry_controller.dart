@@ -178,7 +178,7 @@ class AddressEntryState {
     this.targetInvalidated = false,
     this.decision,
     this.decisionNotice,
-    this.snapFlagged = const {},
+    this.snapFlags = const {},
     this.outcome,
   });
 
@@ -235,8 +235,9 @@ class AddressEntryState {
   final LineDecision? decision;
   final DecisionNotice? decisionNotice;
 
-  /// Linhas cujo local escolhido o servidor aceitou com o aviso `SNAP_FLAG` (longe da rua).
-  final Set<int> snapFlagged;
+  /// Escolhas de local que o servidor aceitou com o aviso `SNAP_FLAG` (longe da rua), por linha. O aviso é do ponto
+  /// escolhido: vale só enquanto ele for o local da linha ([snapFlagged]).
+  final Map<int, ChooseCandidate> snapFlags;
   final CommitOutcome? outcome;
 
   DraftPreview get preview => DraftPreview.of(text);
@@ -247,6 +248,14 @@ class AddressEntryState {
   /// O lote pode já ter sido usado (CTO REVIEW 013-R1): lote, linhas e destino ficam como estão até haver evidência do
   /// servidor ou descarte explícito. Vale para toda entrada: edição, colagem, digitação e leitura.
   bool get commitLocked => commitUncertain || linkedRoute != null;
+
+  /// Lote, linhas, destino e intenção não podem mudar agora (CTO REVIEW 014-A-R1): o lote pode já estar numa rota, ou
+  /// uma decisão foi pedida e o servidor ainda não mostrou o resultado. Só a consulta ao mesmo lote
+  /// ([AddressEntryController.resyncBatch]) ou o descarte explícito liberam. Vale para toda entrada.
+  bool get draftLocked => commitLocked || decision != null;
+
+  /// O ponto atual da linha é o que o servidor avisou estar longe da rua?
+  bool snapFlagged(LineResponse line) => snapFlags[line.lineNo]?.appliedTo(line) ?? false;
 
   /// Linhas do lote que viram encomenda.
   int get activeLines =>
@@ -260,8 +269,7 @@ class AddressEntryState {
       sync == BatchSync.inSync &&
       !reviewAgain &&
       pendingCorrection == null &&
-      decision == null &&
-      !commitLocked &&
+      !draftLocked &&
       !correcting;
 
   /// Dá para escolher local, aceitar, confirmar ou separar: uma operação por vez, sobre a cópia do servidor.
@@ -269,25 +277,19 @@ class AddressEntryState {
       phase == EntryPhase.reviewed &&
       batch?.id != null &&
       !busy &&
-      !commitLocked &&
+      !draftLocked &&
       sync == BatchSync.inSync &&
       pendingCorrection == null &&
-      decision == null &&
       !retryingLocate;
 
   /// Leituras de etiqueta podem entrar no rascunho (CTO REVIEW 013): nenhum pedido em curso, correção pendente ou
   /// resultado incerto que a mudança do texto apagaria.
   bool get acceptsScans =>
-      !busy &&
-      pendingCorrection == null &&
-      decision == null &&
-      sync == BatchSync.inSync &&
-      !createUncertain &&
-      !commitLocked;
+      !busy && pendingCorrection == null && sync == BatchSync.inSync && !createUncertain && !draftLocked;
 
   /// Dá para corrigir linhas no mesmo lote (o rascunho corresponde ao lote linha a linha).
   bool get canCorrectInBatch =>
-      !commitLocked &&
+      !draftLocked &&
       batch?.id != null &&
       lineNos != null &&
       (phase == EntryPhase.reviewed || phase == EntryPhase.verifying);
@@ -318,7 +320,7 @@ class AddressEntryState {
     bool clearDecision = false,
     DecisionNotice? decisionNotice,
     bool clearNotice = false,
-    Set<int>? snapFlagged,
+    Map<int, ChooseCandidate>? snapFlags,
     CommitOutcome? outcome,
     bool clearOutcome = false,
   }) => AddressEntryState(
@@ -341,7 +343,7 @@ class AddressEntryState {
     targetInvalidated: targetInvalidated ?? this.targetInvalidated,
     decision: clearBatch || clearDecision ? null : decision ?? this.decision,
     decisionNotice: clearBatch || clearNotice ? null : decisionNotice ?? this.decisionNotice,
-    snapFlagged: clearBatch ? const {} : snapFlagged ?? this.snapFlagged,
+    snapFlags: clearBatch ? const {} : snapFlags ?? this.snapFlags,
     outcome: clearOutcome ? null : outcome ?? this.outcome,
   );
 }
@@ -398,9 +400,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   // ---- rascunho (só no aparelho) ----
 
   /// Troca o texto inteiro. Se havia um lote verificado de outro texto, ele deixa de valer; se ele pode já ter sido
-  /// usado, nada muda.
+  /// usado ou há uma decisão sem resultado, nada muda.
   void setText(String text) {
-    if (state.busy || state.commitLocked || text == state.text) {
+    if (state.busy || state.draftLocked || text == state.text) {
       return;
     }
     _invalidateBatch();
@@ -448,7 +450,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   /// Escolhe uma rota existente como destino.
   void chooseExisting(String routeId) {
-    if (state.busy || state.commitLocked) {
+    if (state.busy || state.draftLocked) {
       return;
     }
     state = state.copyWith(
@@ -463,7 +465,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// Escolhe criar uma rota nova no dia [day]. Repetir a escolha já feita mantém a mesma intenção (e a mesma chave);
   /// sair dela e voltar começa outra.
   void chooseNew(DateTime day) {
-    if (state.busy || state.commitLocked) {
+    if (state.busy || state.draftLocked) {
       return;
     }
     final current = state.target;
@@ -481,7 +483,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   /// Esquece o destino (ele deixou de valer: rota sumiu ou o dia mudou).
   void clearTarget() {
-    if (state.busy || state.commitLocked || (state.target == null && !state.targetInvalidated)) {
+    if (state.busy || state.draftLocked || (state.target == null && !state.targetInvalidated)) {
       return;
     }
     state = state.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: false);
@@ -498,7 +500,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// Envia as linhas úteis em `POST /imports` e passa a acompanhar a localização.
   Future<void> submit() async {
     final preview = state.preview;
-    if (state.busy || state.commitLocked || !preview.canSubmit) {
+    if (state.busy || state.draftLocked || !preview.canSubmit) {
       return;
     }
     _invalidateBatch();
@@ -538,6 +540,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     if (state.commitUncertain) {
       return checkCommit();
     }
+    if (state.decision != null) {
+      return resyncBatch();
+    }
     _stopPolling();
     _attempt = 0;
     _pollStarted = DateTime.now();
@@ -549,7 +554,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// vale para o mesmo lote e a mesma etapa.
   Future<void> retryGeocoding() async {
     final id = state.batch?.id;
-    if (id == null || state.busy || state.commitLocked || state.retryingLocate) {
+    if (id == null || state.busy || state.draftLocked || state.retryingLocate) {
       return;
     }
     final epoch = _epoch;
@@ -587,7 +592,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         lineNos == null ||
         (index < 0 && !retry) ||
         state.busy ||
-        state.commitLocked ||
+        state.draftLocked ||
         state.retryingLocate) {
       return;
     }
@@ -695,11 +700,14 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       return;
     }
     final epoch = _epoch;
-    await _decide(ChooseCandidate(lineNo, candidate), (batch) async {
+    final choice = ChooseCandidate(lineNo, candidate);
+    await _decide(choice, (batch) async {
       final located = await _imports.chooseCandidate(batch.id!, lineNo, rank, version: batch.version);
       if (epoch == _epoch) {
         final flagged = located.warnings?.contains('SNAP_FLAG') ?? false;
-        state = state.copyWith(snapFlagged: {...state.snapFlagged.where((n) => n != lineNo), if (flagged) lineNo});
+        state = state.copyWith(
+          snapFlags: {...state.snapFlags, lineNo: choice}..removeWhere((n, _) => n == lineNo && !flagged),
+        );
       }
       return null;
     });
@@ -969,6 +977,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       batch: batch,
       phase: pending ? EntryPhase.verifying : EntryPhase.reviewed,
       clearFailure: true,
+      // Local mudou, linha retirada ou sendo localizada de novo: o aviso do ponto anterior não volta.
+      snapFlags: {
+        for (final MapEntry(key: no, value: choice) in state.snapFlags.entries)
+          if (choice.appliedTo(lineOf(batch, no))) no: choice,
+      },
     );
     if (pending) {
       _pollStarted ??= DateTime.now();

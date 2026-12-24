@@ -8,6 +8,7 @@ import '../../../core/design/design.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/address_entry_controller.dart';
 import '../domain/address_input.dart';
+import 'entry_messages.dart';
 import 'pending_review_notice.dart';
 
 /// Lista colada (RF-04.2): uma linha por endereço. O texto fica no rascunho em memória a cada alteração, então voltar,
@@ -69,10 +70,10 @@ class _PasteScreenState extends ConsumerState<PasteScreen> {
         setState(() => _text.text = text);
       }
     });
-    if (state.commitLocked) {
+    if (state.draftLocked) {
       return Scaffold(
         appBar: AppBar(title: Text(l10n.entryPasteTitle)),
-        body: SafeArea(top: false, child: PendingReviewNotice(message: l10n.entryLocked)),
+        body: SafeArea(top: false, child: PendingReviewNotice(message: lockedMessage(l10n, state))),
       );
     }
     final preview = DraftPreview.of(_text.text);

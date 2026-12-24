@@ -616,6 +616,8 @@
   "@entryLinked": { "placeholders": { "route": { "type": "String" } } },
   "entryLinkedUnnamed": "Esta lista já está em uma rota. Nada foi adicionado de novo.",
   "entryLinkedClose": "Encerrar esta lista",
+  "entryDecisionLocked": "O app ainda não sabe se a última escolha foi salva. Confira a lista antes de adicionar ou mudar endereços.",
+  "entryDiscardDecisionBody": "O app ainda não sabe se a última escolha foi salva. Se você descartar, os endereços em conferência serão apagados deste aparelho.",
   "entryLocked": "A lista anterior pode já estar em uma rota. Confira antes de adicionar ou mudar endereços.",
   "entryDiscardUncertainBody": "Esta lista pode já estar na rota. Se você descartar e enviar os mesmos endereços de novo, as entregas podem ficar duplicadas.",
   "reviewSearch": "Buscar rua ou número",

@@ -44,7 +44,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       state.activeLines > 0 &&
       state.sync != BatchSync.failed &&
       state.pendingCorrection == null &&
-      !state.commitLocked;
+      !state.draftLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -443,7 +443,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         TdPrimaryButton(
           label: l10n.entryAddAddresses,
           icon: Icons.add,
-          onPressed: committing ? null : () => context.pushReplacement(AppRoutes.entryPaste),
+          onPressed: committing || state.draftLocked ? null : () => context.pushReplacement(AppRoutes.entryPaste),
         ),
       ] else if (ready)
         TdInlineMessage.success(l10n.entryReadyTitle)
@@ -475,7 +475,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
           label: l10n.entryRetryLocate,
           icon: Icons.refresh,
           loading: state.retryingLocate,
-          onPressed: committing || state.retryingLocate || state.correcting ? null : entry.retryGeocoding,
+          onPressed: committing || state.draftLocked || state.retryingLocate || state.correcting
+              ? null
+              : entry.retryGeocoding,
         ),
         const SizedBox(height: TdSpace.sm),
       ],
@@ -483,7 +485,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       if (!empty) ...[
         TdTextButton(
           label: l10n.entryFixInText,
-          onPressed: committing ? null : () => context.pushReplacement(AppRoutes.entryPaste),
+          onPressed: committing || state.draftLocked ? null : () => context.pushReplacement(AppRoutes.entryPaste),
         ),
         if (lines.any(_decided))
           Text(
@@ -702,12 +704,14 @@ class _ConfirmSection extends ConsumerWidget {
                   title: route.name ?? '',
                   subtitle: routeSubtitleShort(l10n, route),
                   selected: selectedId == route.id,
-                  onTap: committing || route.id == null ? null : () => entry.chooseExisting(route.id!),
+                  onTap: committing || state.draftLocked || route.id == null
+                      ? null
+                      : () => entry.chooseExisting(route.id!),
                 ),
               TdChoiceTile(
                 title: l10n.entryTargetNew,
                 selected: selectedNew,
-                onTap: committing ? null : () => entry.chooseNew(day),
+                onTap: committing || state.draftLocked ? null : () => entry.chooseNew(day),
               ),
             ],
           ),
@@ -787,8 +791,7 @@ List<Widget> _lineRows(
       linePlace(l10n, line),
       ?geoMessage(l10n, line.geo?.status),
       for (final issue in line.issues ?? const <Issue>[]) issueMessage(l10n, issue.code),
-      if (state.snapFlagged.contains(line.lineNo) || (line.geo?.reasons?.contains('SNAP_FLAG') ?? false))
-        l10n.reasonSnapFlag,
+      if (state.snapFlagged(line) || (line.geo?.reasons?.contains('SNAP_FLAG') ?? false)) l10n.reasonSnapFlag,
       if (line.standalone == true)
         l10n.reviewStandalone
       else if (members > 1)

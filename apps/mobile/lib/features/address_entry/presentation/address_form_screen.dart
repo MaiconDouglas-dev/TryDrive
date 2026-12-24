@@ -119,10 +119,13 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
       ref.listen(sessionGenerationProvider, (_, _) => context.go(AppRoutes.home));
     }
     // O que foi digitado fica no formulário e reaparece quando a pendência acabar.
-    if (!widget.forScan && ref.watch(addressEntryProvider.select((s) => s.commitLocked))) {
+    if (!widget.forScan && ref.watch(addressEntryProvider.select((s) => s.draftLocked))) {
       return Scaffold(
         appBar: AppBar(title: Text(l10n.entryFormTitle)),
-        body: SafeArea(top: false, child: PendingReviewNotice(message: l10n.entryLocked)),
+        body: SafeArea(
+          top: false,
+          child: PendingReviewNotice(message: lockedMessage(l10n, ref.read(addressEntryProvider))),
+        ),
       );
     }
     final busy = ref.watch(addressEntryProvider.select((s) => s.busy));

@@ -113,6 +113,10 @@ String? reasonMessage(AppLocalizations l10n, String reason) => switch (reason) {
   _ => l10n.reasonUnknown,
 };
 
+/// Por que o rascunho não pode mudar agora ([AddressEntryState.draftLocked]).
+String lockedMessage(AppLocalizations l10n, AddressEntryState state) =>
+    state.commitLocked ? l10n.entryLocked : l10n.entryDecisionLocked;
+
 String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (notice) {
   DecisionNotice.saved => l10n.reviewNoticeSaved,
   DecisionNotice.notSaved => l10n.reviewNoticeNotSaved,

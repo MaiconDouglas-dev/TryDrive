@@ -466,6 +466,272 @@ void main() {
     }
   });
 
+  // CTO REVIEW 014-A-R1, item 1: a gravação foi pedida e a consulta que diria o resultado falhou.
+  group('decisão em dúvida', () {
+    setUp(() {
+      backend
+        ..finalGeo = ((no) => no == 1 ? 'AMBIGUOUS' : 'LOCATED')
+        ..candidates = {
+          1: [candidate(0, 'RUA A', number: 1, cep: '01000000'), candidate(1, 'RUA A', number: 1, cep: '02000000')],
+        };
+    });
+
+    bool isBatchGet(RequestOptions r) => r.method == 'GET' && r.path == '/api/v1/imports/batch-1';
+
+    /// Escolhe o local da linha 1; a consulta falha. [saved]: o servidor gravou (só a resposta se perdeu, se for o caso).
+    Future<void> doubt(WidgetTester tester, {bool saved = true}) async {
+      await review(tester, 'Rua A, 1\nRua B, 2');
+      entry(tester).chooseNew(DateTime(2026, 12, 17));
+      await tester.pump();
+      backend.override = (r) async {
+        if (r.method == 'PUT' && !saved) {
+          throw lost(r);
+        }
+        return isBatchGet(r) ? problem(503, 'UNAVAILABLE') : null;
+      };
+      await run(tester, entry(tester).chooseCandidate(1, lineOf(state(tester).batch, 1)!.geo!.candidates!.first));
+      expect(state(tester).sync, BatchSync.failed);
+      expect(state(tester).decision, isA<ChooseCandidate>());
+    }
+
+    /// Lote, versão, linhas, destino e intenção.
+    Object kept(WidgetTester tester) {
+      final s = state(tester);
+      return (s.batch, s.batch?.version, s.text, s.lineNos?.join(','), s.target, s.decision, s.sync, s.phase);
+    }
+
+    final attempts = <String, FutureOr<void> Function(AddressEntryController c)>{
+      'corrigir a linha': (c) => c.correctLine(1, 'Rua X, 9'),
+      'corrigir outra linha': (c) => c.correctLine(2, 'Rua X, 9'),
+      'remover a linha': (c) => c.correctLine(1, ''),
+      'remover outra linha': (c) => c.correctLine(2, ''),
+      'editar o texto inteiro ou colar': (c) => c.setText('Rua Nova, 1'),
+      'trocar uma linha do rascunho': (c) => c.replaceLine(1, 'Rua Nova, 1'),
+      'digitar um endereço': (c) => c.appendLine('Rua Nova, 1'),
+      'ler etiqueta': (c) => c.appendScanned(['Rua Nova, 1']),
+      'escolher rota existente': (c) => c.chooseExisting('route-9'),
+      'escolher rota nova': (c) => c.chooseNew(DateTime(2026, 12, 18)),
+      'esquecer o destino': (c) => c.clearTarget(),
+      'reenviar a lista': (c) => c.submit(),
+      'repetir a localização': (c) => c.retryGeocoding(),
+      'confirmar': (c) => c.confirm(DateTime(2026, 12, 17)),
+    };
+    for (final MapEntry(key: name, value: attempt) in attempts.entries) {
+      testWidgets('$name: nada muda e nada é enviado', (tester) async {
+        await doubt(tester);
+        final (before, sent) = (kept(tester), server.requests.length);
+        await run(tester, Future.sync(() => attempt(entry(tester))));
+        expect(kept(tester), before);
+        expect(server.requests.length, sent);
+      });
+    }
+
+    testWidgets('tela: linhas e texto não abrem edição; colar, digitar e ler levam à conferência', (tester) async {
+      await doubt(tester);
+      for (final text in ['Rua A, 1', 'Rua B, 2']) {
+        await reveal(tester, find.text(text));
+        await tapOn(tester, find.text(text));
+        expect(find.byType(Dialog), findsNothing);
+        expect(find.byType(LineReviewSheet), findsNothing);
+      }
+      await reveal(tester, find.text('Corrigir no texto'));
+      await tapOn(tester, find.text('Corrigir no texto'));
+      expect(find.text('Conferir endereços'), findsOneWidget, reason: 'continua na conferência');
+      final before = kept(tester);
+      for (final path in [AppRoutes.entryPaste, AppRoutes.entryForm, AppRoutes.entryLabel]) {
+        unawaited(container(tester).read(routerProvider).push(path));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing, reason: path);
+        expect(find.textContaining('pode já estar em uma rota'), findsNothing, reason: 'não é essa a dúvida');
+        await tapOn(tester, find.text('Revisar lista').last);
+        expect(find.text('Conferir de novo'), findsOneWidget, reason: path);
+      }
+      expect(kept(tester), before);
+    });
+
+    testWidgets('"Conferir de novo": uma consulta por toque, falha de novo e recupera', (tester) async {
+      await doubt(tester);
+      final before = kept(tester);
+      var count = server.requests.length;
+      for (var i = 0; i < 2; i++) {
+        await reveal(tester, find.text('Conferir de novo'));
+        await tapOn(tester, find.text('Conferir de novo'));
+        expect(server.requests.length, ++count);
+        expect(isBatchGet(server.requests.last), isTrue);
+        expect(kept(tester), before);
+      }
+      backend.override = null;
+      final c = entry(tester);
+      await run(tester, Future.wait([c.resyncBatch(), c.resyncBatch()]));
+      expect(server.requests.length, ++count, reason: 'toque duplo: uma consulta');
+      expect(state(tester).decisionNotice, DecisionNotice.saved);
+      expect(state(tester).decision, isNull);
+      expect(state(tester).reviewAgain, isTrue);
+      expect(puts().map(body), [
+        {'candidateRank': 0, 'remember': false, 'version': 0},
+      ]);
+      expect(creates(), hasLength(1));
+
+      // Segue normalmente, sobre a versão do servidor.
+      c.acknowledgeReview();
+      expect(state(tester).confirmable, isTrue);
+      await run(tester, c.correctLine(2, 'Rua B, 20'));
+      expect(body(puts().last), containsPair('version', 1));
+      c.setText('Rua Nova, 1');
+      expect(state(tester).text, 'Rua Nova, 1');
+    });
+
+    testWidgets('perdida antes de gravar: a recuperação avisa e não reenvia', (tester) async {
+      await doubt(tester, saved: false);
+      final before = kept(tester);
+      await run(tester, entry(tester).correctLine(1, ''));
+      entry(tester).setText('Rua Nova, 1');
+      expect(kept(tester), before);
+      backend.override = null;
+      await run(tester, entry(tester).resyncBatch());
+      expect(state(tester).decisionNotice, DecisionNotice.notSaved);
+      expect(needsLocation(lineOf(state(tester).batch, 1)!), isTrue);
+      expect(state(tester).text, 'Rua A, 1\nRua B, 2');
+      expect(state(tester).canDecide, isTrue);
+      expect(puts(), hasLength(1));
+      expect(creates(), hasLength(1));
+    });
+
+    testWidgets('sair e voltar mantém; descartar avisa e só então apaga', (tester) async {
+      await doubt(tester);
+      final before = kept(tester);
+      container(tester).read(routerProvider).go(AppRoutes.home);
+      await settle(tester);
+      expect(kept(tester), before);
+      unawaited(container(tester).read(routerProvider).push(AppRoutes.entryReview));
+      await tester.pumpAndSettle();
+      await tapOn(tester, find.byTooltip('Descartar'));
+      expect(find.textContaining('ainda não sabe se a última escolha foi salva'), findsOneWidget);
+      await tapOn(tester, find.text('Cancelar'));
+      expect(kept(tester), before);
+      await tapOn(tester, find.byTooltip('Descartar'));
+      await tapOn(tester, find.text('Descartar'));
+      expect(state(tester).hasDraft, isFalse);
+    });
+
+    testWidgets('a consulta mostra o lote já usado: vale a rota real', (tester) async {
+      await doubt(tester);
+      backend.override = null;
+      backend.routes.add({'id': 'route-9', 'serviceDate': '2026-12-17', 'name': 'Outra', 'stops': 1, 'parcels': 1});
+      backend.batches['batch-1']!['committedRouteId'] = 'route-9';
+      await run(tester, entry(tester).resyncBatch());
+      expect(state(tester).linkedRoute!.id, 'route-9');
+      entry(tester).setText('Rua Nova, 1');
+      expect(state(tester).text, 'Rua A, 1\nRua B, 2');
+    });
+
+    testWidgets('resposta tardia da consulta depois de trocar de conta não volta', (tester) async {
+      await doubt(tester);
+      final hold = Completer<void>();
+      backend.override = (r) async {
+        if (isBatchGet(r)) {
+          await hold.future;
+        }
+        return null;
+      };
+      final c = container(tester);
+      unawaited(c.read(addressEntryProvider.notifier).resyncBatch());
+      await tester.pump();
+      c.invalidate(addressEntryProvider);
+      c.read(addressEntryProvider.notifier).setText('Rua da outra conta, 5');
+      hold.complete();
+      await settle(tester);
+      final now = c.read(addressEntryProvider);
+      expect((now.text, now.batch, now.decision, now.sync), ('Rua da outra conta, 5', null, null, BatchSync.inSync));
+    });
+  });
+
+  // CTO REVIEW 014-A-R1, item 2: o aviso é do ponto escolhido, não do número da linha.
+  group('aviso de local longe da rua', () {
+    final notice = find.textContaining('um pouco longe da rua');
+
+    Future<void> flagged(WidgetTester tester) async {
+      backend
+        ..finalGeo = ((no) => no == 1 ? 'AMBIGUOUS' : 'LOCATED')
+        ..candidates = {
+          1: [candidate(0, 'RUA A', number: 1, cep: '01000000'), candidate(1, 'RUA A', number: 1, cep: '02000000')],
+        }
+        ..locationWarnings = ['SNAP_FLAG'];
+      await review(tester, 'Rua A, 1\nRua B, 2');
+      await run(tester, entry(tester).chooseCandidate(1, lineOf(state(tester).batch, 1)!.geo!.candidates!.first));
+    }
+
+    Future<void> otherDevice(int rank) => backend.handleDefault(
+      RequestOptions(path: '/api/v1/imports/batch-1/lines/1/location', method: 'PUT', data: {'candidateRank': rank}),
+    );
+
+    testWidgets('endereço corrigido: o aviso não passa para o local novo', (tester) async {
+      await flagged(tester);
+      expect(notice, findsOneWidget);
+      backend.finalGeo = (_) => 'LOCATED';
+      await run(tester, entry(tester).correctLine(1, 'Rua Z, 9'));
+      expect(find.text('Rua Z, 9'), findsOneWidget);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('outro aparelho mudou o ponto: o aviso sai', (tester) async {
+      await flagged(tester);
+      await otherDevice(1);
+      await run(tester, entry(tester).refresh());
+      expect(lineOf(state(tester).batch, 1)!.geo!.location!.lat, -23.51);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('linha retirada: o aviso sai', (tester) async {
+      await flagged(tester);
+      await run(tester, entry(tester).correctLine(1, ''));
+      expect(find.text('RETIRADAS DA LISTA'), findsOneWidget);
+      expect(notice, findsNothing);
+    });
+
+    testWidgets('mudar outra linha, ou nada mudar, mantém o aviso', (tester) async {
+      await flagged(tester);
+      await run(tester, entry(tester).refresh());
+      expect(notice, findsOneWidget);
+      await run(tester, entry(tester).correctLine(2, 'Rua B, 20'));
+      expect(notice, findsOneWidget);
+      await run(tester, entry(tester).correctLine(2, ''));
+      expect(notice, findsOneWidget);
+    });
+
+    testWidgets('consulta falhou depois do aviso: só aparece se o servidor mostrar o mesmo ponto', (tester) async {
+      for (final changed in [false, true]) {
+        backend = FakeDeliveryBackend();
+        backend.override = (r) async => r.method == 'GET' && r.path == '/api/v1/imports/batch-1' && puts().isNotEmpty
+            ? problem(503, 'UNAVAILABLE')
+            : null;
+        await flagged(tester);
+        expect(state(tester).sync, BatchSync.failed);
+        expect(notice, findsNothing, reason: 'o local ainda não foi comprovado');
+        if (changed) {
+          await otherDevice(1);
+        }
+        backend.override = null;
+        await run(tester, entry(tester).resyncBatch());
+        expect(notice, changed ? findsNothing : findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('resposta do PUT perdida: o ponto é reconhecido e nenhum aviso é inventado', (tester) async {
+      backend.override = (r) async {
+        if (r.method == 'PUT') {
+          await backend.handleDefault(r);
+          throw lost(r);
+        }
+        return null;
+      };
+      await flagged(tester);
+      expect(state(tester).decisionNotice, DecisionNotice.saved);
+      expect(notice, findsNothing);
+    });
+  });
+
   group('texto', () {
     testWidgets('aceitar só com a concordância e quando todas as ocorrências permitem', (tester) async {
       backend.reviewIssues = {1: 'MISSING_NUMBER'};
