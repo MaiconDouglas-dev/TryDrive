@@ -9,8 +9,8 @@ final routesRepositoryProvider = Provider<RoutesRepository>((ref) => RoutesRepos
 
 /// Rotas do entregador (`/api/v1/routes`). Erros saem como [ApiFailure].
 ///
-/// `POST /routes` é idempotente por intenção quando recebe a chave ([create]); o commit não é: com resultado incerto,
-/// quem chama confere `GET /imports/{id}` antes de repetir.
+/// `POST /routes` é idempotente por intenção quando recebe a chave ([create]). O commit não se repete às cegas: com
+/// resultado incerto, quem chama usa a recuperação do lote (`ImportsRepository.recoverCommit`).
 class RoutesRepository {
   RoutesRepository(this._api);
 
@@ -33,14 +33,18 @@ class RoutesRepository {
 
   Future<RouteDetails> get(String id) => _guard(() => _api.route.routeGet(id: id));
 
-  /// Liga o lote à rota. Encomenda já presente na rota ⇒ 409 `PARCEL_ALREADY_IN_ROUTE` (nada gravado).
-  Future<CommitResult> commit(String routeId, String batchId) => _guard(
-    () => _api.route.routeCommitImport(
-      id: routeId,
-      batchId: batchId,
-      onDuplicateParcel: RouteCommitImportOnDuplicateParcel.reject,
-    ),
-  );
+  /// Liga o lote à rota, na [version] que a pessoa conferiu (outra ⇒ 409 `VERSION_CONFLICT`). [idempotencyKey]
+  /// identifica a tentativa. Encomenda já presente na rota ⇒ 409 `PARCEL_ALREADY_IN_ROUTE` (nada gravado).
+  Future<CommitResult> commit(String routeId, String batchId, {required int version, required String idempotencyKey}) =>
+      _guard(
+        () => _api.route.routeCommitImport(
+          id: routeId,
+          batchId: batchId,
+          version: version,
+          idempotencyKey: idempotencyKey,
+          onDuplicateParcel: RouteCommitImportOnDuplicateParcel.reject,
+        ),
+      );
 
   /// `yyyy-MM-dd` da data local.
   static String serviceDate(DateTime day) =>

@@ -316,8 +316,11 @@ void main() {
     await reveal(tester, find.text('Criar rota e adicionar'));
     await tester.tap(find.text('Criar rota e adicionar'));
     await tester.pumpAndSettle();
-    expect(find.text('Serviço temporariamente indisponível. Tente de novo em instantes.'), findsOneWidget);
+    expect(find.textContaining('A lista não entrou na rota'), findsOneWidget);
     failCommit = false;
+    await reveal(tester, find.text('Conferi as linhas'));
+    await tester.tap(find.text('Conferi as linhas'));
+    await tester.pumpAndSettle();
     await reveal(tester, find.text('Adicionar à rota'));
     await tester.tap(find.text('Adicionar à rota'));
     await tester.pumpAndSettle();

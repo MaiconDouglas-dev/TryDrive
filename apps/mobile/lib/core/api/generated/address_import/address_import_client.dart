@@ -6,6 +6,8 @@ import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/batch_response.dart' as models show BatchResponse;
 import 'models/create_request.dart' as models show CreateRequest;
+import 'models/recovery_request.dart' as models show RecoveryRequest;
+import 'models/recovery_response.dart' as models show RecoveryResponse;
 import 'models/resolve_request.dart' as models show ResolveRequest;
 
 class AddressImportClient {
@@ -154,6 +156,60 @@ class AddressImportClient {
       cancelToken: cancelToken,
     );
     return models.BatchResponse.fromJson(response.data as Map<String, Object?>);
+  }
+
+  Future<models.RecoveryResponse> importRecoverCommit({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {"url": "http://localhost", "description": "Generated server url"},
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "bearerFormat": "JWT",
+          "description":
+              "Access token de /api/v1/auth/login ou /api/v1/auth/refresh.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String id,
+
+    /// Obrigatória: identifica a tentativa de confirmar o lote. Repetir a confirmação já gravada devolve 409 IMPORT_ALREADY_COMMITTED; com outros dados, 409 IDEMPOTENCY_KEY_REUSED.
+    required String idempotencyKey,
+    required models.RecoveryRequest body,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(id))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "POST",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      contentType: "application/json",
+      headers: {
+        for (final entry
+            in (options?.headers ?? const <String, Object?>{}).entries)
+          if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
+        'Accept': "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/api/v1/imports/" + Uri.encodeComponent(id) + "/commit-recovery",
+      options: _options,
+      data: convert.jsonEncode(body),
+      cancelToken: cancelToken,
+    );
+    return models.RecoveryResponse.fromJson(
+      response.data as Map<String, Object?>,
+    );
   }
 
   Future<models.BatchResponse> importGet({

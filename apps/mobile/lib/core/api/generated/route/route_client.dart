@@ -367,6 +367,10 @@ class RouteClient {
     required String id,
     required String batchId,
     models.RouteCommitImportOnDuplicateParcel? onDuplicateParcel,
+    required int version,
+
+    /// Obrigatória: identifica a tentativa de confirmar o lote. Repetir a confirmação já gravada devolve 409 IMPORT_ALREADY_COMMITTED; com outros dados, 409 IDEMPOTENCY_KEY_REUSED.
+    required String idempotencyKey,
   }) async {
     if (const {'', '.', '..'}.contains(Uri.encodeComponent(id))) {
       throw ArgumentError('Invalid path segment.');
@@ -378,7 +382,11 @@ class RouteClient {
       method: "POST",
       responseType: ResponseType.json,
       extra: {...?options?.extra, ...extra},
-      headers: {...?options?.headers, 'Accept': "application/json"},
+      headers: {
+        ...?options?.headers,
+        'Accept': "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
       validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
@@ -391,6 +399,7 @@ class RouteClient {
       queryParameters: <String, Object?>{
         if (onDuplicateParcel != null)
           "onDuplicateParcel": onDuplicateParcel.toJson(),
+        "version": version,
       },
       cancelToken: cancelToken,
     );

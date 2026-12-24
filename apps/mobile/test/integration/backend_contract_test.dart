@@ -6,12 +6,13 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:delivery_intelligence/core/api/generated/delivery_api.dart';
-import 'package:delivery_intelligence/core/api/api_providers.dart' show refreshTokens;
+import 'package:delivery_intelligence/core/api/api_providers.dart'
+    show deliveryApiProvider, refreshTokens, tokenStoreProvider;
 import 'package:delivery_intelligence/core/network/api_failure.dart';
 import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
-import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart'
-    show isLocating, newIntentKey;
+import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart';
+import 'package:delivery_intelligence/features/address_entry/domain/commit_attempt.dart';
 import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/correction_match.dart';
@@ -19,6 +20,7 @@ import 'package:delivery_intelligence/features/address_entry/domain/stop_review.
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
 import 'package:delivery_intelligence/features/routes/data/routes_repository.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Chamadas REAIS do cliente gerado contra o backend local (não roda por padrão).
@@ -260,13 +262,13 @@ void main() {
     expect(batch.stopGroups!.single.parcels, 3);
 
     final route = await routes.create(today);
-    final result = await routes.commit(route.id!, batch.id!);
+    final result = await routes.commit(route.id!, batch.id!, version: batch.version!, idempotencyKey: newCommitKey());
     expect(result.stopsCreated, 1);
     expect(result.parcelsCreated, 3);
 
     // Repetir a confirmação do mesmo lote não duplica: o servidor recusa e o lote aponta a rota.
     final again = await routes
-        .commit(route.id!, batch.id!)
+        .commit(route.id!, batch.id!, version: batch.version!, idempotencyKey: newCommitKey())
         .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
     expect(again, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_ALREADY_COMMITTED'));
     expect((await imports.get(batch.id!)).committedRouteId, route.id);
@@ -333,7 +335,7 @@ void main() {
       batch = await imports.get(batchId);
     }
     expect(batch.readyToCommit, isTrue, reason: 'bloqueios: ${batch.blockers}');
-    final result = await routes.commit(first.id!, batchId);
+    final result = await routes.commit(first.id!, batchId, version: batch.version!, idempotencyKey: newCommitKey());
     expect(result.parcelsCreated, 2);
   });
 
@@ -351,7 +353,7 @@ void main() {
     expect(batch.readyToCommit, isFalse);
     expect(batch.blockers, contains('NO_ACTIVE_LINES'));
     final refused = await routes
-        .commit(route.id!, batch.id!)
+        .commit(route.id!, batch.id!, version: batch.version!, idempotencyKey: newCommitKey())
         .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
     expect(refused, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_NOT_READY'));
     expect((await imports.get(batch.id!)).committedRouteId, isNull);
@@ -459,11 +461,97 @@ void main() {
     expect(batch.stats!.stops, 2);
 
     final route = await routes.create(DateTime.now());
-    final result = await routes.commit(route.id!, id);
+    final result = await routes.commit(route.id!, id, version: batch.version!, idempotencyKey: newCommitKey());
     expect((result.stopsCreated, result.parcelsCreated), (2, 3));
     final late = await imports
         .chooseCandidate(id, 1, 0)
         .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
     expect(late, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_ALREADY_COMMITTED'));
+  });
+
+  test('ADR-0011: resposta perdida, pedido atrasado e outro aparelho, com o app e o servidor reais', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    HttpOverrides.global = null; // o ambiente de testes de tela troca a rede por respostas 400
+    final token = await sharedToken();
+    final direct = bare()..options.headers['Authorization'] = 'Bearer $token';
+    final imports = ImportsRepository(DeliveryApi(direct));
+    final routes = RoutesRepository(DeliveryApi(direct));
+    final today = DateTime.now();
+
+    // Rede do app: a confirmação chega e a resposta se perde, ou fica no caminho e chega depois.
+    var arrives = true;
+    RequestOptions? delayed;
+    final flaky = bare()..options.headers['Authorization'] = 'Bearer $token';
+    flaky.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          if (!options.path.endsWith('/commit')) {
+            return handler.next(options);
+          }
+          if (arrives) {
+            await direct.fetch<Object?>(options.copyWith(headers: {...options.headers, ...direct.options.headers}));
+          } else {
+            delayed = options;
+          }
+          handler.reject(DioException(requestOptions: options, type: DioExceptionType.receiveTimeout));
+        },
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        deliveryApiProvider.overrideWithValue(DeliveryApi(flaky)),
+        tokenStoreProvider.overrideWithValue(InMemoryTokenStore()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final subscription = container.listen(addressEntryProvider, (_, _) {});
+    addTearDown(subscription.close);
+    final entry = container.read(addressEntryProvider.notifier);
+    AddressEntryState state() => container.read(addressEntryProvider);
+
+    Future<String> review(int number, String routeId) async {
+      entry
+        ..setText('Logradouro: Avenida Paulista | Número: $number | Cidade: São Paulo | UF: SP | CEP: 01310200')
+        ..chooseExisting(routeId);
+      await entry.submit();
+      final deadline = DateTime.now().add(const Duration(seconds: 12));
+      while (!state().confirmable && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      expect(state().confirmable, isTrue, reason: '${state().phase} ${state().batch?.blockers} ${state().failure}');
+      return state().batch!.id!;
+    }
+
+    // 1. O servidor gravou e a resposta se perdeu: o app mostra a rota, sem recriar nem reenviar.
+    final first = (await routes.create(today)).id!;
+    await review(1578, first);
+    await entry.confirm(today);
+    expect(state().phase, EntryPhase.done);
+    expect((state().outcome?.routeId, state().outcome?.reconciled), (first, true));
+    expect((await routes.get(first)).progress!.parcels, 1);
+    entry.finish();
+
+    // 2. O pedido ficou no caminho: a recuperação encerra V, e o pedido que chega depois é recusado.
+    arrives = false;
+    final second = (await routes.create(today)).id!;
+    final batchId = await review(1578, second);
+    final reviewed = state().batch!.version!;
+    await entry.confirm(today);
+    expect((state().draftLocked, state().confirmable), (false, false));
+    expect(state().batch!.version, reviewed + 1);
+    final late = await direct
+        .fetch<Object?>(delayed!.copyWith(headers: {...delayed!.headers, ...direct.options.headers}))
+        .then<ApiFailure?>((_) => null, onError: (Object e) => ApiFailure.from(e));
+    expect(late, isA<ConflictFailure>().having((f) => f.code, 'code', 'VERSION_CONFLICT'));
+    expect((await routes.get(second)).progress!.parcels, 0);
+
+    // 3. Outro aparelho revisa V+1 e confirma: este aparelho, sem resposta, vê a rota dele e não a sua.
+    final third = (await routes.create(today)).id!;
+    final attempt = CommitAttempt(key: newCommitKey(), batchId: batchId, routeId: second, version: reviewed + 1);
+    await routes.commit(third, batchId, version: reviewed + 1, idempotencyKey: newCommitKey());
+    final other = await imports.recoverCommit(attempt);
+    expect(other.outcome, RecoveryResponseOutcome.committed);
+    expect((other.committedRouteId, other.attempt), (third, RecoveryResponseAttempt.other));
+    expect((await routes.get(third)).progress!.parcels, 1);
   });
 }

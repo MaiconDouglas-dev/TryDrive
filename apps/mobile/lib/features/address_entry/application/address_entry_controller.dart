@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -12,6 +11,7 @@ import '../../routes/application/home_providers.dart';
 import '../../routes/data/routes_repository.dart';
 import '../data/imports_repository.dart';
 import '../domain/address_input.dart';
+import '../domain/commit_attempt.dart';
 import '../domain/correction_match.dart';
 import '../domain/stop_review.dart';
 
@@ -112,6 +112,9 @@ enum DecisionNotice {
 
   /// As encomendas do grupo mudaram durante a decisão: ela parou, e o que já foi gravado fica.
   groupChanged,
+
+  /// A confirmação sem resposta foi encerrada pelo servidor: não gravou e não grava mais.
+  commitNotApplied,
 }
 
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
@@ -168,7 +171,7 @@ class AddressEntryState {
     this.target,
     this.createUncertain = false,
     this.commitUncertain = false,
-    this.commitSent = false,
+    this.attempt,
     this.linkedRoute,
     this.retryingLocate = false,
     this.correcting = false,
@@ -205,11 +208,11 @@ class AddressEntryState {
   final bool createUncertain;
 
   /// O lote pode já estar numa rota (confirmação sem resposta, ou `IMPORT_ALREADY_COMMITTED`) e o servidor ainda não
-  /// disse em qual. Só uma consulta ao mesmo lote resolve ([AddressEntryController.checkCommit]).
+  /// disse em qual. Só [AddressEntryController.checkCommit] resolve.
   final bool commitUncertain;
 
-  /// Este aparelho já pediu a confirmação deste lote para o destino atual.
-  final bool commitSent;
+  /// Confirmação enviada por este aparelho e ainda sem resultado (ADR-0011). Só em memória: fechar o app a perde.
+  final CommitAttempt? attempt;
 
   /// O servidor informou que o lote já está nesta rota, sem que esta confirmação o tenha comprovado como sucesso.
   final LinkedRoute? linkedRoute;
@@ -247,7 +250,7 @@ class AddressEntryState {
 
   /// O lote pode já ter sido usado (CTO REVIEW 013-R1): lote, linhas e destino ficam como estão até haver evidência do
   /// servidor ou descarte explícito. Vale para toda entrada: edição, colagem, digitação e leitura.
-  bool get commitLocked => commitUncertain || linkedRoute != null;
+  bool get commitLocked => commitUncertain || attempt != null || linkedRoute != null;
 
   /// Lote, linhas, destino e intenção não podem mudar agora (CTO REVIEW 014-A-R1): o lote pode já estar numa rota, ou
   /// uma decisão foi pedida e o servidor ainda não mostrou o resultado. Só a consulta ao mesmo lote
@@ -307,7 +310,8 @@ class AddressEntryState {
     bool clearTarget = false,
     bool? createUncertain,
     bool? commitUncertain,
-    bool? commitSent,
+    CommitAttempt? attempt,
+    bool clearAttempt = false,
     LinkedRoute? linkedRoute,
     bool? retryingLocate,
     bool? correcting,
@@ -333,7 +337,7 @@ class AddressEntryState {
     target: clearTarget ? null : target ?? this.target,
     createUncertain: createUncertain ?? this.createUncertain,
     commitUncertain: clearBatch ? false : commitUncertain ?? this.commitUncertain,
-    commitSent: clearBatch ? false : commitSent ?? this.commitSent,
+    attempt: clearBatch || clearAttempt ? null : attempt ?? this.attempt,
     linkedRoute: clearBatch ? null : linkedRoute ?? this.linkedRoute,
     retryingLocate: retryingLocate ?? this.retryingLocate,
     correcting: correcting ?? this.correcting,
@@ -354,12 +358,6 @@ const pollMaxDelay = Duration(seconds: 5);
 
 /// Depois disso sem terminar, a consulta automática para (nada de carregamento infinito).
 const pollGiveUpAfter = Duration(minutes: 3);
-
-/// Chave nova para uma intenção de criar rota: 32 caracteres hexadecimais aleatórios (`Idempotency-Key`).
-String newIntentKey([Random? random]) {
-  final r = random ?? Random.secure();
-  return 'route-${List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join()}';
-}
 
 /// Rascunho e lote em andamento. Vive enquanto a sessão vive (navegar não perde nada) e recomeça do zero ao sair da
 /// conta ou trocar de conta, porque observa a geração da sessão.
@@ -455,7 +453,6 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
     state = state.copyWith(
       target: ExistingRouteTarget(routeId),
-      commitSent: state.target == ExistingRouteTarget(routeId) ? null : false,
       createUncertain: false,
       targetInvalidated: false,
       clearFailure: true,
@@ -474,7 +471,6 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
     state = state.copyWith(
       target: NewRouteTarget(key: newIntentKey(), day: day),
-      commitSent: false,
       createUncertain: false,
       targetInvalidated: false,
       clearFailure: true,
@@ -955,6 +951,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// Recebe uma consulta do lote: se o conteúdo mudou desde a última resposta (outro aparelho) ou a cópia local ainda
   /// não tinha sido conferida, o rascunho é refeito; senão, só a localização andou.
   void _receive(BatchResponse fresh) {
+    if (state.attempt != null) {
+      return; // com a confirmação em curso ou em dúvida, uma consulta não decide nada: só a recuperação
+    }
     if (fresh.committedRouteId != null) {
       unawaited(_linked(fresh, _epoch));
       return;
@@ -1070,10 +1069,17 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// Só depois do toque explícito em um lote pronto, com destino escolhido ([AddressEntryState.target]) e válido no
   /// dia [day]. Nova rota: cria com a chave da intenção (repetir não duplica) e, criada, ela vira o destino; uma
   /// nova tentativa usa a mesma rota. Sem prova de qual rota existe, nada é associado: o lote fica e a pessoa decide.
+  /// A tentativa leva a versão do lote que estava na tela no toque.
   Future<void> confirm(DateTime day) async {
     final batch = state.batch;
     final target = state.target;
-    if (state.busy || state.phase != EntryPhase.reviewed || batch?.id == null || !state.confirmable || target == null) {
+    final version = batch?.version;
+    if (state.busy ||
+        state.phase != EntryPhase.reviewed ||
+        batch?.id == null ||
+        version == null ||
+        !state.confirmable ||
+        target == null) {
       return;
     }
     if (target is NewRouteTarget && target.day != day) {
@@ -1093,9 +1099,15 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         }
         routeId = created;
     }
-    state = state.copyWith(commitSent: true);
+    final attempt = CommitAttempt(key: newCommitKey(), batchId: batch!.id!, routeId: routeId, version: version);
+    state = state.copyWith(attempt: attempt);
     try {
-      final result = await _routes.commit(routeId, batch!.id!);
+      final result = await _routes.commit(
+        routeId,
+        attempt.batchId,
+        version: attempt.version,
+        idempotencyKey: attempt.key,
+      );
       if (epoch != _epoch) {
         return;
       }
@@ -1164,13 +1176,19 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       await _settleCommit(epoch, failure);
       return;
     }
-    var next = state.copyWith(phase: EntryPhase.reviewed, failure: failure, commitSent: false);
+    var next = state.copyWith(phase: EntryPhase.reviewed, failure: failure, clearAttempt: true);
     if (failure is NotFoundFailure) {
       // A rota sumiu (arquivada em outro aparelho): esquece a escolha; o lote continua intacto.
       next = next.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: true);
       ref.invalidate(todayRoutesProvider);
     }
     state = next;
+    if (failure is ConflictFailure && failure.code == 'VERSION_CONFLICT') {
+      // O lote mudou em outro aparelho: mostra o do servidor e pede nova conferência. A versão nunca é trocada sozinha.
+      state = state.copyWith(sync: BatchSync.checking, clearFailure: true);
+      await _resync(epoch);
+      return;
+    }
     if (failure is ConflictFailure && failure.code == 'IMPORT_NOT_READY') {
       await refresh();
       if (epoch == _epoch) {
@@ -1182,9 +1200,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   static bool _alreadyUsed(ApiFailure failure) =>
       failure is ConflictFailure && failure.code == 'IMPORT_ALREADY_COMMITTED';
 
+  static bool _keyReused(ApiFailure failure) => failure is ConflictFailure && failure.code == 'IDEMPOTENCY_KEY_REUSED';
+
   /// O servidor recusou a confirmação sem ligar o lote? Qualquer outra falha deixa dúvida.
   static bool _refused(ApiFailure failure) => switch (failure) {
-    ConflictFailure() => !_alreadyUsed(failure),
+    ConflictFailure() => !_alreadyUsed(failure) && !_keyReused(failure),
     ValidationFailure() ||
     UnauthorizedFailure() ||
     ForbiddenFailure() ||
@@ -1195,7 +1215,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     _ => false,
   };
 
-  /// "Conferir de novo": pergunta ao servidor se o mesmo lote já está numa rota, sem repetir a confirmação.
+  /// "Conferir de novo": pede ao servidor que decida a mesma tentativa, sem repetir a confirmação.
   Future<void> checkCommit() async {
     if (!state.commitUncertain || state.busy) {
       return;
@@ -1203,8 +1223,52 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     await _settleCommit(_epoch, null);
   }
 
-  /// Resolve a dúvida com `committedRouteId` do mesmo lote. Falha na consulta não prova nada: tudo segue bloqueado.
-  Future<void> _settleCommit(int epoch, ApiFailure? cause) async {
+  /// Resolve a dúvida. Com tentativa deste aparelho, só a recuperação decide ([_recover]). Sem ela (o lote foi usado por
+  /// outro aparelho), basta saber em que rota ele está.
+  Future<void> _settleCommit(int epoch, ApiFailure? cause) =>
+      state.attempt == null ? _findRoute(epoch, cause) : _recover(state.attempt!, epoch, cause);
+
+  /// `POST /imports/{id}/commit-recovery` com os dados da tentativa. Só libera a edição o `NOT_APPLIED` desta tentativa:
+  /// falta de rede, 404, 409, 503 ou resposta incompleta não provam nada, e tudo segue bloqueado.
+  Future<void> _recover(CommitAttempt attempt, int epoch, ApiFailure? cause) async {
+    _stopPolling();
+    final seq = ++_syncSeq;
+    bool current() => epoch == _epoch && seq == _syncSeq && identical(state.attempt, attempt);
+    state = state.copyWith(commitUncertain: true, sync: BatchSync.checking, clearFailure: true);
+    try {
+      final decided = await _imports.recoverCommit(attempt);
+      if (!current()) {
+        return;
+      }
+      final fresh = decided.batch;
+      if (fresh?.id == attempt.batchId) {
+        if (decided.outcome == RecoveryResponseOutcome.committed && fresh!.committedRouteId != null) {
+          await _linked(fresh, epoch, own: decided.attempt == RecoveryResponseAttempt.own);
+          return;
+        }
+        if (decided.outcome == RecoveryResponseOutcome.notApplied && fresh!.committedRouteId == null) {
+          state = state.copyWith(commitUncertain: false, clearAttempt: true);
+          _reconcile(fresh);
+          state = state.copyWith(decisionNotice: DecisionNotice.commitNotApplied);
+          return;
+        }
+      }
+      state = state.copyWith(phase: EntryPhase.reviewed, sync: BatchSync.inSync, failure: cause);
+    } on ApiFailure catch (failure) {
+      if (!current()) {
+        return;
+      }
+      if (_keyReused(failure)) {
+        // O lote está numa rota, com outros dados: falta só saber qual.
+        await _findRoute(epoch, failure);
+        return;
+      }
+      state = state.copyWith(phase: EntryPhase.reviewed, sync: BatchSync.inSync, failure: cause ?? failure);
+    }
+  }
+
+  /// O servidor já disse que o lote foi usado: consulta em que rota. Sem essa evidência, tudo segue bloqueado.
+  Future<void> _findRoute(int epoch, ApiFailure? cause) async {
     final id = state.batch?.id;
     if (id == null) {
       return;
@@ -1221,14 +1285,8 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         await _linked(fresh, epoch);
         return;
       }
-      if (cause != null && _alreadyUsed(cause)) {
-        // Respostas contraditórias: vale a mais cautelosa, até a pessoa conferir de novo.
-        state = state.copyWith(phase: EntryPhase.reviewed, sync: BatchSync.inSync, failure: cause);
-        return;
-      }
-      state = state.copyWith(sync: BatchSync.inSync, commitUncertain: false);
-      _receive(fresh);
-      state = state.copyWith(failure: cause);
+      // Respostas contraditórias: vale a mais cautelosa, até a pessoa conferir de novo.
+      state = state.copyWith(phase: EntryPhase.reviewed, sync: BatchSync.inSync, failure: cause);
     } on ApiFailure catch (failure) {
       if (epoch == _epoch && seq == _syncSeq) {
         state = state.copyWith(phase: EntryPhase.reviewed, sync: BatchSync.inSync, failure: cause ?? failure);
@@ -1236,13 +1294,10 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
   }
 
-  /// O servidor disse em que rota o lote está. É sucesso só se esta confirmação estava em dúvida e a rota é a que ela
-  /// pediu; em qualquer outro caso mostra o vínculo real, e as linhas não voltam para uma lista nova.
-  Future<void> _linked(BatchResponse batch, int epoch) async {
+  /// O servidor disse em que rota o lote está. É sucesso só se ele atribuiu a gravação a esta tentativa ([own]); em
+  /// qualquer outro caso mostra o vínculo real, e as linhas não voltam para uma lista nova.
+  Future<void> _linked(BatchResponse batch, int epoch, {bool own = false}) async {
     final routeId = batch.committedRouteId!;
-    final target = state.target;
-    final mine =
-        state.commitUncertain && state.commitSent && target is ExistingRouteTarget && target.routeId == routeId;
     _stopPolling();
     final seq = ++_syncSeq;
     state = state.copyWith(commitUncertain: true, sync: BatchSync.checking);
@@ -1250,7 +1305,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     if (epoch != _epoch || seq != _syncSeq) {
       return;
     }
-    if (mine) {
+    if (own) {
       _finish(
         CommitOutcome(
           routeId: routeId,
@@ -1270,6 +1325,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       sync: BatchSync.inSync,
       commitUncertain: false,
       linkedRoute: LinkedRoute(id: routeId, name: route?.name),
+      clearAttempt: true,
       clearPending: true,
       clearDecision: true,
       clearFailure: true,

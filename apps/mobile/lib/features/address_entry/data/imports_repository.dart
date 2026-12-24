@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/api/generated/delivery_api.dart';
 import '../../../core/network/api_failure.dart';
+import '../domain/commit_attempt.dart';
 
 final importsRepositoryProvider = Provider<ImportsRepository>(
   (ref) => ImportsRepository(ref.watch(deliveryApiProvider)),
@@ -88,6 +89,20 @@ class ImportsRepository {
       id: id,
       lineNo: lineNo,
       body: LocationRequest(candidateRank: rank, remember: false, version: version),
+    ),
+  );
+
+  /// Decide uma confirmação sem resposta (ADR-0011), com os mesmos dados dela. `NOT_APPLIED`: a versão foi encerrada e
+  /// nenhum pedido dela grava depois. `COMMITTED`: o lote está em `committedRouteId`. Repetir é seguro.
+  Future<RecoveryResponse> recoverCommit(CommitAttempt attempt) => _guard(
+    () => _api.addressImport.importRecoverCommit(
+      id: attempt.batchId,
+      idempotencyKey: attempt.key,
+      body: RecoveryRequest(
+        routeId: attempt.routeId,
+        version: attempt.version,
+        onDuplicateParcel: RecoveryRequestOnDuplicateParcel.reject, // o mesmo de RoutesRepository.commit
+      ),
     ),
   );
 

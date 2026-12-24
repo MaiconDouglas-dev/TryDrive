@@ -612,6 +612,7 @@
   "entryErrorIntentReused": "A rota nova não pôde ser confirmada. Escolha o destino de novo.",
   "entryDoneBack": "Voltar ao início",
   "entryCommitUncertain": "Não deu para saber se esta lista já entrou na rota. Os endereços ficam guardados aqui, sem alteração. Confira antes de continuar.",
+  "entryCommitNotApplied": "A lista não entrou na rota, e o pedido anterior não vale mais. Confira as linhas e adicione de novo.",
   "entryLinked": "Esta lista já está na rota “{route}”. Nada foi adicionado de novo.",
   "@entryLinked": { "placeholders": { "route": { "type": "String" } } },
   "entryLinkedUnnamed": "Esta lista já está em uma rota. Nada foi adicionado de novo.",

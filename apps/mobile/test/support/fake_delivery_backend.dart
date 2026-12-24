@@ -51,6 +51,9 @@ class FakeDeliveryBackend {
   /// Resposta pontual: devolva algo para substituir o comportamento normal, ou null para seguir.
   Future<ResponseBody?> Function(RequestOptions request)? override;
 
+  /// Tentativa que ligou cada lote (ADR-0011): `chave|rota|versão|política`. Sem entrada: lote de antes da mudança.
+  final Map<String, String> commitIntents = {};
+
   int _ids = 0;
   final Map<String, int> _polls = {};
 
@@ -109,14 +112,26 @@ class FakeDeliveryBackend {
       if (route == null || batch == null) {
         return problem(404, 'NOT_FOUND');
       }
-      if (batch['committedRouteId'] != null) {
-        return problem(409, 'IMPORT_ALREADY_COMMITTED');
+      final id = commit.group(2)!;
+      final version = r.queryParameters['version'] as int?;
+      final key = r.headers['Idempotency-Key'] as String?;
+      if (version == null || key == null) {
+        return problem(400, 'VALIDATION_FAILED');
       }
-      final view = _batch(commit.group(2)!);
+      final intent = '$key|${route['id']}|$version|${r.queryParameters['onDuplicateParcel']}';
+      if (batch['committedRouteId'] != null) {
+        return problem(409, _keyReused(id, key, intent) ? 'IDEMPOTENCY_KEY_REUSED' : 'IMPORT_ALREADY_COMMITTED');
+      }
+      if (version != batch['version']) {
+        return problem(409, 'VERSION_CONFLICT');
+      }
+      final view = _batch(id);
       if (view['readyToCommit'] != true) {
         return problem(409, 'IMPORT_NOT_READY', extra: {'blockers': view['blockers']});
       }
       batch['committedRouteId'] = route['id'];
+      batch['version'] = version + 1;
+      commitIntents[id] = intent;
       final groups = (batch['stopGroups'] as List).length;
       final parcels = (batch['lines'] as List).where((l) => (l as Map)['resolution'] != 'IGNORED').length;
       route['stops'] = (route['stops'] as int) + groups;
@@ -128,6 +143,38 @@ class FakeDeliveryBackend {
         'skippedDuplicateLineNos': <int>[],
         'route': _details(route),
       });
+    }
+    final recovery = RegExp(r'^/api/v1/imports/([^/]+)/commit-recovery$').firstMatch(path);
+    if (r.method == 'POST' && recovery != null) {
+      final id = recovery.group(1)!;
+      final batch = batches[id];
+      if (batch == null) {
+        return problem(404, 'NOT_FOUND');
+      }
+      final body = _body(r);
+      final key = r.headers['Idempotency-Key']! as String;
+      final intent = '$key|${body['routeId']}|${body['version']}|${body['onDuplicateParcel']}';
+      if (batch['committedRouteId'] != null) {
+        return _keyReused(id, key, intent)
+            ? problem(409, 'IDEMPOTENCY_KEY_REUSED')
+            : jsonBody(200, {
+                'outcome': 'COMMITTED',
+                'committedRouteId': batch['committedRouteId'],
+                'attempt': switch (commitIntents[id]) {
+                  null => 'UNKNOWN',
+                  final won => won == intent ? 'OWN' : 'OTHER',
+                },
+                'batch': _batch(id),
+              });
+      }
+      final version = body['version']! as int;
+      if (version > (batch['version']! as int)) {
+        return problem(409, 'VERSION_CONFLICT');
+      }
+      if (version == batch['version']) {
+        batch['version'] = version + 1;
+      }
+      return jsonBody(200, {'outcome': 'NOT_APPLIED', 'committedRouteId': null, 'attempt': null, 'batch': _batch(id)});
     }
     if (r.method == 'POST' && path == '/api/v1/imports') {
       if (batches.values.where((b) => b['committedRouteId'] == null).length >= maxOpenBatches) {
@@ -267,6 +314,9 @@ class FakeDeliveryBackend {
     }
     return problem(404, 'NOT_FOUND');
   }
+
+  bool _keyReused(String id, String key, String intent) =>
+      (commitIntents[id]?.startsWith('$key|') ?? false) && commitIntents[id] != intent;
 
   Map<String, Object?> _batch(String id) {
     final b = batches[id]!;

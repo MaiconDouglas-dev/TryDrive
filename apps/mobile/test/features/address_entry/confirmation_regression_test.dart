@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:delivery_intelligence/app/router.dart';
 import 'package:delivery_intelligence/app/routes.dart';
@@ -40,6 +41,16 @@ void main() {
   Iterable<RequestOptions> calls(FakeAdapter server, String method, String path) =>
       server.requests.where((r) => r.method == method && r.path == path);
   Iterable<RequestOptions> commits(FakeAdapter server) => server.requests.where((r) => r.path.endsWith('/commit'));
+  bool isRecovery(RequestOptions r) => r.path.endsWith('/commit-recovery');
+  Iterable<RequestOptions> recoveries(FakeAdapter server) => server.requests.where(isRecovery);
+
+  /// O servidor desfez a gravação (rollback) do único lote.
+  void undoCommit() {
+    backend.batches.values.single
+      ..['committedRouteId'] = null
+      ..['version'] = 0;
+    backend.commitIntents.clear();
+  }
 
   Future<void> reveal(WidgetTester tester, Finder finder) async {
     final list = find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first;
@@ -225,6 +236,7 @@ void main() {
       await tapText(tester, 'Criar rota e adicionar');
       failCommit = false;
 
+      await tapText(tester, 'Conferi as linhas'); // o servidor encerrou a tentativa: a lista pede nova conferência
       await tapText(tester, 'Nova rota de hoje');
       await tapText(tester, 'Criar rota e adicionar');
       final created = calls(server, 'POST', '/api/v1/routes').toList();
@@ -485,15 +497,12 @@ void main() {
           await backend.handleDefault(r);
           throw timeout(r);
         }
-        if (r.method == 'GET' && r.path.startsWith('/api/v1/imports/') && getDown) {
+        if (getDown && (r.method == 'GET' && r.path.startsWith('/api/v1/imports/') || isRecovery(r))) {
           throw timeout(r);
         }
         return null;
       };
     });
-
-    Iterable<RequestOptions> gets(FakeAdapter server) =>
-        server.requests.where((r) => r.method == 'GET' && r.path.startsWith('/api/v1/imports/'));
 
     Future<FakeAdapter> confirmToA(WidgetTester tester, {bool alreadyCommitted = false}) async {
       final server = await pumpHome(tester);
@@ -502,7 +511,7 @@ void main() {
       await verify(tester);
       getDown = true;
       if (alreadyCommitted) {
-        // Variante: o servidor responde 409, porque a gravação de uma tentativa anterior já valeu.
+        // Variante: o servidor responde 409, porque outra tentativa já valeu, e não sabe de quem ela é.
         commitLost = false;
         backend.batches.values.single['committedRouteId'] = 'route-a';
       }
@@ -569,33 +578,42 @@ void main() {
         }
       });
 
-      testWidgets('$how: conferir comprova a rota A, conclui uma vez e encerra o rascunho', (tester) async {
+      testWidgets('$how: conferir mostra a rota A uma vez, sem reenviar', (tester) async {
         final server = await confirmToA(tester, alreadyCommitted: already);
         await tapText(tester, consult);
         expectLocked(tester, server);
         getDown = false;
-        final before = gets(server).length;
+        final before = recoveries(server).length;
         await reveal(tester, find.text(consult));
         await tester.tap(find.text(consult));
         await tester.tap(find.text(consult), warnIfMissed: false);
         await tester.pumpAndSettle();
-        expect(gets(server).length, before + 1, reason: 'uma consulta por vez');
-        expect(entry(tester).phase, EntryPhase.done);
-        expect(entry(tester).outcome?.routeId, 'route-a');
-        expect(entry(tester).outcome?.reconciled, isTrue);
-        expect(entry(tester).hasDraft, isFalse);
+        expect(recoveries(server).length, before + 1, reason: 'uma consulta por vez');
+        if (already) {
+          // Autoria desconhecida: mostra o vínculo real, sem anunciar sucesso desta confirmação.
+          expect(entry(tester).outcome, isNull);
+          expect(entry(tester).linkedRoute?.id, 'route-a');
+        } else {
+          expect(entry(tester).phase, EntryPhase.done);
+          expect(entry(tester).outcome?.routeId, 'route-a');
+          expect(entry(tester).outcome?.reconciled, isTrue);
+          expect(entry(tester).hasDraft, isFalse);
+        }
         expect(commits(server), hasLength(1));
         expect(backend.batches, hasLength(1));
       });
     }
 
-    testWidgets('servidor confirma lote aberto: volta a editar e confirmar, no mesmo lote', (tester) async {
+    testWidgets('servidor encerra a tentativa: volta a editar e confirmar, no mesmo lote', (tester) async {
       final server = await confirmToA(tester);
-      backend.batches.values.single['committedRouteId'] = null; // a gravação não valeu
+      undoCommit(); // a gravação não valeu
       getDown = false;
       commitLost = false;
       await tapText(tester, consult);
       expect(entry(tester).acceptsScans, isTrue);
+      expect(entry(tester).confirmable, isFalse, reason: 'a lista pede nova conferência');
+      expect(find.textContaining('o pedido anterior não vale mais'), findsOneWidget);
+      await tapText(tester, 'Conferi as linhas');
       await reveal(tester, find.text('Corrigir no texto'));
       await tapText(tester, 'Adicionar à rota');
       expect(entry(tester).phase, EntryPhase.done);
@@ -609,6 +627,7 @@ void main() {
       final server = await confirmToA(tester);
       addRoute('route-b', 'Rota do outro aparelho');
       backend.batches.values.single['committedRouteId'] = 'route-b';
+      backend.commitIntents['batch-1'] = 'commit-outro-aparelho|route-b|0|REJECT';
       getDown = false;
       await tapText(tester, consult);
       expect(entry(tester).phase, isNot(EntryPhase.done));
@@ -666,7 +685,7 @@ void main() {
       await confirmToA(tester);
       final gate = Completer<void>();
       backend.override = (r) async {
-        if (r.method == 'GET' && r.path.startsWith('/api/v1/imports/')) {
+        if (isRecovery(r)) {
           await gate.future;
         }
         return null;
@@ -706,6 +725,166 @@ void main() {
       expect(entry(tester).phase, EntryPhase.done);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
       expect(commits(server), hasLength(1));
+    });
+  });
+
+  // ADR-0011 (US-1218): a tentativa leva a versão conferida, e só a recuperação dela decide o resultado incerto.
+  group('7. tentativa vinculada à versão', () {
+    const consult = 'Conferir de novo';
+
+    /// Resposta da recuperação (null: o servidor falso responde).
+    Future<ResponseBody> Function(RequestOptions r)? recovery;
+
+    setUp(() {
+      recovery = null;
+      addRoute('route-a', 'Rota A');
+    });
+
+    /// Confirma e o pedido fica no caminho: não chega ao servidor, e o app desiste de esperar. Devolve o pedido.
+    Future<(FakeAdapter, RequestOptions)> confirmWithoutArriving(WidgetTester tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1\nRua B, 2');
+      await verify(tester);
+      backend.override = (r) async => r.path.endsWith('/commit')
+          ? throw timeout(r)
+          : isRecovery(r)
+          ? await recovery?.call(r)
+          : null;
+      await tapText(tester, 'Adicionar à rota');
+      return (server, commits(server).last);
+    }
+
+    Map<String, Object?> body(RequestOptions r) =>
+        (r.data is String ? jsonDecode(r.data as String) : r.data) as Map<String, Object?>;
+
+    testWidgets('pedido atrasado: a recuperação encerra V, e o pedido que chega depois não grava', (tester) async {
+      final (server, late) = await confirmWithoutArriving(tester);
+      final recovered = recoveries(server).single;
+      expect(late.queryParameters['version'], 0);
+      expect(recovered.path, '/api/v1/imports/batch-1/commit-recovery');
+      expect(recovered.headers['Idempotency-Key'], late.headers['Idempotency-Key']);
+      expect(body(recovered), {'routeId': 'route-a', 'version': 0, 'onDuplicateParcel': 'REJECT'});
+      expect(late.queryParameters['onDuplicateParcel'], 'REJECT');
+      expect(entry(tester).attempt, isNull);
+      expect(entry(tester).draftLocked, isFalse);
+      expect(entry(tester).confirmable, isFalse);
+      expect(commits(server), hasLength(1), reason: 'nada é reenviado sozinho');
+
+      final refused = await backend.handleDefault(late); // a tentativa antiga chega agora
+      expect(refused.statusCode, 409);
+      expect(backend.batches['batch-1']!['committedRouteId'], isNull);
+
+      backend.override = null;
+      await tapText(tester, 'Conferi as linhas');
+      await tapText(tester, 'Adicionar à rota');
+      expect(entry(tester).phase, EntryPhase.done);
+      expect(commits(server).last.queryParameters['version'], 1);
+      expect(commits(server).last.headers['Idempotency-Key'], isNot(late.headers['Idempotency-Key']));
+      expect(backend.routes.single['parcels'], 2);
+    });
+
+    final inconclusive = <String, Future<ResponseBody> Function(RequestOptions)>{
+      'sem rede': (r) async => throw DioException(requestOptions: r, type: DioExceptionType.connectionError),
+      '404': (_) async => problem(404, 'NOT_FOUND'),
+      '409 de versão': (_) async => problem(409, 'VERSION_CONFLICT'),
+      '503 sem resultado': (_) async => problem(503, 'COMMIT_STATUS_UNKNOWN'),
+      'resposta incompleta': (_) async => jsonBody(200, {'outcome': 'NOT_APPLIED'}),
+      'outro lote': (_) async => jsonBody(200, {
+        'outcome': 'NOT_APPLIED',
+        'batch': {'id': 'batch-9', 'version': 1, 'lines': <Object?>[]},
+      }),
+      'resultado desconhecido': (_) async => jsonBody(200, {
+        'outcome': 'TALVEZ',
+        'batch': {'id': 'batch-1', 'version': 1, 'lines': <Object?>[]},
+      }),
+    };
+    for (final MapEntry(key: name, value: answer) in inconclusive.entries) {
+      testWidgets('recuperação inconclusiva ($name): segue bloqueado, com a mesma tentativa', (tester) async {
+        recovery = answer;
+        final (server, late) = await confirmWithoutArriving(tester);
+        final c = container(tester).read(addressEntryProvider.notifier);
+        final attempt = entry(tester).attempt;
+        // Consultar o lote mostraria "aberto"; isso não libera nada, e por isso nem é feito.
+        final reads = calls(server, 'GET', '/api/v1/imports/batch-1').length;
+        unawaited(c.refresh());
+        await tester.pumpAndSettle();
+        unawaited(c.resyncBatch());
+        await tester.pumpAndSettle();
+        c.setText('Rua Nova, 9');
+        expect(entry(tester).batch?.id, 'batch-1');
+        expect(entry(tester).attempt, same(attempt));
+        expect(entry(tester).draftLocked, isTrue);
+        expect(find.text('Adicionar à rota', skipOffstage: false), findsNothing);
+        expect(calls(server, 'GET', '/api/v1/imports/batch-1'), hasLength(reads));
+        expect(recoveries(server), hasLength(3));
+        expect(recoveries(server).map((r) => r.headers['Idempotency-Key']).toSet(), {late.headers['Idempotency-Key']});
+        expect(commits(server), hasLength(1));
+
+        recovery = null;
+        await tapText(tester, consult);
+        expect(entry(tester).draftLocked, isFalse);
+        expect(entry(tester).batch?.version, 1);
+      });
+    }
+
+    testWidgets('outro aparelho mudou a lista: a versão conferida não é trocada em silêncio', (tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1\nRua B, 2');
+      await verify(tester);
+      final batch = backend.batches['batch-1']!;
+      ((batch['lines']! as List)[1] as Map)
+        ..['fields'] = {'street': 'Rua C', 'number': '3'}
+        ..['resolution'] = 'FIXED';
+      batch['version'] = 1;
+      await tapText(tester, 'Adicionar à rota');
+      expect(batch['committedRouteId'], isNull);
+      expect(entry(tester).attempt, isNull);
+      expect(entry(tester).preview.lines.last.text, contains('Rua C'));
+      expect(entry(tester).confirmable, isFalse);
+      expect(commits(server), hasLength(1));
+      await tapText(tester, 'Conferi as linhas');
+      await tapText(tester, 'Adicionar à rota');
+      expect(commits(server).map((r) => r.queryParameters['version']), [0, 1]);
+      expect(entry(tester).phase, EntryPhase.done);
+    });
+
+    testWidgets('chave já usada com outros dados: só mostra a rota em que o lote está', (tester) async {
+      recovery = (_) async => problem(409, 'IDEMPOTENCY_KEY_REUSED');
+      final (server, _) = await confirmWithoutArriving(tester);
+      expect(entry(tester).draftLocked, isTrue, reason: 'o lote ainda aparece aberto: contradição não libera');
+      addRoute('route-b', 'Rota B');
+      backend.batches['batch-1']!['committedRouteId'] = 'route-b';
+      await tapText(tester, consult);
+      expect(entry(tester).linkedRoute?.id, 'route-b');
+      expect(entry(tester).outcome, isNull);
+      expect(commits(server), hasLength(1));
+    });
+
+    testWidgets('resposta atrasada da recuperação não mexe na lista nova', (tester) async {
+      final gate = Completer<void>();
+      recovery = (r) async {
+        await gate.future;
+        return backend.handleDefault(r);
+      };
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1');
+      await verify(tester);
+      backend.override = (r) async => r.path.endsWith('/commit')
+          ? throw timeout(r)
+          : isRecovery(r)
+          ? await recovery!(r)
+          : null;
+      await reveal(tester, find.text('Adicionar à rota'));
+      await tester.tap(find.text('Adicionar à rota'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(recoveries(server), hasLength(1));
+      final c = container(tester).read(addressEntryProvider.notifier)..discard(); // descarte explícito
+      c.setText('Rua Nova, 9');
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(entry(tester).text, 'Rua Nova, 9');
+      expect((entry(tester).batch, entry(tester).decisionNotice), (null, null));
     });
   });
 }
