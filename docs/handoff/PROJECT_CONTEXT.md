@@ -24,7 +24,8 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | 3.2.3, leitura contínua (CTO REVIEW 013) | na `main` (`9ef0e88`); **falta aparelho físico (US-1211)** | `SESSION_2026-12-23_CTO_REVIEW_013.md` |
 | Correções 013-R1 (confirmação e paradas) | na `main` (`90cf672`) | `SESSION_2026-12-24_CTO_REVIEW_013_R1.md` |
 | 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | na `main` (`549933e`); o pino é a 014-B | `SESSION_2026-12-24_CTO_REVIEW_014_A.md` |
-| Correções 014-A-R1 (decisão em dúvida e aviso de local) | em revisão, só na branch local `fix/decisao-em-duvida` | `LAST_SESSION.md` |
+| Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`) | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
+| US-1218, confirmação tardia (backend) | investigada, só testes e ADR-0011 proposta, na branch local `test/us-1218-confirmacao-tardia` | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 18 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -35,7 +36,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 ## Decisões ativas
 
 - **ADRs:** 0001–0009 aceitas (0009 com aceite técnico na CTO REVIEW 010). **0010 (sessões revogáveis, exportação e
-  exclusão): aceite técnico do CTO, aceite do PO pendente.**
+  exclusão): aceite técnico do CTO, aceite do PO pendente.** **0011 (confirmação vinculada à versão revisada): proposta,
+  não implementada.**
 - **Roteamento self-hosted:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google);
   ver `docs/architecture/COST_MODEL.md`. Mapa carregado: recorte SP + Campinas.
 - **Geocodificação:** CNEFE de São Paulo + Campinas, carregado localmente e fora do Git (`infrastructure/geocoding/`).
@@ -55,6 +57,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
 - Provedor de mapa para o pino (014-B).
+- ADR-0011: mudança de contrato e migração da confirmação (depois do parecer do CTO).
 - Aceite da ADR-0010; credenciais Google/Apple; provedor de e-mail; domínio para links.
 - Retenção: mecanismo do servidor pronto e desligado; lotes abandonados na US-1209. Pendências jurídicas em
   `docs/security/PRIVACY_BY_DESIGN.md` §7.
@@ -63,8 +66,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão da CTO REVIEW 014-A-R1 pelo CTO e autorização de push e merge pelo PO. Depois: decisão técnica da US-1218
-(confirmação tardia no backend). A 014-B e a 3.3 não foram iniciadas.
+Avaliação da investigação US-1218 e da ADR-0011 pelo CTO; depois, decisão do PO sobre o contrato. A 014-B e a 3.3 não foram iniciadas.
 
 ## Mapa de documentos
 
