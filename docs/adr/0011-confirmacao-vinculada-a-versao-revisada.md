@@ -1,12 +1,16 @@
 # ADR-0011 — Confirmação do lote vinculada à versão revisada, com recuperação que encerra a tentativa
 
-- **Status:** **Proposta** — alternativa A aprovada tecnicamente pelo CTO, com condições (CTO REVIEW US-1218-R1,
-  2026-12-24). **Aprovação do PO pendente** (contrato, migração e implementação). Nada foi implementado.
+- **Status:** **Aceita** — alternativa A aprovada tecnicamente pelo CTO (CTO REVIEW US-1218-R1) e autorizada pelo PO em
+  2026-12-24 (contrato, migração aditiva, versão e chave obrigatórias desde a primeira entrega). **Implementada em branch
+  local, aguardando a revisão do CTO.**
 - **Data:** 2026-12-24
 - **Origem:** US-1218 (CTO REVIEW 014-A, investigação US-1218 e CTO REVIEW US-1218-R1)
-- **Evidência:** `services/backend/src/test/java/br/dev/deliveryintelligence/routes/api/LateCommitIT.java`
+- **Evidência:** `LateCommitIT` e `CommitRecoveryIT` (`services/backend/src/test/java/br/dev/deliveryintelligence/routes/api/`);
+  no app, `confirmation_regression_test.dart` (grupos 6 e 7) e `backend_contract_test.dart`
 
 ## Contexto
+
+_Descreve o comportamento anterior à implementação._
 
 `POST /routes/{id}/imports/{batchId}/commit` recebe rota, lote e política de duplicidade. Não diz que versão a pessoa
 revisou nem qual tentativa é. Quando a resposta se perde, o app faz `GET /imports/{id}` e libera a edição se o lote
@@ -23,7 +27,7 @@ O que já protege e deve continuar: o mesmo lote nunca entra em duas rotas, a ed
 
 ## Decisão técnica (alternativa A, CTO REVIEW US-1218-R1)
 
-O próprio lote é o registro da confirmação vencedora. Nada disto existe em produção.
+O próprio lote é o registro da confirmação vencedora (`commit_key`, `commit_version` e `commit_policy`, migração V19).
 
 **1. Confirmação identificada.** `POST /api/v1/routes/{id}/imports/{batchId}/commit` continua no mesmo endereço e passa a
 exigir `version` (a revisada) e `Idempotency-Key` (a tentativa). A intenção é: conta do token, lote, rota, versão,
@@ -73,12 +77,16 @@ cresce, então V nunca volta a valer. Avançar a versão sem o pedido informar a
 
 | Afirmação | Situação |
 |---|---|
-| `GET` aberto precede sucesso e falha; versão não revisada é aceita | provado contra os endpoints atuais |
-| Edição do mesmo lote espera a confirmação e perde por `VERSION_CONFLICT` | provado contra os endpoints, com o bloqueio visto no PostgreSQL |
-| Recuperação espera a tentativa e devolve a rota dela | **ensaio em SQL**, com o bloqueio visto no PostgreSQL |
-| Repetir a recuperação de V preserva V+1; versão futura é recusada sem alterar o lote | **ensaio em SQL** |
-| Confirmação atrasada recusada pela versão informada | **não provado**: o contrato atual não recebe a versão, e o teste mantém o defeito visível |
-| Comportamento com JPA, autenticação, `55P03`, reenvio, registros antigos e app | **não provado**; critério da implementação |
+| V antiga é recusada, antes ou depois da recuperação, inclusive chegando tarde; outro aparelho precisa revisar V+1 | provado pelos endpoints |
+| A recuperação espera a tentativa em curso e devolve a rota dela, ou encerra V se ela falhou | provado, com o bloqueio visto no PostgreSQL |
+| Duas recuperações simultâneas avançam a versão uma vez; repetir V preserva V+1 | provado, idem |
+| `NOT_APPLIED` só sai depois do `COMMIT`: se ele falha, a resposta é erro e V continua valendo | provado com falha simulada antes do `COMMIT` |
+| Reenvio, conflito de intenção, registro antigo, rota arquivada, outra conta, 400 sem versão ou chave | provado pelos endpoints |
+| Trava ocupada além de 1 s: 503 próprio, `Retry-After: 2`, lote igual, limite não fica na conexão do pool | provado com a configuração padrão |
+| Localização obrigatória: o ponto que chega depois não muda a versão nem traz V de volta | provado com o worker real |
+| App: resposta perdida, pedido atrasado, recuperação inconclusiva, troca de conta, respostas atrasadas | provado com servidor falso; os dois primeiros também contra o servidor real |
+| Queda real do processo ou do banco no meio da gravação | **não testado** |
+| Latência da recuperação e ocupação do pool sob carga | **não medido**; fazer antes do piloto |
 
 ## Alternativas consideradas
 
@@ -137,14 +145,13 @@ retira a garantia de `NOT_APPLIED`.
 - Logs e erros levam só códigos e identificadores técnicos, sem endereço.
 - **Reabrir a alternativa B** se o produto exigir cancelar uma tentativa isolada, histórico completo ou a resposta
   original exata.
-- **A provar na implementação**, pela API e pelo JPA: V antiga falha após a recuperação, mesmo chegando tarde; outro
-  aparelho precisa revisar V+1; recuperações simultâneas, reenvio, rollback, registros antigos e disputa de trava
-  preservam o resultado; versão com localização obrigatória e geocodificação; isolamento entre contas.
+- Versão que não é número (`version=abc`) recebe 400 `INVALID_PARAMETER`, o código que a API já usa para parâmetro com
+  tipo errado. Ausente ou negativa recebe `VALIDATION_FAILED`.
+- Arquivar a rota não solta o lote: ele continua usado, e a recuperação informa a rota arquivada.
 
 ## Decisões pendentes do PO
 
-- Autorizar a mudança de contrato, a migração e a implementação.
-- Exigir versão e chave desde a primeira entrega (recomendado; o app não foi publicado).
-- **Reinício do app durante a dúvida, antes do piloto.** Hoje o rascunho e o bloqueio somem. O CTO recomenda guardar, antes
+- **Reinício do app durante a dúvida, antes do piloto.** Hoje o rascunho e o bloqueio somem, também quando a
+  sessão termina. O PO deixou para uma etapa própria (2026-12-24), e o piloto não está liberado sem ela. O CTO recomenda guardar, antes
   do envio, só os identificadores e a política, por conta, sem endereços, fotos ou tokens. Faltam regras de limpeza,
   expiração, troca de conta e lote removido.

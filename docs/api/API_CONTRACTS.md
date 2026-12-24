@@ -147,7 +147,8 @@ warnings[], createdAt, version}`.
 | POST ✅ | `/imports` | `{source:"PASTE", text}` → 201 `ImportBatch` |
 | GET ✅ | `/imports/{batchId}` | → `ImportBatch` |
 | PUT ✅ | `/imports/{batchId}/lines/{lineNo}` | `{resolution, fields?, text?, version?}` → `ImportBatch`. `text` (só com `FIXED`, sem `fields`, até 300 caracteres, uma linha): o servidor relê a linha com o leitor da colagem; o `raw` original fica guardado (CTO REVIEW 011-R1) |
-| POST ✅ | `/routes/{id}/imports/{batchId}/commit?onDuplicateParcel=REJECT|SKIP` | → `{stopsCreated, parcelsCreated, mergedIntoExistingStops, skippedDuplicateLineNos, route}` |
+| POST ✅ | `/routes/{id}/imports/{batchId}/commit?version=V&onDuplicateParcel=REJECT|SKIP` + `Idempotency-Key` | `version` (a do lote que a pessoa revisou) e a chave (8–100 `[A-Za-z0-9_.:-]`) são **obrigatórias**: sem elas, 400 (ADR-0011). → `{stopsCreated, parcelsCreated, mergedIntoExistingStops, skippedDuplicateLineNos, route}` |
+| POST ✅ | `/imports/{batchId}/commit-recovery` + `Idempotency-Key` | `{routeId, version, onDuplicateParcel}`, os mesmos dados da confirmação sem resposta → `{outcome: COMMITTED|NOT_APPLIED, committedRouteId, attempt: OWN|OTHER|UNKNOWN, batch}` |
 | POST ⏳ | `/imports` (multipart CSV) | mapeamento de colunas (US-402) |
 | PUT ✅ | `/routes/{id}/stops/{stopId}` | `{priority, locked, windowStart?, windowEnd?, serviceTimeS?, notes?, version?}` → `Route` |
 | PUT ✅ | `/routes/{id}/sequence` | `{stopIds:[...], version?}` → `Route` com nova versão `MANUAL` (sem mudança = sem versão) |
@@ -167,6 +168,14 @@ warnings[], createdAt, version}`.
   somente leitura. Mesma chave de parada junta encomendas, inclusive com paradas que já estavam na rota. Novas paradas
   entram no fim da sequência. Limite do plano `route.max_stops` ⇒ 403 `ENTITLEMENT_EXCEEDED` (Free = 20); teto técnico
   de 500 paradas por rota ⇒ 409 `ROUTE_STOP_LIMIT`. Ver [`docs/product/PLANS.md`](../product/PLANS.md).
+- **Versão revisada (ADR-0011):** lote aberto em outra versão ⇒ 409 `VERSION_CONFLICT`, nada gravado. Lote já usado ⇒ 409
+  `IMPORT_ALREADY_COMMITTED`, mesmo no reenvio da confirmação vencedora; a chave dela com outra rota, versão ou política ⇒
+  409 `IDEMPOTENCY_KEY_REUSED`, que tem precedência.
+- **Recuperação:** `NOT_APPLIED` só sai depois de a versão informada ser encerrada: nenhuma confirmação dela grava depois,
+  de nenhum aparelho. Repetir não encerra a versão seguinte. `COMMITTED` traz a rota real e de quem é a gravação: `OWN`,
+  `OTHER` ou `UNKNOWN` (lote anterior à V19); a chave da vencedora nunca aparece. Versão futura ⇒ 409 `VERSION_CONFLICT`.
+  Trava ocupada por mais de 1 s (`di.imports.recovery-lock-wait`) ⇒ 503 `COMMIT_STATUS_UNKNOWN` com `Retry-After: 2`: o
+  resultado segue desconhecido, e só a recuperação deve ser repetida. `GET /imports/{id}` aberto não prova nada.
 - **Trava (`locked: true`):** prende a parada na posição em que está. Ordem manual que mova parada travada ⇒ 409
   `LOCKED_POSITION_VIOLATED`; que mova parada já visitada (nenhuma encomenda aberta) ⇒ 409 `SETTLED_STOP_MOVED`;
   que não seja permutação exata ⇒ 400 `stopIds`.

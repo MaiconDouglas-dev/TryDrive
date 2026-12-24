@@ -25,10 +25,11 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | Correções 013-R1 (confirmação e paradas) | na `main` (`90cf672`) | `SESSION_2026-12-24_CTO_REVIEW_013_R1.md` |
 | 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | na `main` (`549933e`); o pino é a 014-B | `SESSION_2026-12-24_CTO_REVIEW_014_A.md` |
 | Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
-| US-1218, confirmação tardia (backend) | **aberta**: investigação e provas (US-1218-R1) prontas, sem correção, na branch local `test/us-1218-confirmacao-tardia` | `LAST_SESSION.md`, `SESSION_2026-12-24_US_1218.md` |
+| US-1218, investigação e provas (R1) | na `main` pelo PR #3 (`bf6ee28`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_US_1218_R1.md` |
+| US-1218, correção (ADR-0011): servidor e app | implementada na branch local `feat/us-1218-confirmacao-versionada`; **aguarda a revisão do CTO** | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
-`optimization`, `geocoding`), 18 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
+`optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
 
 **Stack:** Java 21 · Spring Boot 4.2 · PostgreSQL 18/PostGIS 3.7 · Flyway · OSRM v26.11.0 self-hosted · OR-Tools
 9.15.6755 · Flutter 3.50.3 · Riverpod 3 · Dio 5 · swagger_parser 2.4.0 (Drift só no 3.4).
@@ -36,15 +37,15 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 ## Decisões ativas
 
 - **ADRs:** 0001–0009 aceitas (0009 com aceite técnico na CTO REVIEW 010). **0010 (sessões revogáveis, exportação e
-  exclusão): aceite técnico do CTO, aceite do PO pendente.** **0011 (confirmação vinculada à versão revisada): alternativa A
-  com aprovação técnica do CTO; aprovação do PO pendente, não implementada.**
+  exclusão): aceite técnico do CTO, aceite do PO pendente.** **0011 (confirmação vinculada à versão revisada): aceita
+  pelo CTO e pelo PO, implementada em branch local.**
 - **Roteamento self-hosted:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google);
   ver `docs/architecture/COST_MODEL.md`. Mapa carregado: recorte SP + Campinas.
 - **Geocodificação:** CNEFE de São Paulo + Campinas, carregado localmente e fora do Git (`infrastructure/geocoding/`).
 - **Otimização:** proposta assíncrona, nunca aplicada sozinha; reotimização não relaxa restrição obrigatória sem decisão.
 - **Entrada de endereços:** rascunho só em memória; a rota criada usa `Idempotency-Key`; a conferência só confirma o lote
   que a pessoa revisou; conflito entre aparelhos é decidido por ela. Lote que pode já estar numa rota fica bloqueado até
-  o servidor informar `committedRouteId`. O limite de paradas no app é estimativa: só o excesso certo bloqueia.
+  a recuperação da tentativa decidir (`NOT_APPLIED` ou a rota); o `GET` do lote não libera (ADR-0011). O limite de paradas no app é estimativa: só o excesso certo bloqueia.
 - **Conferência:** local, grupo e separação só com decisão da pessoa. Cada gravação usa a versão atual; resposta incerta
   leva a uma consulta ao mesmo lote, nunca a reenvio. Sem resultado comprovado, lote, linhas e destino ficam bloqueados (`draftLocked`). A busca é local e não muda o lote.
 - **Etiqueta:** OCR no aparelho, foto apagada após a leitura, dúvida vira pergunta e nunca palpite. Na sequência, cada
@@ -57,8 +58,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
 - Provedor de mapa para o pino (014-B).
-- ADR-0011: autorizar contrato, migração e implementação; exigir a versão desde a primeira entrega; o que guardar no
-  aparelho para sobreviver ao reinício durante a dúvida (antes do piloto).
+- ADR-0011: guardar a tentativa no aparelho para sobreviver ao reinício durante a dúvida. Etapa própria; **o piloto não está
+  liberado sem ela**.
 - Aceite da ADR-0010; credenciais Google/Apple; provedor de e-mail; domínio para links.
 - Retenção: mecanismo do servidor pronto e desligado; lotes abandonados na US-1209. Pendências jurídicas em
   `docs/security/PRIVACY_BY_DESIGN.md` §7.
@@ -67,7 +68,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão da US-1218-R1 pelo CTO; depois, decisão do PO sobre a ADR-0011. A 014-B e a 3.3 não foram iniciadas.
+Revisão da implementação da ADR-0011 pelo CTO; depois, push e merge com autorização do PO. A 014-B e a 3.3 não foram iniciadas.
 
 ## Mapa de documentos
 

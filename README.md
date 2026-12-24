@@ -379,7 +379,7 @@ erDiagram
   route ||--o{ optimization_run : "otimiza"
 ```
 
-São 18 migrações (V1 a V18). O esquema só muda por migração Flyway, e uma migração aplicada nunca é editada.
+São 19 migrações (V1 a V19). O esquema só muda por migração Flyway, e uma migração aplicada nunca é editada.
 [Modelo completo](docs/architecture/DATA_MODEL.md)
 
 </details>
@@ -401,7 +401,7 @@ São 18 migrações (V1 a V18). O esquema só muda por migração Flyway, e uma 
 | [0008](docs/adr/0008-entitlements.md) | Planos e limites configuráveis |
 | [0009](docs/adr/0009-login-social-e-recuperacao.md) | Login social validado no servidor e recuperação de senha |
 | [0010](docs/adr/0010-sessoes-revogaveis-e-ciclo-de-vida-da-conta.md) | Sessões revogáveis, exportação e exclusão de conta (falta o aceite do PO) |
-| [0011](docs/adr/0011-confirmacao-vinculada-a-versao-revisada.md) | Confirmação da lista só vale para a versão revisada (**proposta**; falta a aprovação do PO) |
+| [0011](docs/adr/0011-confirmacao-vinculada-a-versao-revisada.md) | Confirmação da lista só vale para a versão revisada, e a resposta perdida é decidida pelo servidor |
 
 </details>
 
@@ -499,12 +499,12 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 
 ## 🧪 Testes e qualidade
 
-| Suíte | Última execução no CI | Comando |
+| Suíte | Última execução | Comando |
 |---|---|---|
-| **Backend** | 287 unitários e 210 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 517 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **Backend** | 287 unitários e 225 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
+| **App** | 528 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Backend em `2204da6` (18/12/2026) e app em `0760d79` (24/12/2026, execução local).</sub>
+<sub>Execução local de 24/12/2026, com a ADR-0011.</sub>
 
 | Workflow | Quando roda |
 |---|---|

@@ -1,65 +1,68 @@
-# HANDOFF — CHATGPT CTO · CTO REVIEW US-1218-R1
+# HANDOFF — CHATGPT CTO · US-1218, implementação da ADR-0011
 
-_Sessão de 2026-12-24 · branch local `test/us-1218-confirmacao-tardia`, sobre `9e40982` (base `c811b04`) · **sem push,
-PR nem merge**. Só testes e documentação: produção, API, app, OpenAPI, banco, segurança e dependências não mudaram. A
-investigação original está em `SESSION_2026-12-24_US_1218.md`. **A US-1218 continua aberta e P0.**_
+_Sessão de 2026-12-24 · branch local `feat/us-1218-confirmacao-versionada`, sobre `bf6ee28` · **sem push, PR nem merge**.
+Autorização do PO: contrato, migração aditiva, versão e chave obrigatórias, recuperação transacional e app._
 
-## 1. A espera de B por A agora é comprovada
+## 1. Servidor
 
-O achado procede: nos dois testes, B podia começar só depois do `COMMIT` de A. Agora o portão de A só abre quando o
-PostgreSQL informa que a conexão de B espera por uma trava (`wait_event_type = 'Lock'`) e que A está em
-`pg_blocking_pids(B)`. O PID de cada um é lido na própria transação. O laço consulta o banco sem `sleep`; o prazo de 20 s
-só faz o teste falhar.
+- **Confirmação** (`POST /routes/{id}/imports/{batchId}/commit`): exige `version` e `Idempotency-Key`. Ordem das recusas:
+  400, chave com outra intenção, lote já usado, versão divergente, lote não pronto. Chave, versão e política são gravadas
+  no lote, na transação das entregas.
+- **Recuperação** (`POST /imports/{id}/commit-recovery`): trava só a linha do lote, por id e conta. Se está numa rota,
+  devolve a rota e a atribuição. Se está aberto em V, um `UPDATE` condicional avança a versão. A resposta só é montada
+  depois do `COMMIT`.
+- **503 próprio:** só o `55P03` desta trava vira `COMMIT_STATUS_UNKNOWN`, tratado no controlador da importação, depois do
+  rollback. O tratamento global não mudou.
+- **V19:** três colunas anuláveis em `import_batch`, todas ou nenhuma. Aplicada também no banco local, que tinha 39 lotes
+  confirmados antes dela.
 
-| Teste | Comando de B parado na trava de A | Desfecho |
+## 2. App
+
+- A tentativa (chave, lote, rota e versão) nasce no toque, com a versão que estava na tela.
+- Resultado incerto: chama a recuperação uma vez; depois, só por "Conferir de novo", com os mesmos dados. A confirmação
+  nunca é reenviada sozinha.
+- Só `NOT_APPLIED` do mesmo lote e da tentativa ativa libera, e ainda pede nova conferência. O `GET` do lote não é mais
+  usado para liberar.
+- `COMMITTED` próprio conclui; de outro aparelho ou desconhecido mostra a rota real, sem anunciar sucesso.
+- `VERSION_CONFLICT` ao confirmar mostra a lista do servidor e pede nova conferência, sem trocar a versão em silêncio.
+
+## 3. Os dois defeitos da investigação, invertidos
+
+| Cenário | Antes | Agora |
 |---|---|---|
-| `editingTheSameBatchDuringTheWindowIsRefused` | `update import_batch set … where id=? and version=?` | A 200; B 409 `VERSION_CONFLICT`; 2 paradas e 4 encomendas |
-| `lockingTheBatchRowWaitsForTheAttemptInProgress` | `select … from import_batch … for update` | A 200; B recebe a rota de A, sem alterar o lote |
+| Confirmação de V depois da edição de outro aparelho | 200, entraram 3 paradas no lugar de 2 | 409 `VERSION_CONFLICT`, nada gravado |
+| Confirmação que chega depois da recuperação | 200, 4 encomendas | 409 `VERSION_CONFLICT`, nada gravado |
 
-- **Ponto real da recusa da edição:** ela lê V, passa pela regra e para ao gravar o lote. Quando A efetiva, perde pelo
-  `@Version`. Uma edição feita depois do fim de A é recusada por outra regra, `IMPORT_ALREADY_COMMITTED`. O teste antigo
-  aceitava qualquer 409; o novo distingue os dois.
-- **Controle negativo:** abrindo o portão antes da disputa, numa cópia temporária, os dois testes falham.
+**Controle negativo:** sem a comparação de versão, 4 testes falham.
 
-## 2. Ensaio da recuperação com versão esperada (SQL de teste)
-
-| Situação | Resultado |
-|---|---|
-| Aberto, em V | `NOT_APPLIED`, avança para V+1 |
-| Repetida com V depois de perder a resposta | `NOT_APPLIED`, V+1 preservada |
-| Repetida enquanto uma confirmação que já leu V+1 está em curso | a confirmação conclui: 200, 4 encomendas |
-| Repetida depois de confirmado | `COMMITTED` com a rota |
-| Versão futura | `VERSION_CONFLICT`, linha do lote idêntica |
-| Confirmação atrasada, sem versão | **ainda aceita**: defeito atual, mantido visível |
-
-## 3. ADR-0011
-
-Registra a alternativa A com aprovação técnica e as condições da revisão: escopo por versão, limites da chave, códigos,
-prazo de 1.000 ms, registros antigos, regra do app e reinício. Uma tabela separa o que foi provado nos endpoints, o que é
-só ensaio em SQL e o que falta provar. A aprovação do PO segue pendente.
-
-## Validação
+## Validação (execução local)
 
 | Verificação | Resultado |
 |---|---|
-| `LateCommitIT` na versão final | 15 aprovados (eram 13), em duas execuções direcionadas e de novo na suíte completa |
-| `./mvnw verify` | 287 unitários e 210 de integração aprovados (eram 208), nenhuma falha; 4 pulados (`OsrmContractIT`, exige o OSRM real) |
-| App | não executado: nada mudou nele |
+| `./mvnw verify` | 287 unitários e 225 de integração aprovados (eram 210); 4 pulados (`OsrmContractIT`) |
+| App, `flutter analyze` e testes | sem avisos; 528 aprovados (eram 517) e 6 goldens |
+| Contrato contra o servidor local | 12 aprovados (eram 11). O novo usa o controlador do app e o servidor reais: resposta perdida, pedido atrasado e outro aparelho |
+| Builds de depuração | Android e simulador iOS |
+| Logs do servidor durante o contrato | sem endereço nem chave de tentativa |
+
+Um teste antigo da leitura de etiquetas ("sair durante o OCR e revisar") falhou uma vez, com a suíte do servidor rodando ao
+mesmo tempo. Ele verifica se a foto já foi apagada do disco. Passou em 3 repetições isoladas e na suíte completa. A leitura
+de etiquetas não mudou nesta entrega; a causa provável é tempo de disco, não confirmada.
 
 ## Limites
 
-- A recuperação é SQL de teste. JPA, autenticação, tratamento do `55P03` e versão recebida só se provam na implementação.
-- Sem queda real de processo, fluxo ponta a ponta nem CI desta branch.
-- Dois lotes independentes com a mesma lista continuam podendo duplicar entregas.
+- **Fechar o app ou perder a sessão durante a dúvida apaga a tentativa e o bloqueio (US-1220). O piloto não está liberado.**
+- Dois lotes independentes ainda podem conter as mesmas entregas; os testes "SEGUE POSSÍVEL" mantêm isso visível.
+- A recuperação encerra todas as tentativas de V, inclusive a de outro aparelho.
+- `version=abc` recebe 400 `INVALID_PARAMETER`, código que a API já usava para tipo errado, e não `VALIDATION_FAILED`.
+- Não testados: queda real do processo ou do banco, latência e pool sob carga. O CI não rodou nesta branch.
+- Servidor e app precisam sair juntos: um app anterior recebe 400 ao confirmar.
 
 ## Decisões necessárias
 
-- **CTO:** revisar este fechamento.
-- **PO:** autorizar contrato, migração e implementação da ADR-0011; exigir versão e chave desde a primeira entrega;
-  decidir o que guardar no aparelho para sobreviver ao reinício durante a dúvida (antes do piloto); push e merge.
+- **CTO:** revisar a implementação e aceitar, ou não, o `INVALID_PARAMETER`.
+- **PO:** push, PR e merge; autorizar a US-1220.
 
 ## Próxima ação
 
-Revisão do CTO e decisão do PO. Implementação, 014-B e 3.3 não foram iniciadas.
-
-Commits: `bc4584d` testes · documentação em seguida.
+Revisão do CTO. A 014-B e a 3.3 não foram iniciadas.

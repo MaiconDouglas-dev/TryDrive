@@ -151,3 +151,8 @@ inclusive `optimization_run` via `route`); a remoção é um `DELETE` em `app_us
 |---|---|---|
 | `route` | idempotency_key varchar(100), request_fingerprint varchar(64) | `ck_route_idempotency` (as duas juntas ou nenhuma); índice único parcial `uq_route_idempotency (user_id, idempotency_key)` decide a corrida entre tentativas simultâneas. A impressão é o SHA-256 do pedido de criação. Rotas antigas ficam com as duas nulas |
 
+## 10. Tentativa que confirmou o lote (V19, ADR-0011)
+
+| Tabela | Colunas novas | Notas |
+|---|---|---|
+| `import_batch` | commit_key varchar(100), commit_version bigint, commit_policy varchar(10) | Gravadas com `committed_route_id`, na transação das entregas. `ck_import_batch_commit_intent`: as três juntas ou nenhuma. Nulas em lote aberto e em lote confirmado antes da V19 (tentativa desconhecida) |
