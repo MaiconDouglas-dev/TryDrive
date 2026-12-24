@@ -11,10 +11,11 @@ import 'package:delivery_intelligence/core/network/api_failure.dart';
 import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart'
-    show newIntentKey;
+    show isLocating, newIntentKey;
 import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/correction_match.dart';
+import 'package:delivery_intelligence/features/address_entry/domain/stop_review.dart';
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
 import 'package:delivery_intelligence/features/routes/data/routes_repository.dart';
 import 'package:dio/dio.dart';
@@ -40,6 +41,20 @@ void main() {
     final random = Random.secure();
     return List.generate(24, (_) => chars[random.nextInt(chars.length)]).join();
   }
+
+  // Conta única para os casos que só precisam de um usuário: o servidor aceita 30 chamadas de autenticação por minuto.
+  Future<String>? shared;
+  Future<String> sharedToken() => shared ??= () async {
+    final email = 'comum-${DateTime.now().microsecondsSinceEpoch}@example.test';
+    final password = randomSecret();
+    final publicApi = DeliveryApi(bare());
+    await publicApi.auth.authRegister(
+      body: RegisterRequest(email: email, password: password),
+    );
+    return (await publicApi.auth.authLogin(
+      body: LoginRequest(email: email, password: password),
+    )).accessToken!;
+  }();
 
   test('cadastro, login, chamada protegida e refresh rotativo pelo interceptor', () async {
     final email = 'mobile-${DateTime.now().microsecondsSinceEpoch}@example.test';
@@ -323,15 +338,7 @@ void main() {
   });
 
   test('CTO 012 A2: lote sem encomenda ativa não fica pronto nem é associado', () async {
-    final email = 'a2-${DateTime.now().microsecondsSinceEpoch}@example.test';
-    final password = randomSecret();
-    final publicApi = DeliveryApi(bare());
-    await publicApi.auth.authRegister(
-      body: RegisterRequest(email: email, password: password),
-    );
-    final token = (await publicApi.auth.authLogin(
-      body: LoginRequest(email: email, password: password),
-    )).accessToken!;
+    final token = await sharedToken();
     final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token');
     final imports = ImportsRepository(api);
     final routes = RoutesRepository(api);
@@ -394,5 +401,69 @@ void main() {
     line = (await a.get(id)).lines!.single;
     expect(line.resolution, LineResponseResolution.fixed);
     expect(sameAddress(free, line.fields), isTrue);
+  });
+
+  // CTO REVIEW 014-A. A escolha de local usa o motor de rotas (OSRM) local; sem ele o servidor responde 503.
+  test('014-A: escolher local, confirmar e separar paradas no mesmo lote', () async {
+    final token = await sharedToken();
+    final api = DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token');
+    final imports = ImportsRepository(api);
+    final routes = RoutesRepository(api);
+
+    // Número que não existe na base: o ponto é aproximado, e por isso o servidor não confirma o grupo sozinho.
+    String line(String unit) =>
+        'Logradouro: Avenida Paulista | Número: 1577 | Complemento: $unit | Cidade: São Paulo | UF: SP | CEP: 01310200';
+    var batch = await imports.create([line('Apto 11'), line('Apto 52'), line('Apto 103')].join('\n'));
+    final id = batch.id!;
+    Future<void> located() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (isLocating(batch) && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        batch = await imports.get(id);
+      }
+    }
+
+    await located();
+    // Linha corrigida pelo texto (FIXED), para provar que os campos sobrevivem à decisão do grupo.
+    batch = await imports.fixLine(id, 3, line('Apto 104'), version: batch.version);
+    await located();
+
+    for (final no in [1, 2, 3]) {
+      final geo = lineOf(batch, no)!.geo!;
+      expect(needsLocation(lineOf(batch, no)!), isTrue, reason: '${geo.status}');
+      expect(geo.candidates, isNotEmpty);
+      final chosen = geo.candidates!.first;
+      final answer = await imports.chooseCandidate(id, no, chosen.rank!, version: batch.version);
+      expect(answer.location!.remembered, isFalse);
+      final before = batch;
+      batch = await imports.get(id);
+      expect(batch.version, answer.location!.batchVersion);
+      expect(ChooseCandidate(no, chosen).appliedTo(lineOf(batch, no)), isTrue);
+      expect(lineChanged(lineOf(before, no), lineOf(batch, no)), isFalse, reason: 'só o local mudou');
+      expect(placementChanged(lineOf(before, no), lineOf(batch, no)), isTrue);
+    }
+    expect(batch.blockers, ['GROUP_NOT_CONFIRMED']);
+    expect(pendingGroups(batch).single.lineNos, [1, 2, 3]);
+    expect(batch.stats!.stops, 1);
+
+    // Separa a terceira; confirma as outras duas, uma por vez.
+    batch = await imports.decideStop(id, lineOf(batch, 3)!, standalone: true, version: batch.version);
+    expect(lineOf(batch, 3)!.resolution, LineResponseResolution.fixed);
+    expect(lineOf(batch, 3)!.fields!.complement, 'Apto 104');
+    expect(needsLocation(lineOf(batch, 3)!), isFalse, reason: 'reenviar os mesmos campos não apaga o local');
+    batch = await imports.decideStop(id, lineOf(batch, 1)!, confirmGroup: true, version: batch.version);
+    expect(lineOf(batch, 1)!.resolution, LineResponseResolution.pending, reason: 'nada aceito de carona');
+    expect(batch.readyToCommit, isFalse);
+    batch = await imports.decideStop(id, lineOf(batch, 2)!, confirmGroup: true, version: batch.version);
+    expect(batch.readyToCommit, isTrue, reason: '${batch.blockers}');
+    expect(batch.stats!.stops, 2);
+
+    final route = await routes.create(DateTime.now());
+    final result = await routes.commit(route.id!, id);
+    expect((result.stopsCreated, result.parcelsCreated), (2, 3));
+    final late = await imports
+        .chooseCandidate(id, 1, 0)
+        .then<ApiFailure?>((_) => null, onError: (Object e) => e as ApiFailure);
+    expect(late, isA<ConflictFailure>().having((f) => f.code, 'code', 'IMPORT_ALREADY_COMMITTED'));
   });
 }
