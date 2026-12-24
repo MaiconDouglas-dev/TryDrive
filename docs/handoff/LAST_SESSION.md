@@ -1,95 +1,69 @@
-# HANDOFF — CHATGPT CTO · CTO REVIEW 013 e ENV-001
+# HANDOFF — CHATGPT CTO · CTO REVIEW 013-R1
 
-_Sessão de 2026-12-23 · branch local `feat/leitura-continua`, criada sobre `docs/env-001-contexto` (base `main` em
-`d4b62d7`) · **sem push nem merge**. Handoff anterior: `SESSION_2026-12-23_CTO_REVIEW_012_R1.md`. O 3.2.4 **não** foi
-iniciado. Backend, API, contrato e dependências não mudaram._
+_Sessão de 2026-12-24 · branch local `fix/confirmacao-e-paradas`, a partir da `main` em `9ef0e88` · **sem push nem
+merge**. A ENV-001 e a 013 já estão na `main`; a evidência delas está em `SESSION_2026-12-23_CTO_REVIEW_013.md`, sem
+alteração. Backend, contrato, planos e dependências não mudaram. O 3.2.4 **não** foi iniciado._
 
-## 013-A — nome no complemento rotulado
+## Resultado
 
-A hipótese se confirmou: `Complemento: apto 8 Maria Sintetica` ia inteiro para o endereço.
+**1. Lote possivelmente já usado (`d33f1e5`).** A hipótese se confirmou, com 409 e também com resposta perdida.
+- `commitLocked` protege lote, linhas e destino no controlador (texto, linhas, colagem, leitura, destino, envio,
+  confirmação, correção e nova localização) e nas telas. Colar, digitar e ler mostram um aviso que leva à conferência.
+- "Conferir de novo" consulta o mesmo lote, uma vez por toque, sem repetir o `POST`. Falha na consulta não libera nada.
+- `committedRouteId` igual ao destino pedido: conclui uma vez e encerra o rascunho. Outra rota: mostra a rota real, sem
+  sucesso e sem devolver as linhas. Lote aberto: volta a editar e confirmar, no mesmo lote.
+- Vale também para lote confirmado em outro aparelho, percebido ao corrigir, localizar ou consultar.
+- Só uma recusa clara do servidor (400, 401, 403, 404, 409 de outro tipo, 422, 429) conta como "não gravou". Antes, 503
+  e resposta inesperada também contavam.
+- Descartar com dúvida avisa que as entregas podem ficar duplicadas.
+- **Achado extra, corrigido:** a tela de colar, aberta enquanto a confirmação terminava, mantinha as linhas já usadas, e
+  um toque no campo as devolvia ao rascunho.
 
-| | Antes (`d4b62d7`) | Depois |
+**2. Limite de paradas (`b018897`).**
+- `stopRange` estima mínimo e máximo. Só o mínimo, feito de lugares certamente diferentes, bloqueia. Se só o máximo passa
+  do limite, o app avisa que a contagem é aproximada e deixa incluir.
+- "R." e "Rua", "Dr." e "Doutor" ou uma palavra a menos não provam lugar diferente. Número, CEP, UF, cidade (nos
+  endereços rotulados) e via numerada diferentes provam.
+- O aviso de repetição usa a mesma comparação. O texto agora diz "parece já estar na lista".
+- Não replica o agrupamento do servidor: sem tabela de tipos de via e sem localização.
+
+Arquivos: `address_entry_controller.dart`, `correction_match.dart`, `scan_session.dart`, telas de conferência, colagem,
+formulário, leitura e início, `pending_review_notice.dart` (novo) e textos.
+
+## Testes
+
+| Verificação | Antes (`9ef0e88`) | Depois |
 |---|---|---|
-| Parser, 13 casos | 8 falham | todos passam |
-| Tela, corpo do `POST /imports` e Editar | 2 de 2 falham | todos passam |
+| Confirmação em dúvida (12 testes, servidor simulado) | 12 falham | 12 passam |
+| Contagem e repetição (17 testes) | 9 falham | 17 passam |
+| Tela, limite de uma parada (1 teste) | falha | passa |
 
-- O valor rotulado passa por `addComplement`. "apto 8" fica; a sobra vira pergunta e bloqueia a inclusão.
-- A sobra de um complemento rotulado nunca vira bairro sozinha, mesmo que comece com "Santa" ou "Vila".
-- "Compl." com ou sem dois-pontos é reconhecido. "apto 8 bloco B", "Edifício Horizonte", "casa fundos" e ruas numeradas
-  não mudam. Sem lista de nomes.
-
-## 013-B — leitura contínua
-
-- **Fluxo:** "Adicionar e ler próxima" aceita uma encomenda e abre a câmera; a foto exige toque em "Ler". A tela mostra
-  total, última inclusão, "Desfazer" e "Revisar lista".
-- **Sessão (`ScanSession`):** só em memória, separada do rascunho, integrada uma vez. Desfazer e descartar não tocam nas
-  linhas anteriores. Sair oferece continuar, revisar ou descartar, e avisa se a etiqueta na tela fica de fora.
-- **Repetição:** mesmo logradouro, número e complemento pedem "É outra encomenda".
-- **Limites do total combinado:** 500 linhas, 50.000 caracteres com quebras, 300 por linha e o `route.max_stops` da conta.
-- **Pendências:** com correção pendente, pedido em curso ou resultado incerto, a câmera não abre e o rascunho recusa a
-  inclusão. Novo no estado: `commitUncertain`, a confirmação sem resposta e sem conferência.
-
-**Mudança na leitura única:** "Editar" agora devolve o endereço à tela da leitura ("Usar este endereço"), e não direto à
-conferência. É um toque a mais, em troca de poder continuar a sequência.
-
-## Critérios de aceite
-
-| Critério | Evidência (câmera, OCR e servidor simulados) |
+| Validação final | Resultado |
 |---|---|
-| 1. 2 + 3 − 1 = 4 em ordem; descartar preserva 2 | sessão e tela |
-| 2. Repetidas e toque duplo; falha na 7ª; limites exatos e com excesso | sessão e tela |
-| 3. Pausa na foto, volta rápida, saída, troca de conta | tela; troca durante OCR, edição e pergunta de saída |
-| 4. Sem rede e verificação posterior; 10, 20 e 50 etiquetas | um `POST` no sucesso; no máximo 1 câmera e 1 OCR ao mesmo tempo |
-| 5. 320 e 430 pt, texto a 200%, alvos de 48, rótulos, movimento reduzido | tela; leitor de tela real **não** testado |
-
-Bugs do código novo achados pelos testes e corrigidos: "Desfazer" e "Revisar" presos após incluir; corte de 38 px em 320 pt.
-
-## Execuções locais
-
-| Verificação | Resultado |
-|---|---|
-| Suíte equivalente ao CI | **431 aprovados** (eram 384) |
+| Suíte equivalente ao CI (simulação) | **461 aprovados** (eram 431) |
 | Imagens de referência | 6 aprovadas |
 | Formatação, `flutter analyze` | sem problemas |
+| Contrato contra o backend local | 10 aprovados; incluem o 409 e `committedRouteId` reais |
 | Build debug Android e iOS (simulador) | ✓ / ✓ |
-| Nativos: JVM / `RunnerTests` | 2 aprovados / 3 aprovados |
-| OCR real, emulador Android | 7/7 campos; pouca luz 6/7 (CEP), como antes; 14–65 ms (1ª: 220 ms) |
-| OCR real, simulador iOS | 7/7 em todas; 436–493 ms (1ª: 843 ms) |
-| Contrato contra o backend local (2026-12-24) | 10 aprovados |
+| Nativos, OCR e câmera | não repetidos: nenhum código nativo mudou |
+| Aparelho físico | não executado (US-1211) |
 
-**Tempos com a câmera do emulador Android 17** (cena virtual), uma execução, 5 leituras com texto sintético no lugar do OCR:
-
-| Medida | ms |
-|---|---|
-| Primeira abertura (inclui a concessão da permissão) | 6842 |
-| Toque em "Ler" → resultado | 1182, 1387, 473, 469, 510 |
-| Inclusão → prévia seguinte | 196, 227, 55, 44, 50 |
-
-Amostra pequena e emulador: não representa um aparelho físico.
-
-## ENV-001
-
-- `CLAUDE.md` não guarda mais progresso; a exigência do `ApiSecuritySweepIT` ficou num só lugar, com inventário, BOLA,
-  exportação e exclusão. `PROJECT_CONTEXT.md` virou estado, decisões, bloqueios e próxima ação. `MCP_SETUP.md` separa
-  projeto, registro histórico e máquina, sem o passo de criar o remoto.
-- Linhas/palavras (`wc -lw`): `CLAUDE.md` 124/1459 → 126/1444 · `PROJECT_CONTEXT.md` 108/1347 → 67/589 ·
-  `LAST_SESSION.md` 84/845 sem mudança na ENV-001. Total 316/3651 → 277/2878. Não indica economia de cota.
-- Não verificados: Playwright, autenticação do GitHub MCP, plugins, hooks e consumo do plano.
+A perda de resposta foi simulada no app; não foi provocada contra o backend local.
 
 ## Pendências e limites
 
-- **US-1211 aberta:** aparelho físico, etiquetas autorizadas, pouca luz, giro, duas colunas, modo avião, recusa da
-  permissão e interrupção real.
-- **Plano:** o app conta logradouro + número distintos. Sem rede, ou se a rota já tiver paradas, só o servidor bloqueia,
-  na confirmação. Grafias diferentes do mesmo lugar podem contar duas vezes.
-- **Sessão em memória:** se o sistema encerrar o app, as leituras ainda não revisadas se perdem, como o rascunho.
-- "Bairro: Pinheiros Fulano", com rótulo e nome na mesma linha, ainda entra como bairro. A conferência mostra.
+- **Gravação tardia:** se o `GET` disser "aberto" e o `POST` anterior ainda estiver em andamento no servidor, a pessoa
+  pode editar e criar outro lote antes de a gravação valer. Fechar essa janela exige mudança no backend.
+- **Memória:** se o sistema encerrar o app durante a dúvida, o bloqueio some junto com o rascunho.
+- **Estimativa:** o app não conta as paradas que a rota já tem. O servidor decide na confirmação.
+- **US-1212:** nome na mesma linha de um bairro rotulado ainda entra como bairro. Registrado, sem heurística.
+- **US-1211** segue aberta.
 
 ## Decisões necessárias
 
-- **CTO:** revisar 013 e ENV-001; aceitar ou não o "Editar" que volta à leitura.
+- **CTO:** revisar a 013-R1; dizer se a gravação tardia merece item de backend (confirmação idempotente).
 - **PO:** push e merge; aparelho e etiquetas; aceite da ADR-0010.
 
-## Commits
+## Próxima ação
 
-`d7f48ae` ENV-001 · `39a5fea` 013-A · `f761b3c` 013-B · `6adbc2e` formatação · documentação em seguida.
+Revisão do CTO. Commits: `d33f1e5` item 1 · `b018897` item 2 · documentação em seguida.

@@ -94,3 +94,4 @@ herdado do limite global; medir o custo do validador em carga antes do beta.
 | Leituras de uma conta passarem para outra | sessão em memória ligada à geração da sessão; formulário, pergunta de saída e OCR em andamento também são encerrados |
 | Foto pendente aceita sem a pessoa ver | só o toque em "Adicionar" aceita; revisar ou sair avisa que a etiqueta na tela fica de fora |
 | Leitura nova apagar correção pendente ou confirmação incerta | a câmera não abre e o rascunho recusa a inclusão até a pendência ser resolvida na conferência |
+| Lote já gravado numa rota virar lista nova e duplicar entregas (CTO REVIEW 013-R1) | na dúvida, lote, linhas e destino ficam bloqueados no controlador e nas telas; só `committedRouteId` do mesmo lote libera; falha na consulta não libera |

@@ -49,7 +49,7 @@ OCR saiu da Fase 4 e entrou na Fase 3. Login com Google e com Apple entram no MV
 | 3.1.4 | Configurações, segurança, privacidade e resposta dos botões ([interações por ciclo](architecture/DESIGN_SYSTEM.md#quando-usar-movimento)) | ✅ |
 | 3.2.1 | Home e inserção manual de endereços | ✅ na `main`, com as correções 011-R1 e 012 |
 | 3.2.2 | Câmera e reconhecimento OCR (no aparelho), uma etiqueta por vez | 🟡 em revisão (CTO REVIEW 012 e 012-R1); falta aparelho físico (US-1211) |
-| 3.2.3 | Leitura contínua de etiquetas | 🟡 em revisão (CTO REVIEW 013), branch local `feat/leitura-continua`; falta aparelho físico (US-1211) |
+| 3.2.3 | Leitura contínua de etiquetas | 🟡 na `main` (`9ef0e88`); correções da CTO REVIEW 013-R1 na branch local `fix/confirmacao-e-paradas`, em revisão; falta aparelho físico (US-1211) |
 | 3.2.4 | Revisão e organização das paradas | ⏳ |
 | 3.3 | Mapas e otimização | ⏳ |
 | 3.4 | Execução, navegação externa e offline | ⏳ |

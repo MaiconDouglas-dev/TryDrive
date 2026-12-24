@@ -124,7 +124,7 @@ entram na Fase 5. Detalhes em [Planos](docs/product/PLANS.md).
 
 ## 📍 Onde estamos
 
-**Fase 3, Mobile MVP.** Última entrega: leitura contínua de etiquetas (3.2.3, CTO REVIEW 013), em revisão.
+**Fase 3, Mobile MVP.** Última entrega: leitura contínua de etiquetas (3.2.3), com as correções da CTO REVIEW 013-R1 em revisão.
 Próximo ciclo: 3.2.4, revisão e organização das paradas, ainda não iniciado.
 
 | Fase | Entrega | Status |
@@ -501,9 +501,9 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | Suíte | Última execução no CI | Comando |
 |---|---|---|
 | **Backend** | 287 unitários e 195 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 431 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **App** | 461 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Backend em `2204da6` (18/12/2026) e app em `f761b3c` (23/12/2026, execução local).</sub>
+<sub>Backend em `2204da6` (18/12/2026) e app em `b018897` (24/12/2026, execução local).</sub>
 
 | Workflow | Quando roda |
 |---|---|
