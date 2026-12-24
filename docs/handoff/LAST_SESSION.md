@@ -1,66 +1,65 @@
-# HANDOFF — CHATGPT CTO · CTO REVIEW 014-A-R1
+# HANDOFF — CHATGPT CTO · CTO REVIEW US-1218-R1
 
-_Sessão de 2026-12-24 · branch local `fix/decisao-em-duvida`, a partir da `main` em `549933e` · **sem push, PR nem
-merge**. A 014-A já está na `main`; a evidência dela está em `SESSION_2026-12-24_CTO_REVIEW_014_A.md`, sem alteração.
-Backend, contrato, mapas e dependências não mudaram. A 014-B **não** foi iniciada._
+_Sessão de 2026-12-24 · branch local `test/us-1218-confirmacao-tardia`, sobre `9e40982` (base `c811b04`) · **sem push,
+PR nem merge**. Só testes e documentação: produção, API, app, OpenAPI, banco, segurança e dependências não mudaram. A
+investigação original está em `SESSION_2026-12-24_US_1218.md`. **A US-1218 continua aberta e P0.**_
 
-## Resultado (`0760d79`)
+## 1. A espera de B por A agora é comprovada
 
-Os dois achados se confirmaram no código atual, com testes escritos antes da correção.
+O achado procede: nos dois testes, B podia começar só depois do `COMMIT` de A. Agora o portão de A só abre quando o
+PostgreSQL informa que a conexão de B espera por uma trava (`wait_event_type = 'Lock'`) e que A está em
+`pg_blocking_pids(B)`. O PID de cada um é lido na própria transação. O laço consulta o banco sem `sleep`; o prazo de 20 s
+só faz o teste falhar.
 
-**1. Decisão sem resultado.** Com a escolha enviada e a consulta falhando, 12 das 14 ações testadas alteravam o estado
-ou enviavam pedidos.
-- Editar o texto, colar, trocar linha, digitar, reenviar ou repetir a localização apagava o lote ou a decisão.
-- Corrigir ou remover uma linha enviava outra gravação. O destino também podia ser trocado.
-- Ler etiqueta e confirmar já estavam bloqueados.
-- **Correção:** `draftLocked` (lote possivelmente usado **ou** decisão sem resultado) é a condição única, usada no
-  controlador e nas telas. Colar, digitar e ler mostram o motivo e levam à conferência.
-- "Conferir de novo" consulta só o mesmo lote, uma vez por toque. Depois vale o estado do servidor, com nova conferência.
-- Sair e voltar mantém tudo. Descartar avisa que a última escolha pode ter sido salva. Trocar de conta limpa.
-
-**2. `SNAP_FLAG`.** O aviso ficava preso ao número da linha e passava para o local novo depois de corrigir o endereço ou
-de outro aparelho mudar o ponto. Agora fica ligado à escolha que o gerou e some quando ela deixa de valer. Mudar outra
-linha não o remove. Linha retirada já saía sem aviso; o teste ficou como proteção.
-
-Arquivos: `address_entry_controller.dart`, `review_screen.dart`, `paste_screen.dart`, `address_form_screen.dart`,
-`entry_messages.dart`, `home_screen.dart`, textos e `stop_review_test.dart`.
-
-## Testes
-
-| Regressões novas (26, servidor simulado) | Antes (`549933e`) | Depois |
+| Teste | Comando de B parado na trava de A | Desfecho |
 |---|---|---|
-| Decisão em dúvida (20) | 15 falham | 20 passam |
-| Aviso de local (6) | 3 falham | 6 passam |
+| `editingTheSameBatchDuringTheWindowIsRefused` | `update import_batch set … where id=? and version=?` | A 200; B 409 `VERSION_CONFLICT`; 2 paradas e 4 encomendas |
+| `lockingTheBatchRowWaitsForTheAttemptInProgress` | `select … from import_batch … for update` | A 200; B recebe a rota de A, sem alterar o lote |
 
-Cobrem resposta perdida antes e depois de gravar, consulta falhando de novo, toque duplo, lote já usado, resposta tardia
-de outra conta, contagem de pedidos e corpo do `PUT`.
+- **Ponto real da recusa da edição:** ela lê V, passa pela regra e para ao gravar o lote. Quando A efetiva, perde pelo
+  `@Version`. Uma edição feita depois do fim de A é recusada por outra regra, `IMPORT_ALREADY_COMMITTED`. O teste antigo
+  aceitava qualquer 409; o novo distingue os dois.
+- **Controle negativo:** abrindo o portão antes da disputa, numa cópia temporária, os dois testes falham.
 
-| Validação final | Resultado |
+## 2. Ensaio da recuperação com versão esperada (SQL de teste)
+
+| Situação | Resultado |
 |---|---|
-| Suíte equivalente ao CI (simulação) | **517 aprovados** (eram 491) |
-| Imagens de referência | 6 aprovadas |
-| Contrato contra o backend local, com OSRM (**execução real**) | 11 aprovados |
-| Backend, `./mvnw verify` | 287 unitários e 195 de integração aprovados; 4 pulados (exigem OSRM) |
-| Formatação, `flutter analyze` | sem problemas |
-| Build debug Android e iOS (simulador) | ✓ / ✓ |
-| Aparelho físico | não executado (US-1211) |
+| Aberto, em V | `NOT_APPLIED`, avança para V+1 |
+| Repetida com V depois de perder a resposta | `NOT_APPLIED`, V+1 preservada |
+| Repetida enquanto uma confirmação que já leu V+1 está em curso | a confirmação conclui: 200, 4 encomendas |
+| Repetida depois de confirmado | `COMMITTED` com a rota |
+| Versão futura | `VERSION_CONFLICT`, linha do lote idêntica |
+| Confirmação atrasada, sem versão | **ainda aceita**: defeito atual, mantido visível |
 
-As falhas de rede foram simuladas no app; não foram provocadas contra o backend local.
+## 3. ADR-0011
 
-## Pendências e limites
+Registra a alternativa A com aprovação técnica e as condições da revisão: escopo por versão, limites da chave, códigos,
+prazo de 1.000 ms, registros antigos, regra do app e reinício. Uma tabela separa o que foi provado nos endpoints, o que é
+só ensaio em SQL e o que falta provar. A aprovação do PO segue pendente.
 
-- **Contrato do `SNAP_FLAG`:** o aviso só vem na resposta do `PUT`. Se ela se perder, ou se o ponto for escolhido em
-  outro aparelho, o app não tem como avisar. Não há limiar de distância no cliente. Resolver exige o `GET` trazer o aviso.
-- **Correção de texto sem resultado** (`pendingCorrection`, 012-R1): não entrou nesta trava. Trocar o texto inteiro ainda
-  a descarta e gera outro lote. O anterior não foi confirmado, então não duplica entregas. Fica para decisão do CTO.
-- **Memória:** se o sistema encerrar o app durante a dúvida, rascunho e bloqueio somem.
-- **US-1218** (confirmação tardia no backend), **US-1211** e **US-1212** seguem abertas. US-1206 parcial até o pino.
+## Validação
+
+| Verificação | Resultado |
+|---|---|
+| `LateCommitIT` na versão final | 15 aprovados (eram 13), em duas execuções direcionadas e de novo na suíte completa |
+| `./mvnw verify` | 287 unitários e 210 de integração aprovados (eram 208), nenhuma falha; 4 pulados (`OsrmContractIT`, exige o OSRM real) |
+| App | não executado: nada mudou nele |
+
+## Limites
+
+- A recuperação é SQL de teste. JPA, autenticação, tratamento do `55P03` e versão recebida só se provam na implementação.
+- Sem queda real de processo, fluxo ponta a ponta nem CI desta branch.
+- Dois lotes independentes com a mesma lista continuam podendo duplicar entregas.
 
 ## Decisões necessárias
 
-- **CTO:** revisar a 014-A-R1; dizer se a trava deve valer também para correção de texto sem resultado; US-1218.
-- **PO:** push e merge; provedor de mapa para a 014-B; aparelho e etiquetas; aceite da ADR-0010.
+- **CTO:** revisar este fechamento.
+- **PO:** autorizar contrato, migração e implementação da ADR-0011; exigir versão e chave desde a primeira entrega;
+  decidir o que guardar no aparelho para sobreviver ao reinício durante a dúvida (antes do piloto); push e merge.
 
 ## Próxima ação
 
-Revisão do CTO. Commits: `0760d79` correções e testes · documentação em seguida.
+Revisão do CTO e decisão do PO. Implementação, 014-B e 3.3 não foram iniciadas.
+
+Commits: `bc4584d` testes · documentação em seguida.

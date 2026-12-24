@@ -15,3 +15,4 @@ Status possíveis: **Proposta** (aguarda PO/CTO) · Aceita · Substituída · Re
 | 0008 | Planos via entitlements configuráveis | Aceita |
 | 0009 | Login Google/Apple validado no servidor + recuperação de senha por token | Aceita (técnica: CTO REVIEW 010) |
 | 0010 | Sessões revogáveis, autenticação recente, exportação e exclusão de conta | **Aceita pelo CTO** (aceite do PO pendente) |
+| 0011 | Confirmação do lote vinculada à versão revisada, com recuperação que encerra a tentativa | **Proposta** (US-1218; alternativa A aprovada tecnicamente pelo CTO, aprovação do PO pendente) |
