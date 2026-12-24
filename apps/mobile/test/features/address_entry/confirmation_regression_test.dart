@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:delivery_intelligence/app/router.dart';
 import 'package:delivery_intelligence/app/routes.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
@@ -462,6 +464,246 @@ void main() {
       expect(find.text('Há muitas listas abertas sem uso. Aguarde ou use as pendentes.'), findsOneWidget);
       expect(entry(tester).text, 'Rua A, 1');
       expect(imports(server), hasLength(1));
+    });
+  });
+
+  // CTO REVIEW 013-R1, item 1: com o resultado da confirmação em dúvida, o lote não muda nem vira outra lista.
+  group('6. lote possivelmente já usado', () {
+    const consult = 'Conferir de novo';
+    late bool getDown;
+    late bool commitLost;
+
+    /// O servidor grava na rota e a resposta se perde ([commitLost]); as consultas do lote falham ([getDown]).
+    setUp(() {
+      getDown = true;
+      commitLost = true;
+      addRoute('route-a', 'Rota A');
+      backend.override = (r) async {
+        if (r.path.endsWith('/commit') && commitLost) {
+          await backend.handleDefault(r);
+          throw timeout(r);
+        }
+        if (r.method == 'GET' && r.path.startsWith('/api/v1/imports/') && getDown) {
+          throw timeout(r);
+        }
+        return null;
+      };
+    });
+
+    Iterable<RequestOptions> gets(FakeAdapter server) =>
+        server.requests.where((r) => r.method == 'GET' && r.path.startsWith('/api/v1/imports/'));
+
+    Future<FakeAdapter> confirmToA(WidgetTester tester, {bool alreadyCommitted = false}) async {
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1\nRua B, 2');
+      getDown = false;
+      await verify(tester);
+      getDown = true;
+      if (alreadyCommitted) {
+        // Variante: o servidor responde 409, porque a gravação de uma tentativa anterior já valeu.
+        commitLost = false;
+        backend.batches.values.single['committedRouteId'] = 'route-a';
+      }
+      await tapText(tester, 'Adicionar à rota');
+      return server;
+    }
+
+    void expectLocked(WidgetTester tester, FakeAdapter server) {
+      final s = entry(tester);
+      expect(s.batch?.id, 'batch-1');
+      expect(s.preview.lines.map((l) => l.text), ['Rua A, 1', 'Rua B, 2']);
+      expect(s.target, const ExistingRouteTarget('route-a'));
+      expect(s.acceptsScans, isFalse);
+      expect(commits(server), hasLength(1));
+      expect(calls(server, 'POST', '/api/v1/imports'), hasLength(1));
+      expect(calls(server, 'POST', '/api/v1/routes'), isEmpty);
+    }
+
+    for (final already in [false, true]) {
+      final how = already ? '409 já usado' : 'resposta perdida';
+      testWidgets('$how e consulta fora do ar: nada edita, reenvia ou troca o destino', (tester) async {
+        final server = await confirmToA(tester, alreadyCommitted: already);
+        expectLocked(tester, server);
+        final c = container(tester).read(addressEntryProvider.notifier);
+        c
+          ..setText('Rua Nova, 9')
+          ..appendLine('Rua Nova, 9')
+          ..replaceLine(0, 'Rua Nova, 9')
+          ..removeLine(0)
+          ..chooseExisting('route-b')
+          ..chooseNew(now)
+          ..clearTarget();
+        expect(c.appendScanned(['Rua Nova, 9']), isFalse);
+        for (final action in [
+          c.submit(),
+          c.confirm(DateTime(2026, 12, 17)),
+          c.correctLine(1, 'Rua Nova, 9'),
+          c.retryGeocoding(),
+        ]) {
+          unawaited(action);
+          await tester.pumpAndSettle();
+        }
+        await tester.pumpAndSettle();
+        expectLocked(tester, server);
+      });
+
+      testWidgets('$how: a tela só oferece conferir; colar, digitar e ler avisam, também pela Home', (tester) async {
+        final server = await confirmToA(tester, alreadyCommitted: already);
+        expect(find.text('Corrigir no texto', skipOffstage: false), findsNothing);
+        expect(find.text('Adicionar à rota', skipOffstage: false), findsNothing);
+        await reveal(tester, find.text(consult));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        for (final item in ['Colar lista', 'Digitar endereço', 'Ler etiqueta']) {
+          await tester.tap(find.text('Adicionar parada'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(MenuItemButton, item));
+          await tester.pumpAndSettle();
+          expect(find.byType(TextField), findsNothing, reason: item);
+          expect(find.text('Revisar lista'), findsOneWidget, reason: item);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expectLocked(tester, server);
+        }
+      });
+
+      testWidgets('$how: conferir comprova a rota A, conclui uma vez e encerra o rascunho', (tester) async {
+        final server = await confirmToA(tester, alreadyCommitted: already);
+        await tapText(tester, consult);
+        expectLocked(tester, server);
+        getDown = false;
+        final before = gets(server).length;
+        await reveal(tester, find.text(consult));
+        await tester.tap(find.text(consult));
+        await tester.tap(find.text(consult), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(gets(server).length, before + 1, reason: 'uma consulta por vez');
+        expect(entry(tester).phase, EntryPhase.done);
+        expect(entry(tester).outcome?.routeId, 'route-a');
+        expect(entry(tester).outcome?.reconciled, isTrue);
+        expect(entry(tester).hasDraft, isFalse);
+        expect(commits(server), hasLength(1));
+        expect(backend.batches, hasLength(1));
+      });
+    }
+
+    testWidgets('servidor confirma lote aberto: volta a editar e confirmar, no mesmo lote', (tester) async {
+      final server = await confirmToA(tester);
+      backend.batches.values.single['committedRouteId'] = null; // a gravação não valeu
+      getDown = false;
+      commitLost = false;
+      await tapText(tester, consult);
+      expect(entry(tester).acceptsScans, isTrue);
+      await reveal(tester, find.text('Corrigir no texto'));
+      await tapText(tester, 'Adicionar à rota');
+      expect(entry(tester).phase, EntryPhase.done);
+      expect(commits(server), hasLength(2));
+      expect(backend.batches, hasLength(1));
+    });
+
+    testWidgets('lote confirmado em outra rota: informa a rota real, sem sucesso em A nem linhas de volta', (
+      tester,
+    ) async {
+      final server = await confirmToA(tester);
+      addRoute('route-b', 'Rota do outro aparelho');
+      backend.batches.values.single['committedRouteId'] = 'route-b';
+      getDown = false;
+      await tapText(tester, consult);
+      expect(entry(tester).phase, isNot(EntryPhase.done));
+      expect(entry(tester).outcome, isNull);
+      await reveal(tester, find.textContaining('Rota do outro aparelho'));
+      expect(find.text('Corrigir no texto', skipOffstage: false), findsNothing);
+      container(tester).read(addressEntryProvider.notifier).setText('Rua A, 1');
+      expect(entry(tester).batch?.id, 'batch-1');
+      await tapText(tester, 'Encerrar esta lista');
+      expect(entry(tester).hasDraft, isFalse);
+      expect(commits(server), hasLength(1));
+      expect(backend.batches, hasLength(1));
+    });
+
+    testWidgets('outro aparelho já confirmou: corrigir uma linha ou consultar mostra o vínculo e bloqueia', (
+      tester,
+    ) async {
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1\nRua B, 2');
+      getDown = false;
+      await verify(tester);
+      addRoute('route-b', 'Rota do outro aparelho');
+      backend.batches.values.single['committedRouteId'] = 'route-b';
+      final c = container(tester).read(addressEntryProvider.notifier);
+      backend.override = (r) async => r.method == 'PUT'
+          ? problem(409, 'IMPORT_ALREADY_COMMITTED')
+          : r.method == 'GET' && r.path.startsWith('/api/v1/imports/') && getDown
+          ? throw timeout(r)
+          : null;
+      getDown = true;
+      unawaited(c.correctLine(1, 'Rua A, 11'));
+      await tester.pumpAndSettle();
+      c.setText('Rua Nova, 9');
+      expect(entry(tester).batch?.id, 'batch-1', reason: 'erro de consulta não prova que o lote está livre');
+      getDown = false;
+      await tapText(tester, consult);
+      await reveal(tester, find.textContaining('Rota do outro aparelho'));
+      expect(entry(tester).outcome, isNull);
+      c.setText('Rua Nova, 9');
+      expect(entry(tester).batch?.id, 'batch-1');
+      expect(commits(server), isEmpty);
+    });
+
+    testWidgets('descartar com dúvida avisa do risco de duplicar', (tester) async {
+      await confirmToA(tester);
+      await tester.tap(find.byIcon(Icons.delete_outline));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('podem ficar duplicadas'), findsOneWidget);
+      await tester.tap(find.text('Descartar').last);
+      await tester.pumpAndSettle();
+      expect(entry(tester).hasDraft, isFalse);
+    });
+
+    testWidgets('troca de conta durante a consulta: a resposta atrasada não conclui nada', (tester) async {
+      await confirmToA(tester);
+      final gate = Completer<void>();
+      backend.override = (r) async {
+        if (r.method == 'GET' && r.path.startsWith('/api/v1/imports/')) {
+          await gate.future;
+        }
+        return null;
+      };
+      await reveal(tester, find.text(consult));
+      await tester.tap(find.text(consult));
+      await tester.pump();
+      await store.start(const SessionTokens(accessToken: 'b', refreshToken: 'rb'));
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(entry(tester).phase, EntryPhase.editing);
+      expect(entry(tester).hasDraft, isFalse);
+      expect(entry(tester).outcome, isNull);
+    });
+
+    testWidgets('colar aberto enquanto a confirmação termina: as linhas já usadas não voltam', (tester) async {
+      final gate = Completer<void>();
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1');
+      getDown = false;
+      await verify(tester);
+      backend.override = (r) async {
+        if (r.path.endsWith('/commit')) {
+          await gate.future;
+        }
+        return null;
+      };
+      await reveal(tester, find.text('Adicionar à rota'));
+      await tester.tap(find.text('Adicionar à rota'));
+      await tester.pump();
+      container(tester).read(routerProvider).go(AppRoutes.entryPaste);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(entry(tester).phase, EntryPhase.done);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+      expect(commits(server), hasLength(1));
     });
   });
 }

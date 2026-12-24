@@ -559,10 +559,12 @@
   "@labelScanLast": { "placeholders": { "address": { "type": "String" } } },
   "labelScanUndo": "Desfazer",
   "labelScanReviewList": "Revisar lista",
-  "labelScanRepeated": "Este endereço já está na lista. Adicione só se for outra encomenda.",
+  "labelScanRepeated": "Este endereço parece já estar na lista. Adicione só se for outra encomenda.",
   "labelScanOtherParcel": "É outra encomenda",
   "labelScanLimitPlan": "Seu plano permite até {limit} paradas por rota. Revise a lista antes de adicionar outro endereço.",
   "@labelScanLimitPlan": { "placeholders": { "limit": { "type": "int" } } },
+  "labelScanLimitMaybe": "{limit, plural, =1{A lista pode passar de 1 parada, o limite do seu plano.} other{A lista pode passar de {limit} paradas, o limite do seu plano.}} A contagem é aproximada: o servidor confere ao adicionar à rota.",
+  "@labelScanLimitMaybe": { "placeholders": { "limit": { "type": "int" } } },
   "labelScanLimitLines": "A lista chegou a {max} endereços, o máximo por vez. Revise e verifique antes de continuar.",
   "@labelScanLimitLines": { "placeholders": { "max": { "type": "int" } } },
   "labelScanBlocked": "Há uma pendência na conferência. Resolva antes de ler novas etiquetas.",
@@ -620,5 +622,12 @@
   "entryCreateUncertain": "Não deu para confirmar se a rota foi criada. Toque de novo: a mesma rota será usada, sem duplicar.",
   "entryNoRouteToday": "Nenhuma rota hoje: uma rota nova será criada.",
   "entryErrorIntentReused": "A rota nova não pôde ser confirmada. Escolha o destino de novo.",
-  "entryDoneBack": "Voltar ao início"
+  "entryDoneBack": "Voltar ao início",
+  "entryCommitUncertain": "Não deu para saber se esta lista já entrou na rota. Os endereços ficam guardados aqui, sem alteração. Confira antes de continuar.",
+  "entryLinked": "Esta lista já está na rota “{route}”. Nada foi adicionado de novo.",
+  "@entryLinked": { "placeholders": { "route": { "type": "String" } } },
+  "entryLinkedUnnamed": "Esta lista já está em uma rota. Nada foi adicionado de novo.",
+  "entryLinkedClose": "Encerrar esta lista",
+  "entryLocked": "A lista anterior pode já estar em uma rota. Confira antes de adicionar ou mudar endereços.",
+  "entryDiscardUncertainBody": "Esta lista pode já estar na rota. Se você descartar e enviar os mesmos endereços de novo, as entregas podem ficar duplicadas."
 }

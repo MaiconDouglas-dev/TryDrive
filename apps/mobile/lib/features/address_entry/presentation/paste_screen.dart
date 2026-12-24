@@ -8,6 +8,7 @@ import '../../../core/design/design.dart';
 import '../../../l10n/app_localizations.dart';
 import '../application/address_entry_controller.dart';
 import '../domain/address_input.dart';
+import 'pending_review_notice.dart';
 
 /// Lista colada (RF-04.2): uma linha por endereço. O texto fica no rascunho em memória a cada alteração, então voltar,
 /// ir ao segundo plano ou abrir outra tela não perde nada. A área de transferência só é lida no toque do usuário.
@@ -19,8 +20,14 @@ class PasteScreen extends ConsumerStatefulWidget {
 }
 
 class _PasteScreenState extends ConsumerState<PasteScreen> {
-  late final _text = TextEditingController(text: ref.read(addressEntryProvider).text);
+  final _text = TextEditingController();
   String? _clipboardMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _text.text = ref.read(addressEntryProvider).text;
+  }
 
   @override
   void dispose() {
@@ -56,6 +63,18 @@ class _PasteScreenState extends ConsumerState<PasteScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(addressEntryProvider);
+    // O rascunho mudou fora daqui (confirmação concluída, troca de conta): linhas já usadas não voltam pelo campo.
+    ref.listen(addressEntryProvider.select((s) => s.text), (_, text) {
+      if (text != _text.text) {
+        setState(() => _text.text = text);
+      }
+    });
+    if (state.commitLocked) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.entryPasteTitle)),
+        body: SafeArea(top: false, child: PendingReviewNotice(message: l10n.entryLocked)),
+      );
+    }
     final preview = DraftPreview.of(_text.text);
     final colors = TdTheme.of(context).colors;
     return Scaffold(

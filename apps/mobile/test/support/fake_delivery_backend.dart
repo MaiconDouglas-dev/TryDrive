@@ -49,6 +49,11 @@ class FakeDeliveryBackend {
     if (custom != null) {
       return custom;
     }
+    return handleDefault(r);
+  }
+
+  /// Comportamento normal, sem [override] (para gravar e depois perder a resposta).
+  Future<ResponseBody> handleDefault(RequestOptions r) async {
     final path = r.path;
     if (r.method == 'GET' && path == '/api/v1/routes') {
       if (failRouteLists) {

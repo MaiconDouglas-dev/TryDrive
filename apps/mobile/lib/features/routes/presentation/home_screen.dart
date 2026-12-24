@@ -244,7 +244,7 @@ Future<bool> confirmDiscard(BuildContext context, WidgetRef ref) async {
   final ok = await showTdConfirmDialog(
     context,
     title: l10n.entryDiscardTitle,
-    message: l10n.entryDiscardBody,
+    message: ref.read(addressEntryProvider).commitUncertain ? l10n.entryDiscardUncertainBody : l10n.entryDiscardBody,
     confirmLabel: l10n.entryDiscardConfirm,
     cancelLabel: l10n.commonCancel,
     destructive: true,

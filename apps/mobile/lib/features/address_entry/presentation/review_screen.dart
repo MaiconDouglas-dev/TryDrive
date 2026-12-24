@@ -183,6 +183,9 @@ class ReviewScreen extends ConsumerWidget {
     final stops = batch.stats?.stops ?? batch.stopGroups?.length ?? 0;
     final checking = state.sync == BatchSync.checking || state.correcting;
     final pending = state.pendingCorrection;
+    if (state.commitLocked && !committing) {
+      return _locked(context, l10n, entry, state, lines);
+    }
     return [
       if (!empty) Text(l10n.entrySummary(lines.length, stops, parcels), style: Theme.of(context).textTheme.titleMedium),
       if (!empty) const SizedBox(height: TdSpace.md),
@@ -290,6 +293,47 @@ class ReviewScreen extends ConsumerWidget {
           label: l10n.entryFixInText,
           onPressed: committing ? null : () => context.pushReplacement(AppRoutes.entryPaste),
         ),
+    ];
+  }
+
+  /// O lote pode já estar numa rota: as linhas ficam só para leitura até o servidor responder (CTO REVIEW 013-R1).
+  List<Widget> _locked(
+    BuildContext context,
+    AppLocalizations l10n,
+    AddressEntryController entry,
+    AddressEntryState state,
+    List<LineResponse> lines,
+  ) {
+    final linked = state.linkedRoute;
+    return [
+      Semantics(
+        liveRegion: true,
+        child: TdInlineMessage.warning(
+          linked == null
+              ? l10n.entryCommitUncertain
+              : linked.name == null
+              ? l10n.entryLinkedUnnamed
+              : l10n.entryLinked(linked.name!),
+        ),
+      ),
+      const SizedBox(height: TdSpace.md),
+      if (linked == null)
+        TdPrimaryButton(
+          label: l10n.entryBatchCheckAgain,
+          icon: Icons.refresh,
+          loading: state.sync == BatchSync.checking,
+          onPressed: state.busy ? null : entry.checkCommit,
+        )
+      else
+        TdPrimaryButton(
+          label: l10n.entryLinkedClose,
+          onPressed: () {
+            entry.finish();
+            context.go(AppRoutes.home);
+          },
+        ),
+      const SizedBox(height: TdSpace.lg),
+      _LineResults(lines: lines),
     ];
   }
 

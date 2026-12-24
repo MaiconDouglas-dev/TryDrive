@@ -9,6 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/address_entry_controller.dart';
 import '../domain/address_input.dart';
 import 'entry_messages.dart';
+import 'pending_review_notice.dart';
 
 /// Pedido de formulário vindo da leitura de etiquetas: o endereço conferido volta para lá, sem entrar no rascunho.
 class ScanFormRequest {
@@ -116,6 +117,13 @@ class _AddressFormScreenState extends ConsumerState<AddressFormScreen> {
     if (widget.forScan) {
       // Troca de conta: o endereço lido na outra conta sai da tela.
       ref.listen(sessionGenerationProvider, (_, _) => context.go(AppRoutes.home));
+    }
+    // O que foi digitado fica no formulário e reaparece quando a pendência acabar.
+    if (!widget.forScan && ref.watch(addressEntryProvider.select((s) => s.commitLocked))) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.entryFormTitle)),
+        body: SafeArea(top: false, child: PendingReviewNotice(message: l10n.entryLocked)),
+      );
     }
     final busy = ref.watch(addressEntryProvider.select((s) => s.busy));
     final tooLong = _error([AddressInputError.tooLong]);
