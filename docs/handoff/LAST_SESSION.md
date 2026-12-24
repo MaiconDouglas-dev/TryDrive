@@ -55,7 +55,7 @@ Bugs do código novo achados pelos testes e corrigidos: "Desfazer" e "Revisar" p
 | Nativos: JVM / `RunnerTests` | 2 aprovados / 3 aprovados |
 | OCR real, emulador Android | 7/7 campos; pouca luz 6/7 (CEP), como antes; 14–65 ms (1ª: 220 ms) |
 | OCR real, simulador iOS | 7/7 em todas; 436–493 ms (1ª: 843 ms) |
-| **Contrato contra o backend local** | **não executado:** a VM do Docker Desktop parou de responder |
+| Contrato contra o backend local (2026-12-24) | 10 aprovados |
 
 **Tempos com a câmera do emulador Android 17** (cena virtual), uma execução, 5 leituras com texto sintético no lugar do OCR:
 
@@ -80,7 +80,6 @@ Amostra pequena e emulador: não representa um aparelho físico.
 
 - **US-1211 aberta:** aparelho físico, etiquetas autorizadas, pouca luz, giro, duas colunas, modo avião, recusa da
   permissão e interrupção real.
-- **Contrato:** repetir os 10 testes com o Docker de volta, antes do merge.
 - **Plano:** o app conta logradouro + número distintos. Sem rede, ou se a rota já tiver paradas, só o servidor bloqueia,
   na confirmação. Grafias diferentes do mesmo lugar podem contar duas vezes.
 - **Sessão em memória:** se o sistema encerrar o app, as leituras ainda não revisadas se perdem, como o rascunho.
