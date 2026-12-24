@@ -121,4 +121,88 @@ void main() {
     expect(sameDelivery(a, 'Rua Sao Joao, 10 - Centro'), isTrue);
     expect(sameDelivery(a, 'Rua Sao Joao, 101'), isFalse);
   });
+
+  // CTO REVIEW 013-R1, item 2: a grafia não pode bloquear outra encomenda no mesmo lugar; excesso certo bloqueia.
+  group('mesma parada com grafia diferente', () {
+    AddressInput at(
+      String street, {
+      String number = '45',
+      bool noNumber = false,
+      String complement = '',
+      String city = 'Cidade Teste',
+      String state = 'SP',
+      String postalCode = '01310-100',
+    }) => AddressInput(
+      street: street,
+      number: number,
+      noNumber: noNumber,
+      complement: complement,
+      city: city,
+      state: state,
+      postalCode: postalCode,
+    );
+    ScanLimit? limit(String before, AddressInput next) {
+      draft().setText(before);
+      return session().limitFor(next, maxStops: 1);
+    }
+
+    test('"R. Exemplo" e "Rua Exemplo" com limite 1: avisa a repetição e cabe', () {
+      final before = at('R. Exemplo', complement: 'apto 8').toLine();
+      expect(limit(before, at('Rua Exemplo', complement: 'apto 8')), isNull);
+      expect(session().repeated(at('Rua Exemplo', complement: 'apto 8')), isTrue);
+      expect(session().add(at('Rua Exemplo', complement: 'apto 8'), maxStops: 1), isTrue);
+      expect(session().integrate(), isTrue);
+      expect(lines(), hasLength(2));
+    });
+
+    test('outro apartamento no mesmo local cabe e não é repetição', () {
+      expect(limit(at('R. Exemplo', complement: 'apto 8').toLine(), at('Rua Exemplo', complement: 'apto 9')), isNull);
+      expect(session().repeated(at('Rua Exemplo', complement: 'apto 9')), isFalse);
+    });
+
+    for (final (name, before, next) in [
+      ('abreviação no nome', at('Av. Dr. Teste'), at('Avenida Doutor Teste')),
+      ('partícula a menos', at('Rua das Flores Teste'), at('Rua Flores Teste')),
+      ('S/N na mesma rua', at('Rua Exemplo', noNumber: true), at('R. Exemplo', noNumber: true)),
+      ('CEP só em um deles', at('Rua Exemplo', postalCode: ''), at('Rua Exemplo')),
+      ('mesmo CEP, cidade escrita de outro jeito', at('Rua Exemplo', city: 'S. Teste'), at('Rua Exemplo')),
+    ]) {
+      test('na dúvida não bloqueia: $name', () => expect(limit(before.toLine(), next), isNull));
+    }
+
+    for (final (name, before, next) in [
+      ('CEPs distintos', at('Rua Exemplo'), at('Rua Exemplo', postalCode: '20040-002')),
+      (
+        'cidades distintas sem CEP',
+        at('Rua Exemplo', postalCode: ''),
+        at('Rua Exemplo', postalCode: '', city: 'Outra'),
+      ),
+      ('UFs distintas sem CEP', at('Rua Exemplo', postalCode: ''), at('Rua Exemplo', postalCode: '', state: 'RJ')),
+      ('S/N e numerado', at('Rua Exemplo', noNumber: true), at('Rua Exemplo')),
+      ('via numerada', at('Rua 2'), at('Rua 21')),
+      ('via por letra', at('Rua A'), at('Rua B')),
+      ('número com letra', at('Rua Exemplo', number: '45A'), at('Rua Exemplo')),
+      ('ruas diferentes', at('Rua Exemplo'), at('Rua Modelo')),
+    ]) {
+      test('lugares certamente diferentes: $name', () {
+        expect(limit(before.toLine(), next), ScanLimit.planStops);
+        expect(session().repeated(next), isFalse);
+      });
+    }
+
+    test('entrada colada', () {
+      expect(limit('R. Exemplo, 45 - Centro, Cidade Teste - SP, 01310-100', at('Rua Exemplo')), isNull);
+      expect(session().repeated(at('Rua Exemplo')), isTrue);
+      expect(limit('Rua Exemplo 45 Centro', at('Rua Exemplo')), isNull, reason: 'sem vírgula não dá para ter certeza');
+      expect(limit('Rua Exemplo, 45, 20040-002', at('Rua Exemplo')), ScanLimit.planStops);
+      expect(limit('Rua Exemplo, 46 - Centro', at('Rua Exemplo')), ScanLimit.planStops);
+      expect(limit('Rua Projetada 2, 45', at('Rua Projetada 3')), ScanLimit.planStops);
+      expect(limit('Rua Exemplo, 45, Centro - RJ', at('Rua Exemplo', postalCode: '')), ScanLimit.planStops);
+    });
+
+    test('uma linha duvidosa não esconde o excesso certo', () {
+      draft().setText('Rua Solta 45 Centro\n${at('Rua Exemplo').toLine()}');
+      expect(session().limitFor(at('Rua Modelo'), maxStops: 1), ScanLimit.planStops);
+    });
+  });
 }

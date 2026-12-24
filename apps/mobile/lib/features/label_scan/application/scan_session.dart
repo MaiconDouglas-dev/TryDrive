@@ -47,11 +47,15 @@ class ScanSession extends Notifier<List<AddressInput>> {
     if (total.tooManyChars) {
       return ScanLimit.tooManyChars;
     }
-    if (maxStops != null && distinctPlaces(lines) > maxStops) {
+    if (maxStops != null && stopRange(lines).min > maxStops) {
       return ScanLimit.planStops;
     }
     return null;
   }
+
+  /// Com [input], a lista talvez passe de [maxStops] paradas, mas só o servidor sabe (grafias diferentes podem ser o
+  /// mesmo lugar). Serve para avisar, nunca para bloquear.
+  bool mayExceedStops(AddressInput input, int maxStops) => stopRange(_lines(input)).max > maxStops;
 
   /// Já há uma encomenda para este endereço no rascunho ou na sessão.
   bool repeated(AddressInput input) => _lines().any((line) => sameDelivery(input, line));

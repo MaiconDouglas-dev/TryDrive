@@ -31,31 +31,138 @@ bool sameAddress(String text, Fields? fields) {
       (comma < 0 || _tokens(text.substring(0, comma)).length == server['logradouro']!.length);
 }
 
-/// A linha [line] do rascunho parece ser a mesma entrega que [input]? Mesmo logradouro, número e complemento, sem CEP
-/// ou cidade diferentes. Serve só para avisar: na dúvida com texto livre, avisa.
+/// A linha [line] do rascunho parece ser a mesma entrega que [input]? Mesmo logradouro (com ou sem abreviação), número
+/// e complemento, sem CEP ou cidade diferentes. Serve só para avisar: na dúvida com texto livre, avisa.
 bool sameDelivery(AddressInput input, String line) {
-  final a = _labelled(input.toLine())!;
-  List<String> of(Map<String, List<String>> fields, String key) => fields[key] ?? const [];
-  final b = _labelled(line);
-  if (b == null) {
-    final start = [...of(a, 'logradouro'), ...of(a, 'numero')];
+  final a = _Place.of(input.toLine());
+  final b = _Place.of(line);
+  if (b.number == null) {
+    // Texto sem vírgula: só avisa se começa com o logradouro e o número.
+    final start = [...a.street, ?a.number];
     final text = _tokens(line);
     return text.length >= start.length && _equal(text.sublist(0, start.length), start);
   }
-  bool compatible(String key) => of(a, key).isEmpty || of(b, key).isEmpty || _equal(of(a, key), of(b, key));
-  return const ['logradouro', 'numero', 'complemento'].every((k) => _equal(of(a, k), of(b, k))) &&
-      compatible('cep') &&
-      compatible('cidade');
+  final complement = b.complement;
+  return a.number == b.number &&
+      _alike(a.street, b.street) &&
+      !a.surelyNot(b) &&
+      (complement == null ||
+          (a.complement!.isEmpty ? complement.isEmpty : complement.isNotEmpty && _alike(a.complement!, complement)));
 }
 
-/// Quantos lugares diferentes há nas linhas (logradouro e número): encomendas no mesmo lugar são uma parada só.
-int distinctPlaces(Iterable<String> lines) => {
-  for (final line in lines)
-    if (_labelled(line) case final fields?)
-      [...?fields['logradouro'], ...?fields['numero']].join(' ')
-    else
-      _tokens(line.split(',').take(2).join(' ')).join(' '),
-}.length;
+/// Quantas paradas as linhas pedem, no mínimo e no máximo. É uma estimativa: quem agrupa é o servidor, com a
+/// localização. O mínimo só conta lugares certamente diferentes; o máximo separa toda grafia diferente.
+({int min, int max}) stopRange(Iterable<String> lines) {
+  final places = [for (final line in lines) _Place.of(line)];
+  final different = <_Place>[];
+  // As linhas com número primeiro: uma linha duvidosa não esconde um excesso certo.
+  for (final place in [...places.where((p) => p.number != null), ...places.where((p) => p.number == null)]) {
+    if (different.every(place.surelyNot)) {
+      different.add(place);
+    }
+  }
+  return (min: different.length, max: places.map((p) => p.key).toSet().length);
+}
+
+/// O que se sabe do lugar escrito numa linha. Campo null = não dá para ter certeza.
+class _Place {
+  const _Place({required this.street, this.number, this.complement, this.postalCode, this.city, this.state});
+
+  factory _Place.of(String line) {
+    final f = _labelled(line);
+    if (f != null) {
+      String? joined(String key, [String separator = ' ']) {
+        final value = (f[key] ?? const []).join(separator);
+        return value.isEmpty ? null : value;
+      }
+
+      return _Place(
+        street: f['logradouro'] ?? const [],
+        number: joined('numero', ''),
+        complement: f['complemento'] ?? const [],
+        postalCode: joined('cep', ''),
+        city: joined('cidade'),
+        state: joined('uf'),
+      );
+    }
+    // Texto livre: "Rua X, 45 - Centro, Cidade - SP, 01310-100". A cidade não é lida, porque pode ser o bairro.
+    final folded = _fold(line);
+    final postal = _postalCode.firstMatch(folded);
+    final text = postal == null ? folded : folded.replaceRange(postal.start, postal.end, ' ');
+    final comma = text.indexOf(',');
+    final number = comma < 0 ? null : _freeNumber.firstMatch(text.substring(comma + 1));
+    return _Place(
+      street: _tokens(comma < 0 ? text : text.substring(0, comma)),
+      number: number == null ? null : _tokens(number.group(0)).join(),
+      postalCode: postal == null ? null : _tokens(postal.group(0)).join(),
+      state: _freeState.firstMatch(text)?.group(1),
+    );
+  }
+
+  static final _postalCode = RegExp(r'\b\d{2}\.?\d{3}-?\d{3}\b');
+  static final _freeNumber = RegExp(r'^\s*(?:\d{1,6}(?:\s?[a-z])?(?![a-z0-9])|s\s?/?\s?n(?![a-z0-9]))');
+  static final _freeState = RegExp(
+    r'[-/,]\s*(ac|al|ap|am|ba|ce|df|es|go|ma|mt|ms|mg|pa|pb|pr|pe|pi|rj|rn|rs|ro|rr|sc|sp|se|to)[\s,.\-]*$',
+  );
+
+  final List<String> street;
+  final String? number;
+  final List<String>? complement;
+  final String? postalCode;
+  final String? city;
+  final String? state;
+
+  String get key => [...street, number, postalCode ?? '$city/$state'].join(' ');
+
+  /// Certamente outro lugar: um dado conhecido dos dois lados não bate.
+  bool surelyNot(_Place other) {
+    bool differ(String? a, String? b) => a != null && b != null && a != b;
+    if (differ(number, other.number) || differ(postalCode, other.postalCode)) {
+      return true;
+    }
+    if (number != null && other.number != null && !_alike(street, other.street)) {
+      return true;
+    }
+    if (postalCode != null && other.postalCode != null) {
+      return false; // mesmo CEP: a cidade pode estar escrita de outro jeito
+    }
+    final cities = (city, other.city);
+    return differ(state, other.state) ||
+        (cities.$1 != null && cities.$2 != null && !_alike(cities.$1!.split(' '), cities.$2!.split(' ')));
+  }
+}
+
+/// Os nomes podem ser o mesmo? Aceita abreviação ("R."/"Rua", "Dr."/"Doutor") e palavra a menos ("das"). Número
+/// precisa ser igual: "Rua 2" não é "Rua 21".
+bool _alike(List<String> a, List<String> b) {
+  final (short, long) = a.length <= b.length ? (a, b) : (b, a);
+  var i = 0;
+  for (final word in long) {
+    if (i < short.length && _sameWord(short[i], word)) {
+      i++;
+    }
+  }
+  return i == short.length;
+}
+
+final _digit = RegExp(r'\d');
+
+bool _sameWord(String a, String b) {
+  if (a == b) {
+    return true;
+  }
+  final (short, long) = a.length <= b.length ? (a, b) : (b, a);
+  if (short.isEmpty || short[0] != long[0] || _digit.hasMatch(a) || _digit.hasMatch(b)) {
+    return false;
+  }
+  var i = 0;
+  for (final char in long.split('')) {
+    if (i < short.length && short[i] == char) {
+      i++;
+    }
+  }
+  return i == short.length;
+}
 
 bool sameFields(Fields? a, Fields? b) =>
     a?.street == b?.street &&

@@ -186,7 +186,7 @@ void main() {
     await tap(tester, 'Ler etiqueta');
     await readAndNext(tester, 10);
     await read(tester, label(10));
-    expect(find.text('Este endereço já está na lista. Adicione só se for outra encomenda.'), findsOneWidget);
+    expect(find.text('Este endereço parece já estar na lista. Adicione só se for outra encomenda.'), findsOneWidget);
     expect(await enabled(tester, 'Adicionar e ler próxima'), isFalse);
     expect(await enabled(tester, 'Adicionar à lista'), isFalse);
     await tap(tester, 'É outra encomenda');
@@ -383,6 +383,29 @@ void main() {
     expect(find.textContaining('Seu plano permite até 2 paradas'), findsOneWidget);
     expect(await enabled(tester, 'Adicionar e ler próxima'), isFalse);
     expect(sessionCount(tester), 2);
+  });
+
+  testWidgets('limite de uma parada, "R. Exemplo" e "Rua Exemplo": exige a escolha, avisa e mantém as duas', (
+    tester,
+  ) async {
+    maxStops = 1;
+    final server = await pump(tester);
+    List<String> at(String street) => [
+      'DESTINATARIO', '$street, 45', 'Complemento: apto 8', 'Bairro: Centro', 'Cidade Teste - SP', '01310-100', //
+    ];
+    await tap(tester, 'Ler etiqueta');
+    await read(tester, at('R. Exemplo'));
+    await tap(tester, 'Adicionar e ler próxima');
+    await read(tester, at('Rua Exemplo'));
+    expect(find.textContaining('Seu plano permite até'), findsNothing);
+    expect(await enabled(tester, 'Adicionar e ler próxima'), isFalse);
+    await tap(tester, 'É outra encomenda');
+    await reveal(tester, 'Adicionar à lista');
+    expect(find.textContaining('pode passar de 1 parada'), findsOneWidget);
+    await tap(tester, 'Adicionar à lista');
+    expect(draftLines(tester), hasLength(2));
+    await tap(tester, 'Verificar endereços');
+    expect(imports(server).where((r) => r.method == 'POST'), hasLength(1));
   });
 
   testWidgets('correção pendente: a câmera não abre e lote, correção e rota escolhida ficam como estão', (

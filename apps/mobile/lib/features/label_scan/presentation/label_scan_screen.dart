@@ -11,6 +11,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../address_entry/application/address_entry_controller.dart';
 import '../../address_entry/domain/address_input.dart';
 import '../../address_entry/presentation/address_form_screen.dart' show ScanFormRequest;
+import '../../address_entry/presentation/pending_review_notice.dart';
 import '../application/scan_session.dart';
 import '../data/label_scan_device.dart';
 import '../domain/label_parser.dart';
@@ -458,7 +459,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     if (_gated) {
       return Scaffold(
         appBar: AppBar(title: Text(l10n.labelScanTitle)),
-        body: SafeArea(top: false, child: _gatedView(context, l10n)),
+        body: SafeArea(top: false, child: PendingReviewNotice(message: l10n.labelScanBlocked)),
       );
     }
     final body = switch (_phase) {
@@ -486,19 +487,6 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
       ),
     );
   }
-
-  Widget _gatedView(BuildContext context, AppLocalizations l10n) => ListView(
-    padding: const EdgeInsets.all(TdSpace.screen),
-    children: [
-      TdInlineMessage.warning(l10n.labelScanBlocked),
-      const SizedBox(height: TdSpace.lg),
-      TdPrimaryButton(
-        label: l10n.labelScanReviewList,
-        icon: Icons.fact_check_outlined,
-        onPressed: () => context.pushReplacement(AppRoutes.entryReview),
-      ),
-    ],
-  );
 
   /// Total na lista, última leitura, desfazer e revisar. Vazio enquanto não há nada na lista.
   List<Widget> _progress(BuildContext context, AppLocalizations l10n) {
@@ -645,6 +633,9 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     final session = ref.read(scanSessionProvider.notifier);
     final repeated = input != null && !_added && session.repeated(input);
     final limit = input == null || _added ? null : session.limitFor(input, maxStops: _maxStops);
+    final maxStops = _maxStops;
+    final maybeOver =
+        input != null && !_added && limit == null && maxStops != null && session.mayExceedStops(input, maxStops);
     final undecided = selected != null && selected.uncertain.any((t) => !_uses.containsKey(t));
     // Com campo faltando, completar em "Editar" (mesmas regras do formulário).
     final blocked =
@@ -755,7 +746,11 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
                 ScanLimit.tooManyChars => l10n.entryTooManyChars(ImportLimits.maxChars),
                 ScanLimit.planStops => l10n.labelScanLimitPlan(_maxStops ?? 0),
               }),
-            ] else if (input.validate().isNotEmpty) ...[
+            ] else if (maybeOver) ...[
+              const SizedBox(height: TdSpace.md),
+              TdInlineMessage.warning(l10n.labelScanLimitMaybe(maxStops)),
+            ],
+            if (limit == null && input.validate().isNotEmpty) ...[
               const SizedBox(height: TdSpace.sm),
               Text(l10n.labelScanIncomplete, style: text.bodyLarge),
             ],
