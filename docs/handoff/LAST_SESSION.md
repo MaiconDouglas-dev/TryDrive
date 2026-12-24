@@ -1,68 +1,66 @@
-# HANDOFF — CHATGPT CTO · CTO REVIEW 014-A
+# HANDOFF — CHATGPT CTO · CTO REVIEW 014-A-R1
 
-_Sessão de 2026-12-24 · ciclo 3.2.4, primeira parte da US-1206 · branch local `feat/conferencia-de-paradas`, a partir da
-`main` em `90cf672` · **sem push nem merge**. A 013-R1 já está na `main`. Backend, contrato, clientes gerados e
-dependências não mudaram. A 014-B e a 3.3 **não** foram iniciadas._
+_Sessão de 2026-12-24 · branch local `fix/decisao-em-duvida`, a partir da `main` em `549933e` · **sem push, PR nem
+merge**. A 014-A já está na `main`; a evidência dela está em `SESSION_2026-12-24_CTO_REVIEW_014_A.md`, sem alteração.
+Backend, contrato, mapas e dependências não mudaram. A 014-B **não** foi iniciada._
 
-## Resultado (`25bc50b`)
+## Resultado (`0760d79`)
 
-- **Conferência:** o resumo separa encomendas ativas, paradas previstas (`stats.stops`) e pendências. Cada linha mostra
-  endereço, complemento e motivo em português. Linha retirada vai para "Retiradas da lista"; linha ativa sem grupo aparece.
-- **Busca:** lupa no cabeçalho, por rua ou número, sem diferenciar acento ou caixa. Não muda lote, totais, ordem nem
-  grupos. Ao fechar, a lista volta à mesma posição.
-- **Texto e local separados:** "Aceitar como está" só quando todas as ocorrências permitem. Nos candidatos nada vem
-  marcado; aparecem precisão, origem e divergências. Sugestão da memória privada é explicada. Opções iguais ou sem dados
-  não podem ser escolhidas: resta corrigir ou retirar.
-- **Escolha do local:** `PUT …/location` com o `candidateRank` recebido (inclusive zero), versão atual e
-  `remember=false`, seguido de `GET` do mesmo lote. `SNAP_FLAG` vira aviso. 422 e 503 explicam que nada foi salvo.
-- **Grupo:** o painel mostra todas as encomendas afetadas, mesmo com filtro. Confirmar grava um membro por vez, com a
-  versão nova a cada resposta, e para se algo mudar. Quem já estava confirmado não é regravado. Os campos `FIXED` vão
-  junto e a linha `PENDING` continua `PENDING`: nenhum problema de texto é aceito de carona.
-- **Falhas:** resposta perdida, conflito de versão ou resposta parcial leva a **uma** consulta ao mesmo lote. A prova é o
-  local, o grupo ou a separação que o servidor devolve, não `lineChanged`. Nunca há reenvio automático. Lote com
-  `committedRouteId` segue a reconciliação da 013-R1.
-- **Correção junto:** linha corrigida e depois aceita voltava ao rascunho com o texto original; agora mantém a correção.
+Os dois achados se confirmaram no código atual, com testes escritos antes da correção.
 
-Arquivos: `stop_review.dart` e `line_review_sheet.dart` (novos), `address_entry_controller.dart`,
-`imports_repository.dart`, `correction_match.dart`, `review_screen.dart`, `entry_messages.dart`, `grouped_list.dart`,
-`overlays.dart` e textos.
+**1. Decisão sem resultado.** Com a escolha enviada e a consulta falhando, 12 das 14 ações testadas alteravam o estado
+ou enviavam pedidos.
+- Editar o texto, colar, trocar linha, digitar, reenviar ou repetir a localização apagava o lote ou a decisão.
+- Corrigir ou remover uma linha enviava outra gravação. O destino também podia ser trocado.
+- Ler etiqueta e confirmar já estavam bloqueados.
+- **Correção:** `draftLocked` (lote possivelmente usado **ou** decisão sem resultado) é a condição única, usada no
+  controlador e nas telas. Colar, digitar e ler mostram o motivo e levam à conferência.
+- "Conferir de novo" consulta só o mesmo lote, uma vez por toque. Depois vale o estado do servidor, com nova conferência.
+- Sair e voltar mantém tudo. Descartar avisa que a última escolha pode ter sido salva. Trocar de conta limpa.
+
+**2. `SNAP_FLAG`.** O aviso ficava preso ao número da linha e passava para o local novo depois de corrigir o endereço ou
+de outro aparelho mudar o ponto. Agora fica ligado à escolha que o gerou e some quando ela deixa de valer. Mudar outra
+linha não o remove. Linha retirada já saía sem aviso; o teste ficou como proteção.
+
+Arquivos: `address_entry_controller.dart`, `review_screen.dart`, `paste_screen.dart`, `address_form_screen.dart`,
+`entry_messages.dart`, `home_screen.dart`, textos e `stop_review_test.dart`.
 
 ## Testes
 
-| Verificação | Tipo | Resultado |
+| Regressões novas (26, servidor simulado) | Antes (`549933e`) | Depois |
 |---|---|---|
-| Conferência (30 testes novos) | servidor simulado | 30 aprovados |
-| Suíte equivalente ao CI | servidor simulado | **491 aprovados** (eram 461) |
-| Imagens de referência | simulação | 6 aprovadas |
-| Contrato, com OSRM e base de São Paulo locais | **execução real** | 11 aprovados (1 novo) |
-| Backend, `./mvnw verify` | execução real local | 287 unitários e 195 de integração aprovados; 4 pulados (exigem OSRM) |
-| Formatação e `flutter analyze` | — | sem problemas |
-| Build debug Android e iOS (simulador) | — | ✓ / ✓ |
-| Aparelho físico | — | não executado (US-1211) |
+| Decisão em dúvida (20) | 15 falham | 20 passam |
+| Aviso de local (6) | 3 falham | 6 passam |
 
-- **Real:** três encomendas no mesmo endereço, escolha do local de cada uma, uma separada e duas confirmadas: 2 paradas e
-  3 encomendas na rota. Depois disso, o lote recusa nova escolha.
-- **Simulado:** perda de resposta, falha na segunda escrita, outro aparelho, troca de conta, 422 e 503. Também 500
-  linhas, 320 e 430 pontos, texto a 200%, claro e escuro, alvos de 48 pontos, semântica e movimento reduzido.
-- **Falhas no caminho:** 6 testes antigos esperavam os textos e o fluxo anteriores e foram ajustados. Um deles esperava
-  que a linha retirada sumisse; o documento pede o contrário. O contrato passou de 30 autenticações por minuto e recebeu
-  429; dois casos passaram a dividir uma conta sintética. O limite do servidor não mudou.
+Cobrem resposta perdida antes e depois de gravar, consulta falhando de novo, toque duplo, lote já usado, resposta tardia
+de outra conta, contagem de pedidos e corpo do `PUT`.
+
+| Validação final | Resultado |
+|---|---|
+| Suíte equivalente ao CI (simulação) | **517 aprovados** (eram 491) |
+| Imagens de referência | 6 aprovadas |
+| Contrato contra o backend local, com OSRM (**execução real**) | 11 aprovados |
+| Backend, `./mvnw verify` | 287 unitários e 195 de integração aprovados; 4 pulados (exigem OSRM) |
+| Formatação, `flutter analyze` | sem problemas |
+| Build debug Android e iOS (simulador) | ✓ / ✓ |
+| Aparelho físico | não executado (US-1211) |
+
+As falhas de rede foram simuladas no app; não foram provocadas contra o backend local.
 
 ## Pendências e limites
 
-- **US-1218, prioritária, backend:** o `GET` pode dizer "aberto" antes de um `POST` de confirmação concluir. Exige teste
-  concorrente e decisão técnica antes de mudar o contrato.
-- **US-1206 parcial:** falta o pino (014-B).
-- **`SNAP_FLAG`:** se a resposta do `PUT` se perder, o aviso de ponto longe da rua se perde também; o `GET` não o traz.
-- **Separar não tem "desfazer"** no app. Para rejuntar, só refazendo pelo texto.
-- **Memória:** se o sistema encerrar o app durante uma dúvida, o rascunho e o bloqueio somem.
-- **US-1211** e **US-1212** seguem abertas.
+- **Contrato do `SNAP_FLAG`:** o aviso só vem na resposta do `PUT`. Se ela se perder, ou se o ponto for escolhido em
+  outro aparelho, o app não tem como avisar. Não há limiar de distância no cliente. Resolver exige o `GET` trazer o aviso.
+- **Correção de texto sem resultado** (`pendingCorrection`, 012-R1): não entrou nesta trava. Trocar o texto inteiro ainda
+  a descarta e gera outro lote. O anterior não foi confirmado, então não duplica entregas. Fica para decisão do CTO.
+- **Memória:** se o sistema encerrar o app durante a dúvida, rascunho e bloqueio somem.
+- **US-1218** (confirmação tardia no backend), **US-1211** e **US-1212** seguem abertas. US-1206 parcial até o pino.
 
 ## Decisões necessárias
 
-- **CTO:** revisar a 014-A; decidir a abordagem da US-1218.
+- **CTO:** revisar a 014-A-R1; dizer se a trava deve valer também para correção de texto sem resultado; US-1218.
 - **PO:** push e merge; provedor de mapa para a 014-B; aparelho e etiquetas; aceite da ADR-0010.
 
 ## Próxima ação
 
-Revisão do CTO. Commits: `25bc50b` app e testes · `36ccd9f` contrato · documentação em seguida.
+Revisão do CTO. Commits: `0760d79` correções e testes · documentação em seguida.
