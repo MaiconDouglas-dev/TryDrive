@@ -13,6 +13,7 @@ import '../../routes/data/routes_repository.dart';
 import '../data/imports_repository.dart';
 import '../domain/address_input.dart';
 import '../domain/correction_match.dart';
+import '../domain/stop_review.dart';
 
 /// Etapa da entrada de endereços.
 enum EntryPhase {
@@ -101,6 +102,18 @@ enum PendingStatus {
   removedOnServer,
 }
 
+/// O que aconteceu com uma decisão de local ou parada que não terminou do jeito simples.
+enum DecisionNotice {
+  /// A resposta se perdeu ou o lote mudou, mas o servidor mostra a decisão em vigor.
+  saved,
+
+  /// O servidor mostra que a decisão não foi gravada. Nada é reenviado sozinho.
+  notSaved,
+
+  /// As encomendas do grupo mudaram durante a decisão: ela parou, e o que já foi gravado fica.
+  groupChanged,
+}
+
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
 enum BatchSync {
   /// Sim (última resposta recebida).
@@ -163,6 +176,9 @@ class AddressEntryState {
     this.sync = BatchSync.inSync,
     this.reviewAgain = false,
     this.targetInvalidated = false,
+    this.decision,
+    this.decisionNotice,
+    this.snapFlagged = const {},
     this.outcome,
   });
 
@@ -214,6 +230,13 @@ class AddressEntryState {
 
   /// O destino escolhido deixou de valer (rota sumiu): a tela não marca nenhum destino sozinha.
   final bool targetInvalidated;
+
+  /// Decisão de local ou parada em andamento, ou cujo resultado o servidor ainda não mostrou.
+  final LineDecision? decision;
+  final DecisionNotice? decisionNotice;
+
+  /// Linhas cujo local escolhido o servidor aceitou com o aviso `SNAP_FLAG` (longe da rua).
+  final Set<int> snapFlagged;
   final CommitOutcome? outcome;
 
   DraftPreview get preview => DraftPreview.of(text);
@@ -237,13 +260,30 @@ class AddressEntryState {
       sync == BatchSync.inSync &&
       !reviewAgain &&
       pendingCorrection == null &&
+      decision == null &&
       !commitLocked &&
       !correcting;
+
+  /// Dá para escolher local, aceitar, confirmar ou separar: uma operação por vez, sobre a cópia do servidor.
+  bool get canDecide =>
+      phase == EntryPhase.reviewed &&
+      batch?.id != null &&
+      !busy &&
+      !commitLocked &&
+      sync == BatchSync.inSync &&
+      pendingCorrection == null &&
+      decision == null &&
+      !retryingLocate;
 
   /// Leituras de etiqueta podem entrar no rascunho (CTO REVIEW 013): nenhum pedido em curso, correção pendente ou
   /// resultado incerto que a mudança do texto apagaria.
   bool get acceptsScans =>
-      !busy && pendingCorrection == null && sync == BatchSync.inSync && !createUncertain && !commitLocked;
+      !busy &&
+      pendingCorrection == null &&
+      decision == null &&
+      sync == BatchSync.inSync &&
+      !createUncertain &&
+      !commitLocked;
 
   /// Dá para corrigir linhas no mesmo lote (o rascunho corresponde ao lote linha a linha).
   bool get canCorrectInBatch =>
@@ -274,6 +314,11 @@ class AddressEntryState {
     BatchSync? sync,
     bool? reviewAgain,
     bool? targetInvalidated,
+    LineDecision? decision,
+    bool clearDecision = false,
+    DecisionNotice? decisionNotice,
+    bool clearNotice = false,
+    Set<int>? snapFlagged,
     CommitOutcome? outcome,
     bool clearOutcome = false,
   }) => AddressEntryState(
@@ -294,6 +339,9 @@ class AddressEntryState {
     sync: clearBatch ? BatchSync.inSync : sync ?? this.sync,
     reviewAgain: clearBatch ? false : reviewAgain ?? this.reviewAgain,
     targetInvalidated: targetInvalidated ?? this.targetInvalidated,
+    decision: clearBatch || clearDecision ? null : decision ?? this.decision,
+    decisionNotice: clearBatch || clearNotice ? null : decisionNotice ?? this.decisionNotice,
+    snapFlagged: clearBatch ? const {} : snapFlagged ?? this.snapFlagged,
     outcome: clearOutcome ? null : outcome ?? this.outcome,
   );
 }
@@ -555,7 +603,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     _stopPolling();
     final epoch = _epoch;
     final seq = ++_syncSeq;
-    state = state.copyWith(correcting: true, clearFailure: true, stalled: false);
+    state = state.copyWith(correcting: true, clearFailure: true, clearNotice: true, stalled: false);
     try {
       final updated = clean.isEmpty
           ? await _imports.ignoreLine(batch!.id!, lineNo, version: batch.version)
@@ -625,6 +673,174 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
   }
 
+  // ---- decisões de local e parada (CTO REVIEW 014-A) ----
+
+  /// A pessoa viu as ocorrências da linha e a aceita como está.
+  Future<void> acceptLine(int lineNo) async {
+    final line = lineOf(state.batch, lineNo);
+    if (!state.canDecide || line == null || !canAcceptAsIs(line)) {
+      return;
+    }
+    await _decide(AcceptLine(lineNo), (batch) => _imports.acceptLine(batch.id!, lineNo, version: batch.version));
+  }
+
+  /// Usa [candidate] como local da linha. O `PUT` só devolve o ponto e os avisos; o estado vem da consulta ao lote.
+  Future<void> chooseCandidate(int lineNo, CandidateView candidate) async {
+    final line = lineOf(state.batch, lineNo);
+    final rank = candidate.rank;
+    final offered = line?.geo?.candidates?.any(
+      (c) => c.rank == rank && c.lat == candidate.lat && c.lng == candidate.lng,
+    );
+    if (!state.canDecide || line == null || !needsLocation(line) || rank == null || offered != true) {
+      return;
+    }
+    final epoch = _epoch;
+    await _decide(ChooseCandidate(lineNo, candidate), (batch) async {
+      final located = await _imports.chooseCandidate(batch.id!, lineNo, rank, version: batch.version);
+      if (epoch == _epoch) {
+        final flagged = located.warnings?.contains('SNAP_FLAG') ?? false;
+        state = state.copyWith(snapFlagged: {...state.snapFlagged.where((n) => n != lineNo), if (flagged) lineNo});
+      }
+      return null;
+    });
+  }
+
+  /// "Confirmar mesma parada" para o grupo que a pessoa viu inteiro ([lineNos]). Cada membro é gravado em sequência, com
+  /// a versão da resposta anterior; se o grupo mudar ou uma gravação não for comprovada, para e pede nova conferência.
+  Future<void> confirmGroup(List<int> lineNos) async {
+    final seen = state.batch;
+    if (!state.canDecide || seen == null || lineNos.length < 2) {
+      return;
+    }
+    final epoch = _epoch;
+    if (!sameGroup(seen, seen, lineNos)) {
+      _groupChanged();
+      return;
+    }
+    if (!groupDecidable(seen, lineNos)) {
+      return;
+    }
+    for (final lineNo in lineNos) {
+      final line = lineOf(state.batch, lineNo)!;
+      if (line.groupConfirmed == true) {
+        continue; // já gravado numa tentativa anterior
+      }
+      final saved = await _decide(
+        ConfirmMember(lineNo),
+        (batch) => _imports.decideStop(batch.id!, line, confirmGroup: true, version: batch.version),
+      );
+      if (!saved || epoch != _epoch) {
+        return;
+      }
+      if (!sameGroup(seen, state.batch, lineNos)) {
+        _groupChanged();
+        return;
+      }
+    }
+  }
+
+  /// "Separar esta encomenda": ela vira uma parada própria; as outras do grupo ficam como estão.
+  Future<void> separateLine(int lineNo) async {
+    final line = lineOf(state.batch, lineNo);
+    final group = pendingGroups(state.batch).where((g) => g.lineNos?.contains(lineNo) ?? false).firstOrNull;
+    if (!state.canDecide || line == null || group == null || !groupDecidable(state.batch, group.lineNos!)) {
+      return;
+    }
+    await _decide(
+      SeparateLine(lineNo),
+      (batch) => _imports.decideStop(batch.id!, line, standalone: true, version: batch.version),
+    );
+  }
+
+  void _groupChanged() => state = state.copyWith(reviewAgain: true, decisionNotice: DecisionNotice.groupChanged);
+
+  /// Envia uma decisão e só a dá como feita com o estado do lote na mão. [send] devolve o lote, ou null quando a
+  /// resposta não o traz (consulta o mesmo lote). Resposta perdida, conflito ou linha que sumiu: consulta, sem reenviar.
+  Future<bool> _decide(LineDecision decision, Future<BatchResponse?> Function(BatchResponse batch) send) async {
+    _stopPolling();
+    final epoch = _epoch;
+    final seq = ++_syncSeq;
+    final batch = state.batch!;
+    state = state.copyWith(correcting: true, decision: decision, clearFailure: true, clearNotice: true);
+    final BatchResponse? answer;
+    try {
+      answer = await send(batch);
+    } on ApiFailure catch (failure) {
+      if (epoch != _epoch || seq != _syncSeq) {
+        return false;
+      }
+      state = state.copyWith(correcting: false);
+      if (_alreadyUsed(failure)) {
+        state = state.copyWith(clearDecision: true);
+        await _settleCommit(epoch, failure);
+      } else if (_decisionRefused(failure)) {
+        state = state.copyWith(clearDecision: true, failure: failure);
+      } else {
+        state = state.copyWith(sync: BatchSync.checking);
+        await _resync(epoch);
+      }
+      return false;
+    }
+    if (epoch != _epoch || seq != _syncSeq) {
+      return false;
+    }
+    state = state.copyWith(correcting: false);
+    if (answer != null) {
+      return _settleDecision(decision, answer, epoch);
+    }
+    state = state.copyWith(sync: BatchSync.checking);
+    try {
+      final fresh = await _imports.get(batch.id!);
+      return epoch == _epoch && seq == _syncSeq && await _settleDecision(decision, fresh, epoch);
+    } on ApiFailure catch (failure) {
+      if (epoch == _epoch && seq == _syncSeq) {
+        // A decisão fica guardada: a próxima consulta diz se ela está em vigor.
+        state = state.copyWith(sync: BatchSync.failed, failure: failure);
+      }
+      return false;
+    }
+  }
+
+  /// Em vigor e nada mais mudou: segue. Senão, refaz a partir do servidor e pede nova conferência.
+  Future<bool> _settleDecision(LineDecision decision, BatchResponse fresh, int epoch) async {
+    if (fresh.id != state.batch?.id) {
+      return false;
+    }
+    if (fresh.committedRouteId != null) {
+      await _linked(fresh, epoch);
+      return false;
+    }
+    final lines = fresh.lines ?? const <LineResponse>[];
+    final expected =
+        decision.appliedTo(lineOf(fresh, decision.lineNo)) &&
+        lines.length == (state.batch?.lines?.length ?? 0) &&
+        lines.every((line) {
+          final old = lineOf(state.batch, line.lineNo ?? -1);
+          return line.lineNo == decision.lineNo
+              ? sameFields(old?.fields, line.fields)
+              : !lineChanged(old, line) && !placementChanged(old, line);
+        });
+    if (!expected) {
+      _reconcile(fresh);
+      return false;
+    }
+    state = state.copyWith(sync: BatchSync.inSync, clearDecision: true);
+    _applyBatch(fresh);
+    return true;
+  }
+
+  /// O servidor recusou a decisão sem gravar nada? O 503 só vale quando é o da checagem da rua, feita antes de gravar.
+  static bool _decisionRefused(ApiFailure failure) => switch (failure) {
+    ValidationFailure() ||
+    UnauthorizedFailure() ||
+    ForbiddenFailure() ||
+    RuleViolationFailure() ||
+    RateLimitedFailure() ||
+    InsecureConnectionFailure() ||
+    UnavailableFailure(code: 'ROUTING_UNAVAILABLE') => true,
+    _ => false,
+  };
+
   /// "Conferir de novo": consulta o mesmo lote depois de uma falha na conferência.
   Future<void> resyncBatch() async {
     if (state.batch?.id == null || state.sync == BatchSync.checking || state.busy) {
@@ -640,7 +856,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// A pessoa conferiu as linhas atualizadas. Não resolve uma correção pendente: essa pede decisão própria.
   void acknowledgeReview() {
     if (state.sync == BatchSync.inSync && state.pendingCorrection == null) {
-      state = state.copyWith(reviewAgain: false);
+      state = state.copyWith(reviewAgain: false, clearNotice: true);
     }
   }
 
@@ -707,7 +923,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         texts.add(
           saved && no == pending!.lineNo
               ? pending.text
-              : i >= 0 && i < draft.length && !lineChanged(oldLines[no], line)
+              : i >= 0 && i < draft.length && sameFields(oldLines[no]?.fields, line.fields)
               ? draft[i]
               : lineText(line),
         );
@@ -719,6 +935,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       reviewAgain: true,
       pendingCorrection: pending,
       clearPending: saved || pending == null,
+      clearDecision: true,
+      decisionNotice: switch (state.decision) {
+        null => null,
+        final d => d.appliedTo(freshLines[d.lineNo]) ? DecisionNotice.saved : DecisionNotice.notSaved,
+      },
     );
     _applyBatch(fresh);
   }
@@ -734,7 +955,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     final lines = fresh.lines ?? const <LineResponse>[];
     if (state.sync != BatchSync.inSync ||
         old.length != lines.length ||
-        lines.any((l) => lineChanged(old[l.lineNo], l))) {
+        lines.any((l) => lineChanged(old[l.lineNo], l) || placementChanged(old[l.lineNo], l))) {
       _syncSeq++;
       _reconcile(fresh);
     } else {
@@ -1037,6 +1258,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       commitUncertain: false,
       linkedRoute: LinkedRoute(id: routeId, name: route?.name),
       clearPending: true,
+      clearDecision: true,
       clearFailure: true,
     );
     ref.invalidate(todayRoutesProvider);

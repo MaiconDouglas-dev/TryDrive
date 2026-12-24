@@ -141,7 +141,7 @@ void main() {
     await verify(tester, seconds: 4);
     final sent = jsonDecode(calls(server, 'POST', '/api/v1/imports').single.data as String) as Map;
     expect(sent, {'source': 'PASTE', 'text': sameBuilding});
-    expect(find.text('3 linhas · 1 parada · 3 encomendas'), findsOneWidget);
+    expect(find.text('3 encomendas ativas · 1 parada prevista · nenhuma pendência'), findsOneWidget);
     expect(find.text('Tudo pronto'), findsOneWidget);
     expect(calls(server, 'POST', '/api/v1/routes'), isEmpty, reason: 'verificar não cria rota');
 
@@ -215,7 +215,7 @@ void main() {
     final server = await pumpHome(tester);
     await pasteAndReview(tester, 'Rua A, 1');
     await verify(tester);
-    expect(find.text('Há endereços para corrigir'), findsOneWidget);
+    expect(find.text('Há pendências para resolver'), findsOneWidget);
     expect(find.textContaining('Não foi possível localizar agora'), findsOneWidget);
     await reveal(tester, find.text('Tentar localizar de novo'));
     await tester.tap(find.text('Tentar localizar de novo'));
@@ -232,7 +232,7 @@ void main() {
     final server = await pumpHome(tester);
     await pasteAndReview(tester, 'Rua A\nRua B, 2');
     await verify(tester);
-    expect(find.text('Há endereços para corrigir'), findsOneWidget);
+    expect(find.text('Há pendências para resolver'), findsOneWidget);
     expect(find.text('• Há linhas com problemas a corrigir.'), findsOneWidget);
     expect(find.textContaining('Falta o número.'), findsOneWidget);
     expect(find.text('Criar rota e adicionar'), findsNothing);

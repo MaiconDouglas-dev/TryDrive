@@ -2,6 +2,7 @@ import '../../../core/api/generated/delivery_api.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../diagnostics/failure_messages.dart';
+import '../application/address_entry_controller.dart';
 import '../domain/address_input.dart';
 
 /// Textos em português para o que o servidor devolve. Nunca mostra `detail`, endereço ou coordenada do servidor.
@@ -30,6 +31,92 @@ String? geoMessage(AppLocalizations l10n, GeoStatus? status) => switch (status) 
   GeoStatus.failed => l10n.entryGeoFailed,
   GeoStatus.ignored => l10n.entryGeoIgnored,
   _ => null,
+};
+
+/// Rua e número da linha; sem eles, o texto original.
+String lineTitle(AppLocalizations l10n, LineResponse line) {
+  final f = line.fields;
+  final street = [f?.street, f?.number].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+  return street.isEmpty ? (line.raw ?? l10n.entryLineLabel(line.lineNo ?? 0)) : street;
+}
+
+/// Número da linha e o resto do endereço, inclusive o complemento e o pedido.
+String linePlace(AppLocalizations l10n, LineResponse line) {
+  final f = line.fields;
+  final cityUf = [f?.city, f?.state].whereType<String>().where((s) => s.isNotEmpty).join('/');
+  return [
+    l10n.entryLineLabel(line.lineNo ?? 0),
+    for (final v in [f?.complement, f?.district, cityUf, f?.postalCode, f?.parcelId])
+      if (v != null && v.isNotEmpty) v,
+  ].join(' · ');
+}
+
+/// O que fazer com a localização pendente.
+String locationHelp(AppLocalizations l10n, LineResponse line) => switch (line.geo?.status) {
+  GeoStatus.needsReview => l10n.locationHelpNeedsReview,
+  GeoStatus.ambiguous => l10n.locationHelpAmbiguous,
+  GeoStatus.outOfCoverage => l10n.locationHelpOutOfCoverage,
+  GeoStatus.failed => l10n.locationHelpFailed,
+  _ => l10n.locationHelpNotFound,
+};
+
+/// Texto de um candidato, só com os dados que o servidor mandou. [known]: há dado para reconhecer o lugar.
+/// Dois candidatos com o mesmo texto não têm diferença que a pessoa possa ver.
+({String title, String details, bool known}) candidateText(AppLocalizations l10n, CandidateView c) {
+  final memory = c.provider == 'USER_MEMORY';
+  final street = (c.matchedStreet ?? '').trim();
+  final title = memory
+      ? l10n.candidateMemory
+      : street.isEmpty
+      ? l10n.candidateNoStreet
+      : [street, if (c.matchedNumber != null) '${c.matchedNumber}'].join(', ');
+  final place = [c.locality, c.postalCode].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+  final details = [
+    if (memory) l10n.candidateMemoryHelp,
+    if (place.isNotEmpty) place,
+    if (!memory) precisionMessage(l10n, c.precision),
+    if (!memory) l10n.candidateSourceBase,
+    ...{for (final reason in c.reasons ?? const <String>[]) ?reasonMessage(l10n, reason)},
+  ];
+  return (title: title, details: details.join('\n'), known: memory || street.isNotEmpty);
+}
+
+String precisionMessage(AppLocalizations l10n, String? precision) => switch (precision) {
+  'ROOFTOP' => l10n.precisionRooftop,
+  'ROOFTOP_ESTIMATED' => l10n.precisionRooftopEstimated,
+  'STREET_SEGMENT' => l10n.precisionStreetSegment,
+  'STREET' => l10n.precisionStreet,
+  'LOCALITY' => l10n.precisionLocality,
+  _ => l10n.precisionUnknown,
+};
+
+/// Divergência entre o que foi digitado e o candidato; null para os códigos que não são divergência.
+String? reasonMessage(AppLocalizations l10n, String reason) => switch (reason) {
+  'FROM_USER_MEMORY' || 'MEMORY_NEEDS_CONFIRMATION' || 'IBGE_ESTIMATED_COORDINATE' => null,
+  'STREET_APPROXIMATE' => l10n.reasonStreetApproximate,
+  'STREET_TYPE_MISMATCH' => l10n.reasonStreetType,
+  'NUMBER_NOT_FOUND' => l10n.reasonNumberNotFound,
+  'NUMBER_SUFFIX_IGNORED' => l10n.reasonNumberSuffix,
+  'NO_NUMBER' => l10n.issueNoNumber,
+  'LOT_BLOCK_ADDRESS' || 'KILOMETER_MARK' => l10n.reasonNoDoorNumber,
+  'DISTRICT_MISMATCH' => l10n.reasonDistrict,
+  'CEP_MISMATCH' => l10n.reasonCep,
+  'CEP_NOT_IN_BASE' => l10n.reasonCepUnknown,
+  'FAR_FROM_CEP_AREA' => l10n.reasonFarFromCep,
+  'DISPERSED_POINTS' => l10n.reasonDispersed,
+  'HOMONYM_STREETS' => l10n.reasonHomonym,
+  'HOMONYM_RESOLVED_BY_DISTRICT' => l10n.reasonHomonymDistrict,
+  'NO_POSTAL_CODE' => l10n.issueMissingCep,
+  'COMPLEMENT_DIFFERS' => l10n.reasonComplement,
+  'SNAP_FAR' => l10n.reasonSnapFar,
+  'SNAP_FLAG' => l10n.reasonSnapFlag,
+  _ => l10n.reasonUnknown,
+};
+
+String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (notice) {
+  DecisionNotice.saved => l10n.reviewNoticeSaved,
+  DecisionNotice.notSaved => l10n.reviewNoticeNotSaved,
+  DecisionNotice.groupChanged => l10n.reviewNoticeGroupChanged,
 };
 
 String blockerMessage(AppLocalizations l10n, String code) => switch (code) {
@@ -63,6 +150,8 @@ String entryFailureMessage(AppLocalizations l10n, ApiFailure failure) => switch 
   ConflictFailure(code: 'IDEMPOTENCY_KEY_REUSED') => l10n.entryErrorIntentReused,
   ForbiddenFailure(code: 'ENTITLEMENT_EXCEEDED', :final limit?) => l10n.entryErrorPlanLimit(limit),
   ForbiddenFailure(code: 'ENTITLEMENT_EXCEEDED') => l10n.entryErrorPlanLimitGeneric,
+  RuleViolationFailure(code: 'LOCATION_NOT_ROUTABLE') => l10n.reviewErrorNotRoutable,
+  UnavailableFailure(code: 'ROUTING_UNAVAILABLE') => l10n.reviewErrorRoutingDown,
   NotFoundFailure() => l10n.entryErrorRouteGone,
   _ => failureMessage(l10n, failure),
 };

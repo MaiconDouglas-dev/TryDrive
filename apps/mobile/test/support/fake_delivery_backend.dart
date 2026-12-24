@@ -38,6 +38,16 @@ class FakeDeliveryBackend {
   /// Falso reproduz o servidor antigo, que o dava como pronto.
   bool emptyBlocker = true;
 
+  /// Grupos de duas ou mais linhas esperam a decisão da pessoa (`NEEDS_CONFIRMATION`), como no servidor sem prova
+  /// geográfica.
+  bool groupsNeedConfirmation = false;
+
+  /// Candidatos de localização de cada linha (`geo.candidates`).
+  Map<int, List<Map<String, Object?>>> candidates = {};
+
+  /// Avisos de `PUT …/location`.
+  List<String> locationWarnings = [];
+
   /// Resposta pontual: devolva algo para substituir o comportamento normal, ou null para seguir.
   Future<ResponseBody?> Function(RequestOptions request)? override;
 
@@ -166,6 +176,38 @@ class FakeDeliveryBackend {
       _polls[id] = 0;
       return jsonBody(200, _batch(id));
     }
+    final place = RegExp(r'^/api/v1/imports/([^/]+)/lines/(\d+)/location$').firstMatch(path);
+    if (r.method == 'PUT' && place != null) {
+      final b = batches[place.group(1)!]!;
+      final lineNo = int.parse(place.group(2)!);
+      final body = _body(r);
+      if (b['committedRouteId'] != null) {
+        return problem(409, 'IMPORT_ALREADY_COMMITTED');
+      }
+      if (body['version'] != null && body['version'] != b['version']) {
+        return problem(409, 'VERSION_CONFLICT');
+      }
+      final target = _line(b, lineNo);
+      final geo = target['geo'] as Map;
+      final chosen = (geo['candidates'] as List? ?? const [])
+          .cast<Map<String, Object?>>()
+          .where((c) => c['rank'] == body['candidateRank'])
+          .firstOrNull;
+      if (chosen == null) {
+        return problem(404, 'NOT_FOUND');
+      }
+      target['geo'] = {
+        ...geo,
+        'status': 'LOCATED',
+        'reasons': ['USER_SELECTED_CANDIDATE'],
+        'location': {'lat': chosen['lat'], 'lng': chosen['lng'], 'source': 'CANDIDATE'},
+      };
+      b['version'] = (b['version'] as int) + 1;
+      return jsonBody(200, {
+        'location': {'lineNo': lineNo, 'geoStatus': 'LOCATED', 'source': 'CANDIDATE', 'batchVersion': b['version']},
+        'warnings': locationWarnings,
+      });
+    }
     final line = RegExp(r'^/api/v1/imports/([^/]+)/lines/(\d+)$').firstMatch(path);
     if (r.method == 'PUT' && line != null) {
       final id = line.group(1)!;
@@ -177,10 +219,21 @@ class FakeDeliveryBackend {
       if (body['version'] != null && body['version'] != b['version']) {
         return problem(409, 'VERSION_CONFLICT');
       }
-      final target = (b['lines'] as List).cast<Map<String, Object?>>().firstWhere(
-        (l) => l['lineNo'] == int.parse(line.group(2)!),
-      );
-      if (body['resolution'] == 'IGNORED') {
+      if (b['committedRouteId'] != null) {
+        return problem(409, 'IMPORT_ALREADY_COMMITTED');
+      }
+      final target = _line(b, int.parse(line.group(2)!));
+      target['standalone'] = body['standalone'] ?? target['standalone'];
+      target['groupConfirmed'] = body['confirmGroup'] ?? target['groupConfirmed'] ?? false;
+      final sameFields = body['text'] == null && jsonEncode(body['fields']) == jsonEncode(_filled(target['fields']));
+      if (body['resolution'] == 'ACCEPTED' || body['resolution'] == 'PENDING') {
+        target['resolution'] = body['resolution'];
+        if (body['resolution'] == 'ACCEPTED') {
+          target['status'] = 'WARNING';
+        }
+      } else if (body['resolution'] == 'FIXED' && sameFields) {
+        target['resolution'] = 'FIXED'; // mesmo endereço: o local continua valendo
+      } else if (body['resolution'] == 'IGNORED') {
         target['resolution'] = 'IGNORED';
         target['geo'] = {'status': 'IGNORED', 'attempts': 0};
       } else {
@@ -206,6 +259,7 @@ class FakeDeliveryBackend {
           final geo = (line as Map)['geo'] as Map;
           if (geo['status'] == 'PENDING') {
             geo['status'] = finalGeo(line['lineNo'] as int);
+            geo['candidates'] = candidates[line['lineNo']] ?? const <Object?>[];
           }
         }
       }
@@ -229,16 +283,25 @@ class FakeDeliveryBackend {
         continue;
       }
       final f = l['fields'] as Map;
-      groups.putIfAbsent('${f['street']}|${f['number']}', () => []).add(l['lineNo'] as int);
+      final own = l['standalone'] == true ? '|${l['lineNo']}' : '';
+      groups.putIfAbsent('${f['street']}|${f['number']}$own', () => []).add(l['lineNo'] as int);
     }
+    String basis(List<int> group) => group.length == 1
+        ? 'SINGLE'
+        : !groupsNeedConfirmation
+        ? 'GEO_CONFIRMED'
+        : group.every((no) => _line(b, no)['groupConfirmed'] == true)
+        ? 'USER_CONFIRMED'
+        : 'NEEDS_CONFIRMATION';
     final blockers = [
+      if (groups.values.any((g) => basis(g) == 'NEEDS_CONFIRMATION')) 'GROUP_NOT_CONFIRMED',
       if (needsReview) 'IMPORT_NOT_READY',
       if (unlocated && !pending) 'LOCATION_PENDING',
       if (emptyBlocker && lines.isEmpty) 'NO_ACTIVE_LINES',
     ];
     b['stopGroups'] = [
       for (final (i, g) in groups.values.indexed)
-        {'stopGroup': i + 1, 'lineNos': g, 'parcels': g.length, 'basis': g.length > 1 ? 'GEO_CONFIRMED' : 'SINGLE'},
+        {'stopGroup': i + 1, 'lineNos': g, 'parcels': g.length, 'basis': basis(g)},
     ];
     return {
       ...b,
@@ -256,6 +319,14 @@ class FakeDeliveryBackend {
       'geoStats': <String, int>{},
     };
   }
+
+  static Map<String, Object?> _line(Map<String, Object?> batch, int lineNo) =>
+      (batch['lines'] as List).cast<Map<String, Object?>>().firstWhere((l) => l['lineNo'] == lineNo);
+
+  static Map<String, Object?> _filled(Object? fields) => {
+    for (final e in (fields as Map<String, Object?>? ?? const <String, Object?>{}).entries)
+      if (e.value != null) e.key: e.value,
+  };
 
   Map<String, Object?> _summary(Map<String, Object?> route) => {
     'id': route['id'],

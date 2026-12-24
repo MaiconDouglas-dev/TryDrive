@@ -36,6 +36,7 @@ Future<T?> showTdBottomSheet<T>(BuildContext context, {required WidgetBuilder bu
   context: context,
   useSafeArea: true,
   isScrollControlled: true,
+  sheetAnimationStyle: MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null,
   builder: (context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: SingleChildScrollView(child: builder(context)),

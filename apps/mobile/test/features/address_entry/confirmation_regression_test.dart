@@ -429,10 +429,12 @@ void main() {
       final server = await pumpHome(tester);
       await pasteAndReview(tester, 'Rua A, 1\nRua B\nRua C, 3');
       await verify(tester);
-      expect(find.text('Há endereços para corrigir'), findsOneWidget);
+      expect(find.text('Há pendências para resolver'), findsOneWidget);
 
       // Corrige a linha 2 pelo texto, no mesmo lote.
       await tapText(tester, 'Rua B');
+      await tester.tap(find.text('Corrigir endereço'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Rua B, 2');
       await tester.tap(find.text('Salvar'));
       await tester.pumpAndSettle();

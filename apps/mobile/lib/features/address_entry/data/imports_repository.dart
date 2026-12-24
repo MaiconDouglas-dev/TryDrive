@@ -47,6 +47,50 @@ class ImportsRepository {
     ),
   );
 
+  /// Aceita a linha como está: a pessoa viu as ocorrências e concordou.
+  Future<BatchResponse> acceptLine(String id, int lineNo, {int? version}) => _guard(
+    () => _api.addressImport.importResolve(
+      id: id,
+      lineNo: lineNo,
+      body: ResolveRequest(resolution: ResolveRequestResolution.accepted, version: version),
+    ),
+  );
+
+  /// Confirma ([confirmGroup]) ou separa ([standalone]) a [line], repetindo a resolução que ela já tem: assim nenhum
+  /// problema de texto é aceito de carona. `FIXED` exige os campos, e eles vão como estão.
+  Future<BatchResponse> decideStop(
+    String id,
+    LineResponse line, {
+    bool? confirmGroup,
+    bool? standalone,
+    int? version,
+  }) => _guard(
+    () => _api.addressImport.importResolve(
+      id: id,
+      lineNo: line.lineNo!,
+      body: ResolveRequest(
+        resolution: switch (line.resolution) {
+          LineResponseResolution.fixed => ResolveRequestResolution.fixed,
+          LineResponseResolution.accepted => ResolveRequestResolution.accepted,
+          _ => ResolveRequestResolution.pending,
+        },
+        fields: line.resolution == LineResponseResolution.fixed ? line.fields : null,
+        confirmGroup: confirmGroup,
+        standalone: standalone,
+        version: version,
+      ),
+    ),
+  );
+
+  /// Usa o candidato [rank] como local da linha, só neste lote (`remember: false`). Devolve os avisos (`SNAP_FLAG`).
+  Future<LocationResponse> chooseCandidate(String id, int lineNo, int rank, {int? version}) => _guard(
+    () => _api.location.locationLocate(
+      id: id,
+      lineNo: lineNo,
+      body: LocationRequest(candidateRank: rank, remember: false, version: version),
+    ),
+  );
+
   static Future<T> _guard<T>(Future<T> Function() call) async {
     try {
       return await call();

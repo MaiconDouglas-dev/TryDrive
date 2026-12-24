@@ -43,6 +43,31 @@ class TdGroupedSection extends StatelessWidget {
   }
 }
 
+/// Uma linha de [TdGroupedSection] solta, para listas longas: a tela só constrói as que aparecem.
+class TdGroupedRow extends StatelessWidget {
+  const TdGroupedRow({required this.child, required this.first, required this.last, super.key});
+
+  final Widget child;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: TdTheme.of(context).colors.surface,
+    borderRadius: BorderRadius.vertical(
+      top: first ? const Radius.circular(TdRadius.group) : Radius.zero,
+      bottom: last ? const Radius.circular(TdRadius.group) : Radius.zero,
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        if (!first) const Divider(indent: TdSpace.md),
+        child,
+      ],
+    ),
+  );
+}
+
 /// Linha de configuração: ícone, título, valor à direita e seta quando abre outra tela.
 /// `subtitle` fica abaixo do título e nunca é cortado: para valores longos que precisam ser lidos inteiros (e-mail).
 class TdSettingsTile extends StatelessWidget {

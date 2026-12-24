@@ -134,7 +134,7 @@ void main() {
       expect(calls(server, 'POST', '/api/v1/imports'), hasLength(1), reason: 'nenhum lote novo');
       expect(server.requests.where((r) => r.method == 'GET' && r.path == '/api/v1/imports/batch-1'), isNotEmpty);
       expect(entry(tester).text, 'Rua A, 1', reason: 'a linha removida não volta');
-      expect(find.text('Rua C, 3'), findsNothing);
+      expect(find.text('RETIRADAS DA LISTA'), findsOneWidget, reason: 'nenhuma linha some em silêncio');
       expect(find.text('A lista mudou no servidor. Confira as linhas antes de adicionar.'), findsOneWidget);
       expect(confirmEnabled(tester), isFalse, reason: 'exige nova conferência');
 
@@ -461,7 +461,7 @@ void main() {
         tester,
         'Rua A, 1 | Pedido: SINT-1\nRua A, 1 | Pedido: SINT-2\nRua A, 1 | Pedido: SINT-3\nRua Sem Grupo',
       );
-      expect(find.text('4 linhas · 2 paradas · 4 encomendas'), findsOneWidget);
+      expect(find.text('4 encomendas ativas · 2 paradas previstas · nenhuma pendência'), findsOneWidget);
     });
 
     testWidgets('rota arquivada após a listagem (404): não escolhe sozinho a única rota restante', (tester) async {

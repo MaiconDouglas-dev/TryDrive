@@ -10,48 +10,251 @@ import '../../routes/application/home_providers.dart';
 import '../../routes/presentation/home_screen.dart' show confirmDiscard;
 import '../application/address_entry_controller.dart';
 import '../domain/address_input.dart';
+import '../domain/stop_review.dart';
 import 'entry_messages.dart';
+import 'line_review_sheet.dart';
 
 /// Conferência: prévia local → verificação no servidor → resultado por linha → confirmação explícita.
 /// Voltar não apaga nada (o rascunho fica em memória); descartar pede confirmação.
-class ReviewScreen extends ConsumerWidget {
+class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends ConsumerState<ReviewScreen> {
+  final _query = TextEditingController();
+  bool _searching = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _closeSearch() => setState(() {
+    _searching = false;
+    _query.clear();
+  });
+
+  /// Há o que buscar e nada que exija a pessoa na lista completa (consulta falhou, correção pendente, lote bloqueado).
+  static bool _searchable(AddressEntryState state) =>
+      (state.phase == EntryPhase.reviewed || state.phase == EntryPhase.verifying) &&
+      state.activeLines > 0 &&
+      state.sync != BatchSync.failed &&
+      state.pendingCorrection == null &&
+      !state.commitLocked;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(addressEntryProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.entryReviewTitle),
-        actions: [
-          if (state.hasDraft && state.phase != EntryPhase.done)
-            TdIconButton(
-              icon: Icons.delete_outline,
-              semanticLabel: l10n.homeDraftDiscard,
-              onPressed: state.busy
-                  ? null
-                  : () async {
-                      if (await confirmDiscard(context, ref) && context.mounted) {
-                        context.go(AppRoutes.home);
-                      }
+    ref.listen(addressEntryProvider.select(_searchable), (_, searchable) {
+      if (!searchable && _searching) {
+        _closeSearch();
+      }
+    });
+    final searching = _searching && _searchable(state);
+    return PopScope(
+      canPop: !searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _closeSearch();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: AnimatedSwitcher(
+            duration: TdMotion.of(context, TdMotion.standard),
+            child: searching
+                ? TextField(
+                    key: const ValueKey('search'),
+                    controller: _query,
+                    autofocus: true,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: l10n.reviewSearch,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  )
+                : Text(l10n.entryReviewTitle, key: const ValueKey('title')),
+          ),
+          actions: [
+            if (searching)
+              TdIconButton(icon: Icons.close, semanticLabel: l10n.reviewSearchClose, onPressed: _closeSearch)
+            else ...[
+              if (_searchable(state))
+                TdIconButton(
+                  icon: Icons.search,
+                  semanticLabel: l10n.reviewSearch,
+                  onPressed: () => setState(() => _searching = true),
+                ),
+              if (state.hasDraft && state.phase != EntryPhase.done)
+                TdIconButton(
+                  icon: Icons.delete_outline,
+                  semanticLabel: l10n.homeDraftDiscard,
+                  onPressed: state.busy
+                      ? null
+                      : () async {
+                          if (await confirmDiscard(context, ref) && context.mounted) {
+                            context.go(AppRoutes.home);
+                          }
+                        },
+                ),
+            ],
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: Stack(
+            children: [
+              // A lista completa continua montada durante a busca: ao fechar, a posição é a mesma.
+              Offstage(
+                offstage: searching,
+                child: ExcludeFocus(
+                  excluding: searching,
+                  child: ListView(
+                    padding: const EdgeInsets.all(TdSpace.screen),
+                    children: switch (state.phase) {
+                      EntryPhase.editing || EntryPhase.submitting => _preview(context, ref, state),
+                      EntryPhase.verifying => _verifying(context, ref, state),
+                      EntryPhase.reviewed || EntryPhase.committing => _reviewed(context, ref, state),
+                      EntryPhase.done => _done(context, ref, state),
                     },
-            ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: const EdgeInsets.all(TdSpace.screen),
-          children: switch (state.phase) {
-            EntryPhase.editing || EntryPhase.submitting => _preview(context, ref, state),
-            EntryPhase.verifying => _verifying(context, ref, state),
-            EntryPhase.reviewed || EntryPhase.committing => _reviewed(context, ref, state),
-            EntryPhase.done => _done(context, ref, state),
-          },
+                  ),
+                ),
+              ),
+              if (searching) ListView(padding: const EdgeInsets.all(TdSpace.screen), children: _results(l10n, state)),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  /// Resultado da busca. Só esconde linhas na tela: totais, ordem e grupos são os do lote inteiro.
+  List<Widget> _results(AppLocalizations l10n, AddressEntryState state) {
+    final active = (state.batch?.lines ?? const <LineResponse>[]).where(isActive).toList();
+    final found = [
+      for (final line in active)
+        if (matchesSearch(line, _query.text)) line,
+    ];
+    final numbers = {for (final line in found) line.lineNo};
+    return [
+      Semantics(
+        liveRegion: true,
+        child: Text(
+          found.isEmpty ? l10n.reviewSearchEmpty : l10n.reviewSearchCount(found.length, active.length),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      ),
+      const SizedBox(height: TdSpace.md),
+      ..._decisionStatus(l10n, state),
+      if (state.failure != null) ...[
+        TdInlineMessage.error(entryFailureMessage(l10n, state.failure!)),
+        const SizedBox(height: TdSpace.md),
+      ],
+      ..._groupTiles(l10n, state, (group) => group.lineNos?.any(numbers.contains) ?? false),
+      ..._lineTiles(l10n, state, found),
+    ];
+  }
+
+  /// Andamento e resultado das decisões de local e parada.
+  List<Widget> _decisionStatus(AppLocalizations l10n, AddressEntryState state) => [
+    if (state.correcting && state.decision != null) ...[
+      TdLoadingIndicator(label: l10n.reviewSaving),
+      const SizedBox(height: TdSpace.md),
+    ],
+    if (state.decisionNotice != null) ...[
+      Semantics(
+        liveRegion: true,
+        child: state.decisionNotice == DecisionNotice.saved
+            ? TdInlineMessage.info(noticeMessage(l10n, state.decisionNotice!))
+            : TdInlineMessage.warning(noticeMessage(l10n, state.decisionNotice!)),
+      ),
+      const SizedBox(height: TdSpace.md),
+    ],
+  ];
+
+  List<Widget> _groupTiles(AppLocalizations l10n, AddressEntryState state, [bool Function(StopGroup group)? where]) {
+    final groups = pendingGroups(state.batch).where(where ?? (_) => true).toList();
+    if (groups.isEmpty) {
+      return const [];
+    }
+    return [
+      TdGroupedSection(
+        header: l10n.reviewGroupsHeader,
+        children: [
+          for (final group in groups)
+            TdSettingsTile(
+              icon: Icons.call_merge,
+              title: lineTitle(l10n, groupLines(state.batch, group).first),
+              subtitle: l10n.reviewGroupTile(group.lineNos!.length, group.lineNos!.join(', ')),
+              onTap: state.canDecide ? () => _decideGroup(state.batch!.id!, group.lineNos!) : null,
+            ),
+        ],
+      ),
+      const SizedBox(height: TdSpace.lg),
+    ];
+  }
+
+  List<Widget> _lineTiles(AppLocalizations l10n, AddressEntryState state, List<LineResponse> lines) => _lineRows(
+    l10n,
+    state,
+    lines,
+    onTap: (line) {
+      final pending = needsTextReview(line) || needsLocation(line);
+      if (pending && state.canDecide) {
+        return () => _resolveLine(state.batch!.id!, line);
+      }
+      // Corrigir ou tirar uma linha no próprio lote (sem criar outro lote).
+      return state.canCorrectInBatch && state.pendingCorrection == null && !state.busy && !state.retryingLocate
+          ? () => _correctLine(context, ref.read(addressEntryProvider.notifier), state, line)
+          : null;
+    },
+  );
+
+  Future<void> _resolveLine(String batchId, LineResponse line) async {
+    final lineNo = line.lineNo!;
+    final choice = await showTdBottomSheet<LineChoice>(
+      context,
+      builder: (_) => LineReviewSheet(batchId: batchId, lineNo: lineNo),
+    );
+    if (!mounted || choice == null || ref.read(addressEntryProvider).batch?.id != batchId) {
+      return;
+    }
+    final entry = ref.read(addressEntryProvider.notifier);
+    switch (choice) {
+      case LineAccepted():
+        await entry.acceptLine(lineNo);
+      case LineLocated(:final candidate):
+        await entry.chooseCandidate(lineNo, candidate);
+      case LineRetryLocate():
+        await entry.retryGeocoding();
+      case LineRemoved():
+        await entry.correctLine(lineNo, '');
+      case LineEdit():
+        await _correctLine(context, entry, ref.read(addressEntryProvider), line);
+    }
+  }
+
+  Future<void> _decideGroup(String batchId, List<int> lineNos) async {
+    final choice = await showTdBottomSheet<GroupChoice>(
+      context,
+      builder: (_) => GroupReviewSheet(batchId: batchId, lineNos: lineNos),
+    );
+    if (!mounted || choice == null || ref.read(addressEntryProvider).batch?.id != batchId) {
+      return;
+    }
+    final entry = ref.read(addressEntryProvider.notifier);
+    final separate = choice.separate;
+    await (separate == null ? entry.confirmGroup(lineNos) : entry.separateLine(separate));
   }
 
   List<Widget> _preview(BuildContext context, WidgetRef ref, AddressEntryState state) {
@@ -164,7 +367,7 @@ class ReviewScreen extends ConsumerWidget {
         TdSecondaryButton(label: l10n.entryCheckAgain, icon: Icons.refresh, onPressed: entry.refresh),
       ],
       const SizedBox(height: TdSpace.xl),
-      _LineResults(lines: lines),
+      ..._lineRows(l10n, state, lines),
     ];
   }
 
@@ -187,7 +390,8 @@ class ReviewScreen extends ConsumerWidget {
       return _locked(context, l10n, entry, state, lines);
     }
     return [
-      if (!empty) Text(l10n.entrySummary(lines.length, stops, parcels), style: Theme.of(context).textTheme.titleMedium),
+      if (!empty)
+        Text(l10n.entrySummary(parcels, stops, pendingCount(batch)), style: Theme.of(context).textTheme.titleMedium),
       if (!empty) const SizedBox(height: TdSpace.md),
       // Conferência do lote depois de uma resposta perdida (CTO REVIEW 012, A1).
       if (checking && state.sync == BatchSync.checking) ...[
@@ -231,6 +435,7 @@ class ReviewScreen extends ConsumerWidget {
           const SizedBox(height: TdSpace.md),
         ],
       ],
+      ..._decisionStatus(l10n, state),
       if (empty) ...[
         // Lote sem encomenda ativa: nada a confirmar (CTO REVIEW 012, A2).
         TdInlineMessage.info(l10n.entryEmptyBatch),
@@ -262,13 +467,8 @@ class ReviewScreen extends ConsumerWidget {
         TdInlineMessage.warning(l10n.entryCreateUncertain),
       ],
       const SizedBox(height: TdSpace.lg),
-      _LineResults(
-        lines: lines,
-        // Corrigir ou tirar uma linha no próprio lote (sem criar outro lote).
-        onTap: state.canCorrectInBatch && pending == null && !state.busy && !state.retryingLocate
-            ? (line) => _correctLine(context, entry, state, line)
-            : null,
-      ),
+      ..._groupTiles(l10n, state),
+      ..._lineTiles(l10n, state, lines),
       const SizedBox(height: TdSpace.lg),
       if (failed) ...[
         TdSecondaryButton(
@@ -280,19 +480,18 @@ class ReviewScreen extends ConsumerWidget {
         const SizedBox(height: TdSpace.sm),
       ],
       if (ready) ...[_ConfirmSection(committing: committing), const SizedBox(height: TdSpace.sm)],
-      if (empty)
-        const SizedBox.shrink()
-      else if (!ready)
-        TdPrimaryButton(
-          label: l10n.entryFixInText,
-          icon: Icons.edit_note,
-          onPressed: committing ? null : () => context.pushReplacement(AppRoutes.entryPaste),
-        )
-      else
+      if (!empty) ...[
         TdTextButton(
           label: l10n.entryFixInText,
           onPressed: committing ? null : () => context.pushReplacement(AppRoutes.entryPaste),
         ),
+        if (lines.any(_decided))
+          Text(
+            l10n.reviewTextResetsChoices,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+      ],
     ];
   }
 
@@ -333,7 +532,7 @@ class ReviewScreen extends ConsumerWidget {
           },
         ),
       const SizedBox(height: TdSpace.lg),
-      _LineResults(lines: lines),
+      ..._lineRows(l10n, state, lines),
     ];
   }
 
@@ -561,69 +760,81 @@ String routeSubtitleShort(AppLocalizations l10n, RouteSummary route) {
   return l10n.homeRouteProgress(p?.stops ?? 0, p?.parcels ?? 0, p?.delivered ?? 0);
 }
 
+/// A pessoa já decidiu algo nesta linha que um texto novo apagaria.
+bool _decided(LineResponse line) =>
+    isActive(line) &&
+    (line.resolution == LineResponseResolution.accepted ||
+        line.groupConfirmed == true ||
+        line.standalone == true ||
+        line.geo?.location?.source == LocationSource.candidate);
+
 /// Resultado por linha: o que o servidor reconheceu, onde localizou e o que falta. Só números e textos fixos vêm do
-/// servidor; o endereço mostrado é o do próprio usuário.
-class _LineResults extends StatelessWidget {
-  const _LineResults({required this.lines, this.onTap});
-
-  final List<LineResponse> lines;
-
-  /// Toque numa linha para corrigi-la no mesmo lote (null: só leitura).
-  final void Function(LineResponse line)? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    // Linhas tiradas da rota continuam no lote do servidor, mas saem da conferência.
-    final shown = [
-      for (final line in lines)
-        if (line.resolution != LineResponseResolution.ignored) line,
-    ];
-    if (shown.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return TdGroupedSection(
-      children: [
-        for (final line in shown)
-          TdSettingsTile(
-            icon: _icon(line),
-            title: _title(l10n, line),
-            subtitle: _details(l10n, line),
-            onTap: onTap == null ? null : () => onTap!(line),
-          ),
-      ],
-    );
+/// servidor; o endereço mostrado é o do próprio usuário. As linhas retiradas ficam no fim, só para leitura.
+List<Widget> _lineRows(
+  AppLocalizations l10n,
+  AddressEntryState state,
+  List<LineResponse> lines, {
+  VoidCallback? Function(LineResponse line)? onTap,
+}) {
+  final groupOf = <int, StopGroup>{
+    for (final group in state.batch?.stopGroups ?? const <StopGroup>[])
+      for (final no in group.lineNos ?? const <int>[]) no: group,
+  };
+  String details(LineResponse line) {
+    final group = groupOf[line.lineNo];
+    final members = group?.lineNos?.length ?? 1;
+    return [
+      linePlace(l10n, line),
+      ?geoMessage(l10n, line.geo?.status),
+      for (final issue in line.issues ?? const <Issue>[]) issueMessage(l10n, issue.code),
+      if (state.snapFlagged.contains(line.lineNo) || (line.geo?.reasons?.contains('SNAP_FLAG') ?? false))
+        l10n.reasonSnapFlag,
+      if (line.standalone == true)
+        l10n.reviewStandalone
+      else if (members > 1)
+        group!.basis == 'NEEDS_CONFIRMATION' ? l10n.reviewWaitingGroup : l10n.reviewSameStop(members - 1),
+    ].join('\n');
   }
 
-  static IconData _icon(LineResponse line) {
-    final status = line.geo?.status;
-    if (line.status == LineResponseStatus.needsReview) {
-      return Icons.error_outline;
-    }
-    return switch (status) {
-      GeoStatus.located || GeoStatus.manual => Icons.check_circle_outline,
-      GeoStatus.pending || GeoStatus.processing => Icons.hourglass_empty,
-      GeoStatus.ignored => Icons.remove_circle_outline,
-      _ => Icons.help_outline,
-    };
-  }
+  final active = lines.where(isActive).toList();
+  final removed = lines.where((l) => !isActive(l)).toList();
+  return [
+    for (final (i, line) in active.indexed)
+      TdGroupedRow(
+        first: i == 0,
+        last: i == active.length - 1,
+        child: TdSettingsTile(
+          icon: _lineIcon(line),
+          title: lineTitle(l10n, line),
+          subtitle: details(line),
+          onTap: onTap?.call(line),
+        ),
+      ),
+    if (removed.isNotEmpty) ...[
+      const SizedBox(height: TdSpace.lg),
+      TdGroupedSection(
+        header: l10n.reviewRemovedHeader,
+        children: [
+          for (final line in removed)
+            TdSettingsTile(
+              icon: Icons.remove_circle_outline,
+              title: lineTitle(l10n, line),
+              subtitle: linePlace(l10n, line),
+            ),
+        ],
+      ),
+    ],
+  ];
+}
 
-  static String _title(AppLocalizations l10n, LineResponse line) {
-    final f = line.fields;
-    final street = [f?.street, f?.number].whereType<String>().where((s) => s.isNotEmpty).join(', ');
-    return street.isEmpty ? (line.raw ?? l10n.entryLineLabel(line.lineNo ?? 0)) : street;
+IconData _lineIcon(LineResponse line) {
+  if (line.status == LineResponseStatus.needsReview) {
+    return Icons.error_outline;
   }
-
-  static String _details(AppLocalizations l10n, LineResponse line) {
-    final f = line.fields;
-    final cityUf = [f?.city, f?.state].whereType<String>().where((s) => s.isNotEmpty).join('/');
-    final parts = <String>[
-      l10n.entryLineLabel(line.lineNo ?? 0),
-      for (final v in [f?.complement, f?.district, cityUf, f?.postalCode, f?.parcelId])
-        if (v != null && v.isNotEmpty) v,
-    ];
-    final geo = geoMessage(l10n, line.geo?.status);
-    final issues = [for (final issue in line.issues ?? const <Issue>[]) issueMessage(l10n, issue.code)];
-    return [parts.join(' · '), ?geo, ...issues].join('\n');
-  }
+  return switch (line.geo?.status) {
+    GeoStatus.located || GeoStatus.manual => Icons.check_circle_outline,
+    GeoStatus.pending || GeoStatus.processing => Icons.hourglass_empty,
+    GeoStatus.ignored => Icons.remove_circle_outline,
+    _ => Icons.help_outline,
+  };
 }

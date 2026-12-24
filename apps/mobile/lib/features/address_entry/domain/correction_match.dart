@@ -178,10 +178,15 @@ bool sameFields(Fields? a, Fields? b) =>
 bool lineChanged(LineResponse? before, LineResponse? after) =>
     before?.resolution != after?.resolution || !sameFields(before?.fields, after?.fields);
 
-/// Linha do rascunho com o conteúdo do servidor. O texto original só vale enquanto a linha não foi corrigida.
+/// Palavras de um texto para a busca: minúsculas, sem acento nem pontuação.
+List<String> searchWords(String? text) => _tokens(text);
+
+/// Linha do rascunho com o conteúdo do servidor. O texto original só vale enquanto ninguém mexeu na linha: uma linha
+/// corrigida e depois aceita (`ACCEPTED`) guarda a correção nos campos.
 String lineText(LineResponse line) {
   final raw = line.raw ?? '';
-  if (line.resolution != LineResponseResolution.fixed && line.rawTruncated != true && raw.trim().isNotEmpty) {
+  final untouched = line.resolution == null || line.resolution == LineResponseResolution.pending;
+  if (untouched && line.rawTruncated != true && raw.trim().isNotEmpty) {
     return raw.trim();
   }
   final f = line.fields;
