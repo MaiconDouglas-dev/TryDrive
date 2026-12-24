@@ -1,8 +1,9 @@
 # ADR-0011 — Confirmação do lote vinculada à versão revisada, com recuperação que encerra a tentativa
 
-- **Status:** **Proposta** — aguarda avaliação do CTO e aprovação do PO (muda contrato e banco). Nada foi implementado.
+- **Status:** **Proposta** — alternativa A aprovada tecnicamente pelo CTO, com condições (CTO REVIEW US-1218-R1,
+  2026-12-24). **Aprovação do PO pendente** (contrato, migração e implementação). Nada foi implementado.
 - **Data:** 2026-12-24
-- **Origem:** US-1218 (CTO REVIEW 014-A e investigação US-1218)
+- **Origem:** US-1218 (CTO REVIEW 014-A, investigação US-1218 e CTO REVIEW US-1218-R1)
 - **Evidência:** `services/backend/src/test/java/br/dev/deliveryintelligence/routes/api/LateCommitIT.java`
 
 ## Contexto
@@ -20,35 +21,68 @@ aparece aberto. Os testes mostram dois defeitos:
 O que já protege e deve continuar: o mesmo lote nunca entra em duas rotas, a edição do mesmo lote na janela é recusada,
 `@Version` recusa a confirmação que já leu V quando outra gravação efetiva V+1, e o rollback desfaz a marca do lote.
 
-## Decisão proposta
+## Decisão técnica (alternativa A, CTO REVIEW US-1218-R1)
 
-**1. Confirmação identificada.** O pedido passa a levar `version` (a revisada) e o cabeçalho `Idempotency-Key`
-(identificador da tentativa, como na criação de rota). A intenção é: usuário (do token), lote, rota, versão, política e
-tentativa. Na mesma transação de hoje, o servidor:
-- recusa com `VERSION_CONFLICT` se a versão atual não é a revisada;
-- grava no lote a tentativa, a versão revisada e a política, junto com `committedRouteId`.
+O próprio lote é o registro da confirmação vencedora. Nada disto existe em produção.
 
-**2. Recuperação que decide.** Uma operação nova, `POST /imports/{id}/commit-recovery`, com `version` e a tentativa. Ela
-trava a linha do lote (`SELECT … FOR UPDATE`, com espera limitada) e responde uma destas:
+**1. Confirmação identificada.** `POST /api/v1/routes/{id}/imports/{batchId}/commit` continua no mesmo endereço e passa a
+exigir `version` (a revisada) e `Idempotency-Key` (a tentativa). A intenção é: conta do token, lote, rota, versão,
+política efetiva e chave. Chave, versão e política são gravadas com o destino, na mesma transação das entregas.
 
-| Estado sob a trava | Efeito | Resposta | App |
-|---|---|---|---|
-| lote já usado | nenhum | `COMMITTED`, rota, e se foi esta tentativa ou outra | mostra a rota |
-| aberto, na versão enviada | versão avança para V+1 | `NOT_APPLIED` e o lote atual | libera a edição |
-| aberto, versão já maior | nenhum | `NOT_APPLIED` e o lote atual | libera a edição |
-| trava não obtida no limite | nenhum | `IN_PROGRESS` | **continua bloqueado** |
+**2. Recuperação que decide.** `POST /api/v1/imports/{id}/commit-recovery`, com `version`, `Idempotency-Key`, rota
+esperada e política efetiva. Localiza o lote pela conta e pelo ID **sob trava**, na mesma transação. O `GET` continua
+sem efeito e deixa de liberar a edição.
 
-O limite de espera só decide quando responder. Ele nunca vale como prova de que a tentativa falhou. O `GET` continua sem
-alterar nada e deixa de liberar a edição.
+| Situação | HTTP e código | Conduta |
+|---|---|---|
+| Confirmação válida | 200 | uma gravação atômica |
+| Confirmação de lote já usado | 409 `IMPORT_ALREADY_COMMITTED`, mesmo no reenvio da vencedora | recuperar o destino |
+| Mesma chave gravada, intenção diferente | 409 `IDEMPOTENCY_KEY_REUSED` (tem precedência) | corrigir o pedido |
+| Recuperação de lote confirmado | 200 `COMMITTED` | rota realmente gravada e atribuição: própria, outra ou desconhecida |
+| Recuperação, aberto, versão atual igual a V | 200 `NOT_APPLIED` | avança V de forma atômica; só responde depois do `COMMIT`; exige nova revisão |
+| Recuperação, aberto, versão atual maior que V | 200 `NOT_APPLIED` | devolve o estado atual, sem avançar de novo |
+| Versão futura na recuperação, ou divergente ao confirmar | 409 `VERSION_CONFLICT` | reconciliar; nunca trocar a versão e reenviar |
+| Espera esgotada na recuperação | 503 `COMMIT_STATUS_UNKNOWN`, `Retry-After: 2` | manter o bloqueio; repetir só a recuperação, com os mesmos dados |
+| Campo ausente ou inválido | 400 `VALIDATION_FAILED` | corrigir; não presumir o desfecho da tentativa |
+| Lote inexistente ou de outra conta | 404 | não inferir que a confirmação falhou |
+
+**Escopo por versão.** `NOT_APPLIED` encerra **todas** as tentativas de V, inclusive a de outro aparelho, que terá de
+revisar V+1. É o custo aceito da alternativa A.
+
+**Limites da chave.** Ela identifica a tentativa no lote. Com o lote aberto não há histórico: a proteção é a versão. O
+contrato não promete detectar toda reutilização de chave descartada nem repetir as contagens da resposta original.
+
+**Prazo.** 1.000 ms por aquisição de trava, configurável e local à transação da recuperação. Não limita a duração total
+do endpoint. O `55P03` desta aquisição é tratado depois do rollback, sem mudar o tratamento global de 503. Pode haver
+outro escritor, por isso o código diz "resultado desconhecido", e não "em andamento". O prazo nunca prova uma falha.
+Medir latência e ocupação do pool antes do piloto.
+
+**Registros antigos.** Migração aditiva, com campos opcionais. Lote confirmado antes dela devolve `COMMITTED` com
+atribuição desconhecida.
+
+**Regra do app.** Captura V na revisão pronta, mantém a chave durante a dúvida e nunca troca V pela versão mais recente.
+Só `NOT_APPLIED` da conta, do lote e da tentativa ainda ativa libera a edição; resposta de tentativa anterior é ignorada.
+`GET` aberto, rede, sessão perdida, 404, 409 e 503 não bastam. Com `COMMITTED`, mostra o destino efetivo. Nunca repete a
+confirmação sozinho.
 
 **Por que a tentativa antiga não grava depois de `NOT_APPLIED`:** se já leu V, o `@Version` a recusa; se ainda não
 chegou, a comparação de versão a recusa; se já gravou, a trava espera o fim dela e a resposta é `COMMITTED`. A versão só
-cresce, então V nunca volta a valer. **As duas partes são necessárias:** o teste mostra que avançar a versão sem o
-pedido informar a revisada ainda deixa a tentativa atrasada entrar.
+cresce, então V nunca volta a valer. Avançar a versão sem o pedido informar a revisada não basta.
+
+## O que está provado e o que falta
+
+| Afirmação | Situação |
+|---|---|
+| `GET` aberto precede sucesso e falha; versão não revisada é aceita | provado contra os endpoints atuais |
+| Edição do mesmo lote espera a confirmação e perde por `VERSION_CONFLICT` | provado contra os endpoints, com o bloqueio visto no PostgreSQL |
+| Recuperação espera a tentativa e devolve a rota dela | **ensaio em SQL**, com o bloqueio visto no PostgreSQL |
+| Repetir a recuperação de V preserva V+1; versão futura é recusada sem alterar o lote | **ensaio em SQL** |
+| Confirmação atrasada recusada pela versão informada | **não provado**: o contrato atual não recebe a versão, e o teste mantém o defeito visível |
+| Comportamento com JPA, autenticação, `55P03`, reenvio, registros antigos e app | **não provado**; critério da implementação |
 
 ## Alternativas consideradas
 
-| Critério | **A. Invalidar a versão no lote (recomendada)** | B. Registro durável de tentativa |
+| Critério | **A. Invalidar a versão no lote (escolhida)** | B. Registro durável de tentativa |
 |---|---|---|
 | Como encerra a tentativa | avança a versão sob trava | grava `CANCELLED` para o identificador, mesmo que o pedido não tenha chegado |
 | Alcance | encerra **todas** as tentativas da versão V | encerra só aquele identificador; outra tentativa em V continua válida |
@@ -68,10 +102,10 @@ consultar de novo** (não prova nada); **`GET` com trava ou que altera o lote** 
 | Situação | A | B |
 |---|---|---|
 | Pedido ainda não chegou | recusado por versão depois da recuperação | recusado pela marca `CANCELLED` |
-| Em curso | recuperação espera ou responde `IN_PROGRESS` | igual, pela chave única da tentativa |
+| Em curso | recuperação espera ou responde `COMMIT_STATUS_UNKNOWN` | igual, pela chave única da tentativa |
 | Concluída | `COMMITTED` com a rota | igual, com a resposta original |
 | Mesmo identificador com conteúdo diferente | `IDEMPOTENCY_KEY_REUSED` se o lote já foi usado por ele; com o lote aberto, não há registro e valem versão e estado | sempre `IDEMPOTENCY_KEY_REUSED` |
-| Queda do processo antes do `COMMIT` | o banco desfaz ao encerrar a conexão; até lá, `IN_PROGRESS` | igual, se o registro estiver na mesma transação; em transação separada, fica pendente e exige limpeza |
+| Queda do processo antes do `COMMIT` | o banco desfaz ao encerrar a conexão; até lá, `COMMIT_STATUS_UNKNOWN` | igual, se o registro estiver na mesma transação; em transação separada, fica pendente e exige limpeza |
 | Queda depois do `COMMIT` | `COMMITTED` | `COMMITTED` |
 | Rollback por regra (duplicada, limite do plano) | lote aberto em V; a recuperação encerra | igual |
 | Resposta da recuperação perdida | repetir é seguro: devolve o estado atual | igual |
@@ -86,27 +120,31 @@ consultar de novo** (não prova nada); **`GET` com trava ou que altera o lote** 
 **Continua possível:**
 - Dois lotes independentes com as mesmas entregas, por exemplo em dois aparelhos ou refazendo a lista por vontade
   própria. O código da encomenda barra só dentro da mesma rota. Avisar sobre lista parecida é outra decisão de produto.
-- Se o sistema encerrar o app durante a dúvida, a tentativa se perde, porque o rascunho vive em memória. Guardar só
-  identificadores (conta, lote, versão, tentativa e rota), sem endereços, resolveria; precisa de decisão própria.
+- Se o sistema encerrar o app durante a dúvida, a tentativa se perde (ver "Decisões pendentes do PO").
 - O geocodificador grava pontos sem avançar a versão. Isso não afeta um lote já pronto, em que nada está pendente, mas o
   app só pode confirmar a versão de uma leitura que já veio com `readyToCommit`.
 
 ## Compatibilidade
 
-O app ainda não foi publicado. **Recomendo exigir versão e tentativa desde o início** (400 sem elas), com servidor e app
-na mesma entrega. Aceitar pedidos sem versão durante uma transição mantém os dois defeitos abertos para esses clientes e
+O app ainda não foi publicado. Versão e chave são exigidas desde o início (400 sem elas), com servidor e app na mesma
+entrega. Aceitar pedidos sem versão durante uma transição mantém os dois defeitos abertos para esses clientes e
 retira a garantia de `NOT_APPLIED`.
 
 ## Consequências
 
-- Migração aditiva, contrato e cliente gerado mudam; o app troca o `GET` da dúvida pela recuperação e mantém o bloqueio
-  em `IN_PROGRESS` ou sem rede.
-- A recuperação ocupa uma conexão enquanto espera. O limite precisa ser curto e medido.
+- Migração aditiva; contrato e cliente gerado mudam; app e servidor saem na mesma entrega.
+- A recuperação ocupa uma conexão enquanto espera, até o prazo da trava.
 - Logs e erros levam só códigos e identificadores técnicos, sem endereço.
-- **A comprovar na implementação:** os testes de viabilidade usam SQL direto. A trava e o avanço de versão pelo JPA, a
-  exceção de espera esgotada (`55P03` chega hoje como erro SQL genérico) e a ordem das travas precisam de teste próprio.
+- **Reabrir a alternativa B** se o produto exigir cancelar uma tentativa isolada, histórico completo ou a resposta
+  original exata.
+- **A provar na implementação**, pela API e pelo JPA: V antiga falha após a recuperação, mesmo chegando tarde; outro
+  aparelho precisa revisar V+1; recuperações simultâneas, reenvio, rollback, registros antigos e disputa de trava
+  preservam o resultado; versão com localização obrigatória e geocodificação; isolamento entre contas.
 
-## Decisões pendentes
+## Decisões pendentes do PO
 
-- **CTO:** alternativa A ou B; nomes e códigos de resposta; limite de espera.
-- **PO:** autorizar a mudança de contrato e a migração; exigir a versão sem período de transição.
+- Autorizar a mudança de contrato, a migração e a implementação.
+- Exigir versão e chave desde a primeira entrega (recomendado; o app não foi publicado).
+- **Reinício do app durante a dúvida, antes do piloto.** Hoje o rascunho e o bloqueio somem. O CTO recomenda guardar, antes
+  do envio, só os identificadores e a política, por conta, sem endereços, fotos ou tokens. Faltam regras de limpeza,
+  expiração, troca de conta e lote removido.

@@ -1,81 +1,65 @@
-# HANDOFF — CHATGPT CTO · Investigação US-1218
+# HANDOFF — CHATGPT CTO · CTO REVIEW US-1218-R1
 
-_Sessão de 2026-12-24 · branch local `test/us-1218-confirmacao-tardia` · **sem push, PR nem merge**. Só testes e
-documentação: produção, API, cliente gerado, segurança e banco não mudaram._
+_Sessão de 2026-12-24 · branch local `test/us-1218-confirmacao-tardia`, sobre `9e40982` (base `c811b04`) · **sem push,
+PR nem merge**. Só testes e documentação: produção, API, app, OpenAPI, banco, segurança e dependências não mudaram. A
+investigação original está em `SESSION_2026-12-24_US_1218.md`. **A US-1218 continua aberta e P0.**_
 
-**Base:** `c811b04`, a `main` atual, confirmada pelo CTO. Inclui a 014-A-R1, aprovada tecnicamente (CI verde, 517
-testes). O documento anexo cita `549933e`. Em `services/` não há diferença entre os dois commits.
+## 1. A espera de B por A agora é comprovada
 
-## Resultado
+O achado procede: nos dois testes, B podia começar só depois do `COMMIT` de A. Agora o portão de A só abre quando o
+PostgreSQL informa que a conexão de B espera por uma trava (`wait_event_type = 'Lock'`) e que A está em
+`pg_blocking_pids(B)`. O PID de cada um é lido na própria transação. O laço consulta o banco sem `sleep`; o prazo de 20 s
+só faz o teste falhar.
 
-As duas situações se reproduzem. Testes: `routes/api/LateCommitIT.java` (`27b31ba`), 13 casos. Usam os endpoints reais, em
-threads e conexões diferentes. Portões param a requisição depois de ler o lote ou depois de gravar e antes do `COMMIT`;
-não há `sleep`.
+| Teste | Comando de B parado na trava de A | Desfecho |
+|---|---|---|
+| `editingTheSameBatchDuringTheWindowIsRefused` | `update import_batch set … where id=? and version=?` | A 200; B 409 `VERSION_CONFLICT`; 2 paradas e 4 encomendas |
+| `lockingTheBatchRowWaitsForTheAttemptInProgress` | `select … from import_batch … for update` | A 200; B recebe a rota de A, sem alterar o lote |
 
-**1. Leitura intermediária**
+- **Ponto real da recusa da edição:** ela lê V, passa pela regra e para ao gravar o lote. Quando A efetiva, perde pelo
+  `@Version`. Uma edição feita depois do fim de A é recusada por outra regra, `IMPORT_ALREADY_COMMITTED`. O teste antigo
+  aceitava qualquer 409; o novo distingue os dois.
+- **Controle negativo:** abrindo o portão antes da disputa, numa cópia temporária, os dois testes falham.
 
-| Passo | Observado |
+## 2. Ensaio da recuperação com versão esperada (SQL de teste)
+
+| Situação | Resultado |
 |---|---|
-| A grava e para antes do `COMMIT` | linha do lote travada (`55P03`), rota com 0 encomendas |
-| B faz `GET` do lote | resposta idêntica à de antes da tentativa |
-| A termina com sucesso | lote com `committedRouteId`, 2 paradas e 4 encomendas |
-| A falha no `COMMIT` | lote aberto na mesma versão, rota vazia |
+| Aberto, em V | `NOT_APPLIED`, avança para V+1 |
+| Repetida com V depois de perder a resposta | `NOT_APPLIED`, V+1 preservada |
+| Repetida enquanto uma confirmação que já leu V+1 está em curso | a confirmação conclui: 200, 4 encomendas |
+| Repetida depois de confirmado | `COMMITTED` com a rota |
+| Versão futura | `VERSION_CONFLICT`, linha do lote idêntica |
+| Confirmação atrasada, sem versão | **ainda aceita**: defeito atual, mantido visível |
 
-O `GET` de B é igual nos dois desfechos, então não serve como decisão final. Uma segunda importação da mesma lista, com
-outro ID, depois dessa leitura:
-- na mesma rota: 4 entregas viram **8**, nas mesmas 2 paradas;
-- em outra rota: 4 em cada uma, e a segunda é efetivada antes da primeira;
-- o mesmo ocorre se a tentativa antiga ainda nem chegou ao servidor. Nesse caso não há trava que a revele.
+## 3. ADR-0011
 
-**2. Versão revisada.** A pessoa revisa V com 2 paradas. Outro aparelho separa uma encomenda e o lote segue pronto em
-V+1. A confirmação antiga é aceita e entram **3 paradas**. O banco não guarda a versão revisada nem a tentativa.
-
-**3. Controles, todos preservados**
-- Mesmo lote em duas rotas: uma vale, a outra recebe `VERSION_CONFLICT` e fica vazia.
-- Edição que efetiva V+1 depois de a confirmação ler V: confirmação recusada, rota vazia.
-- Editar o mesmo lote na janela: edição recusada (409).
-- Código de encomenda repetido: recusado na mesma rota, com rollback da marca do lote. Em outra rota é aceito.
-- Outra conta recebe 404 durante a janela.
-
-## Proposta: ADR-0011
-
-Recomendo a recuperação transacional, sem tabela de tentativas:
-1. a confirmação informa a versão revisada e o identificador da tentativa;
-2. uma operação de recuperação trava o lote e responde `COMMITTED`, `NOT_APPLIED` (avançando a versão) ou `IN_PROGRESS`;
-3. o app só libera a edição com `NOT_APPLIED`.
-
-Ensaio com SQL de teste: a trava espera a tentativa e devolve a rota dela; avançar a versão derruba a tentativa que já
-leu o lote. **Avançar a versão sozinho não basta:** hoje a tentativa atrasada ainda entra, porque não informa a versão.
-A comparação com o registro durável e as situações pedidas estão na ADR.
-
-## O que muda nos testes com a correção
-
-- `staleConfirmationCommitsAVersionTheDriverDidNotReview`: de 200 para `VERSION_CONFLICT`.
-- `advancingTheVersionDoesNotStopARequestWithoutTheReviewedVersion`: idem, com a versão informada.
-- Os testes "SEGUE POSSÍVEL" não mudam no servidor: são lotes independentes. A correção é o app não chegar lá.
-- Se a versão for obrigatória, todos os pedidos de confirmação dos testes passam a enviá-la.
+Registra a alternativa A com aprovação técnica e as condições da revisão: escopo por versão, limites da chave, códigos,
+prazo de 1.000 ms, registros antigos, regra do app e reinício. Uma tabela separa o que foi provado nos endpoints, o que é
+só ensaio em SQL e o que falta provar. A aprovação do PO segue pendente.
 
 ## Validação
 
 | Verificação | Resultado |
 |---|---|
-| `LateCommitIT` | 13 aprovados; duas execuções isoladas e uma na suíte completa |
-| `./mvnw verify` | 287 unitários e 208 de integração aprovados (eram 195); 4 pulados (exigem OSRM) |
+| `LateCommitIT` na versão final | 15 aprovados (eram 13), em duas execuções direcionadas e de novo na suíte completa |
+| `./mvnw verify` | 287 unitários e 210 de integração aprovados (eram 208), nenhuma falha; 4 pulados (`OsrmContractIT`, exige o OSRM real) |
 | App | não executado: nada mudou nele |
 
 ## Limites
 
-- A falha no `COMMIT` foi simulada por exceção no teste; não houve queda real de processo nem de banco.
-- O comportamento do app foi lido no código, sem teste ponta a ponta com o servidor.
-- A trava pelo JPA e o tempo de espera ainda precisam de teste na implementação.
-- Lotes independentes com a mesma lista continuam podendo duplicar entregas depois da correção.
+- A recuperação é SQL de teste. JPA, autenticação, tratamento do `55P03` e versão recebida só se provam na implementação.
+- Sem queda real de processo, fluxo ponta a ponta nem CI desta branch.
+- Dois lotes independentes com a mesma lista continuam podendo duplicar entregas.
 
 ## Decisões necessárias
 
-- **CTO:** aprovar a alternativa A ou pedir a B; definir limite de espera e códigos de resposta.
-- **PO, depois do CTO:** autorizar a mudança de contrato e a migração; exigir a versão desde o início (recomendado, o app
-  não foi publicado); push e merge desta branch.
+- **CTO:** revisar este fechamento.
+- **PO:** autorizar contrato, migração e implementação da ADR-0011; exigir versão e chave desde a primeira entrega;
+  decidir o que guardar no aparelho para sobreviver ao reinício durante a dúvida (antes do piloto); push e merge.
 
 ## Próxima ação
 
-Avaliação do CTO. A implementação, a 014-B e a 3.3 não foram iniciadas.
+Revisão do CTO e decisão do PO. Implementação, 014-B e 3.3 não foram iniciadas.
+
+Commits: `bc4584d` testes · documentação em seguida.
