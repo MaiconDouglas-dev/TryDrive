@@ -37,6 +37,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import tools.jackson.databind.json.JsonMapper;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 
@@ -155,8 +156,7 @@ class RouteIT {
 		commit(token, route, second).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("PARCEL_ALREADY_IN_ROUTE"))
 			.andExpect(jsonPath("$.lineNos[0]").value(3));
-		mvc.perform(post("/api/v1/routes/" + route + "/imports/" + second + "/commit?onDuplicateParcel=SKIP")
-			.header("Authorization", bearer(token)))
+		TestCommits.commit(mvc, token, route, second, "SKIP")
 			.andExpect(jsonPath("$.stopsCreated").value(1))
 			.andExpect(jsonPath("$.mergedIntoExistingStops").value(1))
 			.andExpect(jsonPath("$.skippedDuplicateLineNos[0]").value(3))
@@ -430,8 +430,7 @@ class RouteIT {
 	}
 
 	private ResultActions commit(String accessToken, String route, String batch) throws Exception {
-		return mvc.perform(post("/api/v1/routes/" + route + "/imports/" + batch + "/commit")
-			.header("Authorization", bearer(accessToken)));
+		return TestCommits.commit(mvc, accessToken, route, batch);
 	}
 
 	private ResultActions transition(String accessToken, String parcel, Map<String, Object> body, String key) throws Exception {

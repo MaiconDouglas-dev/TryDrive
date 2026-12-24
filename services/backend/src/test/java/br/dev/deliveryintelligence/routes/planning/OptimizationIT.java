@@ -31,6 +31,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.FakeRoutingConfiguration;
 import br.dev.deliveryintelligence.FakeRoutingConfiguration.Control;
 import br.dev.deliveryintelligence.TestUsers;
@@ -129,7 +130,7 @@ class OptimizationIT {
 				"{\"source\":\"PASTE\",\"text\":\"" + String.join("\\n", lines) + "\"}", null).andExpect(status().isCreated())),
 				"$.id");
 		geocoding.drain();
-		call(tk, "POST", "/api/v1/routes/" + route + "/imports/" + batch + "/commit", null, null).andExpect(status().isOk());
+		TestCommits.commit(mvc, tk, route, batch).andExpect(status().isOk());
 		return route;
 	}
 

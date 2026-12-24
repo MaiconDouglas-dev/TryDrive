@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.jayway.jsonpath.JsonPath;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.FakeRoutingConfiguration;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
@@ -57,8 +58,7 @@ class OptimizationQueueLimitIT {
 			.contentType(MediaType.APPLICATION_JSON).content("{\"source\":\"PASTE\",\"text\":\"" + text + "\"}"))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
 		geocoding.drain();
-		mvc.perform(post("/api/v1/routes/" + route + "/imports/" + batch + "/commit").header("Authorization",
-				"Bearer " + tk)).andExpect(status().isOk());
+		TestCommits.commit(mvc, tk, route, batch).andExpect(status().isOk());
 		return route;
 	}
 

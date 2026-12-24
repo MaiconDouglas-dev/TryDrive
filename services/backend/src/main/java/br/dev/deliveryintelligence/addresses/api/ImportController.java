@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.addresses.api;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -10,15 +11,21 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import br.dev.deliveryintelligence.addresses.ImportCommits;
+import br.dev.deliveryintelligence.addresses.application.ImportCommitRecovery;
 import br.dev.deliveryintelligence.addresses.application.ImportService;
 import br.dev.deliveryintelligence.addresses.domain.AddressIssue;
 import br.dev.deliveryintelligence.addresses.domain.FixedAddress;
@@ -27,6 +34,7 @@ import br.dev.deliveryintelligence.addresses.domain.ImportLine;
 import br.dev.deliveryintelligence.addresses.domain.LineResolution;
 import br.dev.deliveryintelligence.addresses.domain.ParsedAddress;
 import br.dev.deliveryintelligence.platform.CurrentUser;
+import br.dev.deliveryintelligence.platform.IdempotencyKeys;
 import br.dev.deliveryintelligence.platform.InvalidInputException;
 
 /**
@@ -41,7 +49,11 @@ class ImportController {
 
 	private final br.dev.deliveryintelligence.addresses.ImportGeocoding geocoding;
 
-	ImportController(ImportService service, br.dev.deliveryintelligence.addresses.ImportGeocoding geocoding) {
+	private final ImportCommitRecovery recovery;
+
+	ImportController(ImportService service, br.dev.deliveryintelligence.addresses.ImportGeocoding geocoding,
+			ImportCommitRecovery recovery) {
+		this.recovery = recovery;
 		this.service = service;
 		this.geocoding = geocoding;
 	}
@@ -77,6 +89,52 @@ class ImportController {
 		return BatchResponse.from(service.resolveLine(user.id(), id, lineNo, request.resolution(), fixed,
 				request.text(), request.standalone(), request.confirmGroup(), request.version()),
 				service.locationSettings());
+	}
+
+	/**
+	 * Resolve uma confirmação cuja resposta se perdeu (ADR-0011), com os mesmos dados dela. {@code NOT_APPLIED} encerra a
+	 * versão informada: nenhuma confirmação dela grava depois, de nenhum aparelho. Repetir é seguro. O {@code GET} do lote
+	 * não serve para isso: ele pode mostrar o lote aberto enquanto a confirmação ainda grava.
+	 */
+	@PostMapping("/{id}/commit-recovery")
+	RecoveryResponse recoverCommit(CurrentUser user, @PathVariable UUID id, @RequestBody RecoveryRequest request,
+			@Parameter(required = true) @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+		return RecoveryResponse.from(recovery.recover(user.id(), id, request.toIntent(idempotencyKey)),
+				service.locationSettings());
+	}
+
+	/** 503 só desta operação: a trava não veio no limite e nada mudou. Os outros 503 seguem o tratamento global. */
+	@ExceptionHandler(ImportCommitRecovery.CommitStatusUnknownException.class)
+	ResponseEntity<ProblemDetail> commitStatusUnknown() {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"Ainda não dá para saber o resultado da confirmação.");
+		problem.setProperty("code", "COMMIT_STATUS_UNKNOWN");
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "2").body(problem);
+	}
+
+	/** Os mesmos dados da confirmação em dúvida: rota pedida, versão revisada e política efetiva. */
+	record RecoveryRequest(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID routeId,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long version,
+			@Schema(requiredMode = Schema.RequiredMode.REQUIRED) ImportCommits.DuplicatePolicy onDuplicateParcel) {
+
+		ImportCommits.CommitIntent toIntent(String idempotencyKey) {
+			InvalidInputException.check(routeId != null, "routeId", "Obrigatório.");
+			InvalidInputException.check(version != null && version >= 0, "version", "Obrigatório: a versão revisada.");
+			InvalidInputException.check(onDuplicateParcel != null, "onDuplicateParcel", "Obrigatório.");
+			return new ImportCommits.CommitIntent(routeId, version, onDuplicateParcel,
+					IdempotencyKeys.require(idempotencyKey));
+		}
+	}
+
+	/** {@code committedRouteId} e {@code attempt} só com {@code COMMITTED}. {@code batch}: estado atual do lote. */
+	record RecoveryResponse(ImportCommitRecovery.Outcome outcome, UUID committedRouteId,
+			ImportBatch.CommitAttribution attempt, BatchResponse batch) {
+
+		static RecoveryResponse from(ImportCommitRecovery.Recovery r,
+				br.dev.deliveryintelligence.addresses.infra.ImportProperties.Location settings) {
+			return new RecoveryResponse(r.outcome(), r.batch().getCommittedRouteId(), r.attribution(),
+					BatchResponse.from(r.batch(), settings));
+		}
 	}
 
 	record CreateRequest(String source, String text) {

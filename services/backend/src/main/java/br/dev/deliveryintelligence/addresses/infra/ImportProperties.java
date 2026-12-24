@@ -11,10 +11,18 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * (docs/security/LGPD_REQUIREMENTS.md). Por isso o expurgo vem DESLIGADO por padrão.
  *
  * @param maxOpenBatchesPerUser lotes ainda não usados em rota, por usuário (anti-abuso de armazenamento)
+ * @param recoveryLockWait espera máxima pela trava do lote na recuperação da confirmação (ADR-0011)
  */
 @ConfigurationProperties("di.imports")
 public record ImportProperties(@DefaultValue("20") int maxOpenBatchesPerUser, @DefaultValue Retention retention,
-		@DefaultValue Location location) {
+		@DefaultValue Location location, @DefaultValue("1s") Duration recoveryLockWait) {
+
+	public ImportProperties {
+		// 0 no PostgreSQL significa esperar para sempre.
+		if (recoveryLockWait.toMillis() < 1) {
+			throw new IllegalArgumentException("di.imports.recovery-lock-wait precisa ser de pelo menos 1 ms");
+		}
+	}
 
 	/**
 	 * Resolução geográfica antes de virar parada (CTO REVIEW 005).

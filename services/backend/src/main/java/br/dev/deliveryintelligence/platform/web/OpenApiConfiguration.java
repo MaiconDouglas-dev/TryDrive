@@ -99,8 +99,11 @@ class OpenApiConfiguration {
 		ApiResponses responses = operation.getResponses();
 		if (operation.getParameters() != null) {
 			operation.getParameters().stream().filter(p -> "Idempotency-Key".equals(p.getName()))
-				.forEach(p -> p.description("Opcional. Repetir a mesma chave com o mesmo corpo devolve o resultado "
-						+ "original; com corpo diferente, 409 IDEMPOTENCY_KEY_REUSED."));
+				.forEach(p -> p.description(Boolean.TRUE.equals(p.getRequired())
+						? "Obrigatória: identifica a tentativa de confirmar o lote. Repetir a confirmação já gravada "
+								+ "devolve 409 IMPORT_ALREADY_COMMITTED; com outros dados, 409 IDEMPOTENCY_KEY_REUSED."
+						: "Opcional. Repetir a mesma chave com o mesmo corpo devolve o resultado "
+								+ "original; com corpo diferente, 409 IDEMPOTENCY_KEY_REUSED."));
 		}
 		if (PUBLIC_OPERATIONS.contains(key)) {
 			operation.setSecurity(List.of()); // sobrescreve o requisito global
@@ -130,6 +133,7 @@ class OpenApiConfiguration {
 
 	/** Erros que só algumas operações produzem (conferidos nos serviços: Entitlement, 422, rate limit, 503). */
 	static final Map<String, List<String>> EXTRA_ERRORS = Map.ofEntries(
+			Map.entry("POST /api/v1/imports/{id}/commit-recovery", List.of("503")),
 			Map.entry("POST /api/v1/auth/register", List.of("429")),
 			Map.entry("POST /api/v1/auth/login", List.of("401", "429")),
 			Map.entry("POST /api/v1/auth/refresh", List.of("401", "429")),

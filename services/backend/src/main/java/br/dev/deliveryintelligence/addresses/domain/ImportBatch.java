@@ -16,6 +16,7 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import br.dev.deliveryintelligence.addresses.ImportCommits;
 import br.dev.deliveryintelligence.platform.ConflictException;
 import br.dev.deliveryintelligence.platform.InvalidInputException;
 
@@ -60,6 +61,17 @@ public class ImportBatch {
 
 	@Column(name = "committed_at")
 	private Instant committedAt;
+
+	/** Tentativa que ligou o lote (ADR-0011). Nulos em lote aberto ou confirmado antes da V19. */
+	@Column(name = "commit_key", length = 100)
+	private String commitKey;
+
+	@Column(name = "commit_version")
+	private Long commitVersion;
+
+	@jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+	@Column(name = "commit_policy", length = 10)
+	private ImportCommits.DuplicatePolicy commitPolicy;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -306,7 +318,7 @@ public class ImportBatch {
 			out.add(NO_ACTIVE_LINES);
 		}
 		if (lines.stream().anyMatch(l -> l.status() == ImportLine.Status.NEEDS_REVIEW)) {
-			out.add(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY);
+			out.add(ImportCommits.IMPORT_NOT_READY);
 		}
 		if (requireLocation) {
 			if (lines.stream().anyMatch(l -> l.getResolution() != LineResolution.IGNORED && !l.getGeoStatus().resolved())) {
@@ -319,35 +331,58 @@ public class ImportBatch {
 		return out;
 	}
 
-	/** Marca o lote como usado pela rota, exigindo localização e grupos confirmados quando configurado. */
-	public List<ImportLine> commitTo(UUID routeId, Instant now, GroupRules rules, boolean requireLocation) {
+	/**
+	 * Marca o lote como usado pela rota e guarda a tentativa (ADR-0011). Só vale para a versão que a pessoa revisou: o
+	 * lote aberto em outra versão é recusado, mesmo pronto. Exige localização e grupos confirmados quando configurado.
+	 */
+	public List<ImportLine> commitTo(ImportCommits.CommitIntent intent, Instant now, GroupRules rules,
+			boolean requireLocation) {
+		requireSameIntentForKey(intent);
 		requireOpen();
+		ConflictException.requireVersion(intent.reviewedVersion(), version);
 		List<String> blockers = blockers(rules, requireLocation);
 		if (!blockers.isEmpty()) {
-			throw new ConflictException(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY,
-					java.util.Map.of("blockers", blockers));
+			throw new ConflictException(ImportCommits.IMPORT_NOT_READY, java.util.Map.of("blockers", blockers));
 		}
-		committedRouteId = routeId;
+		committedRouteId = intent.routeId();
 		committedAt = now;
+		commitKey = intent.key();
+		commitVersion = intent.reviewedVersion();
+		commitPolicy = intent.policy();
 		updatedAt = now;
 		return lines.stream().filter(l -> l.getResolution() != LineResolution.IGNORED).toList();
 	}
 
-	/** Marca o lote como usado pela rota. Exige revisão concluída e lote ainda não usado. */
-	public List<ImportLine> commitTo(UUID routeId, Instant now) {
-		requireOpen();
-		if (!isReadyToCommit()) {
-			throw new ConflictException(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_NOT_READY);
+	/** De quem é a confirmação gravada, do ponto de vista de quem pergunta. */
+	public enum CommitAttribution {
+
+		/** A tentativa informada foi a que ligou o lote. */
+		OWN,
+		/** Foi outra tentativa (outro aparelho, por exemplo). A chave dela nunca é exposta. */
+		OTHER,
+		/** Confirmado antes de o lote guardar a tentativa. */
+		UNKNOWN
+
+	}
+
+	/** Lote usado: a tentativa é a vencedora? Mesma chave com outra intenção: 409 {@code IDEMPOTENCY_KEY_REUSED}. */
+	public CommitAttribution attributionOf(ImportCommits.CommitIntent intent) {
+		requireSameIntentForKey(intent);
+		return commitKey == null ? CommitAttribution.UNKNOWN
+				: commitKey.equals(intent.key()) ? CommitAttribution.OWN : CommitAttribution.OTHER;
+	}
+
+	private void requireSameIntentForKey(ImportCommits.CommitIntent intent) {
+		if (committedRouteId != null && intent.key().equals(commitKey)
+				&& !(committedRouteId.equals(intent.routeId()) && commitVersion == intent.reviewedVersion()
+						&& commitPolicy == intent.policy())) {
+			throw new ConflictException(ImportCommits.IDEMPOTENCY_KEY_REUSED);
 		}
-		committedRouteId = routeId;
-		committedAt = now;
-		updatedAt = now;
-		return lines.stream().filter(l -> l.getResolution() != LineResolution.IGNORED).toList();
 	}
 
 	private void requireOpen() {
 		if (committedRouteId != null) {
-			throw new ConflictException(br.dev.deliveryintelligence.addresses.ImportCommits.IMPORT_ALREADY_COMMITTED);
+			throw new ConflictException(ImportCommits.IMPORT_ALREADY_COMMITTED);
 		}
 	}
 

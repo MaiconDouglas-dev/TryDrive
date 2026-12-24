@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 import br.dev.deliveryintelligence.addresses.application.ImportRetentionService;
@@ -58,7 +59,7 @@ class ImportRetentionIT {
 			.andExpect(jsonPath("$.code").value("IMPORT_LIMIT_REACHED"));
 
 		String route = id(send(token, post("/api/v1/routes"), Map.of("serviceDate", "2026-12-20")));
-		mvc.perform(post("/api/v1/routes/" + route + "/imports/" + first + "/commit").header("Authorization", bearer(token)))
+		TestCommits.commit(mvc, token, route, first)
 			.andExpect(status().isOk());
 		batch(token, "Rua A, 4, Centro, Campinas - SP, 13010-000").andExpect(status().isCreated());
 	}
@@ -70,7 +71,7 @@ class ImportRetentionIT {
 		String used = id(batch(token, "#BR123456789BR Rua Usada, 2, Centro, Campinas - SP, 13010-000"));
 		String fresh = id(batch(token, "Rua Nova, 3, Centro, Campinas - SP, 13010-000"));
 		String route = id(send(token, post("/api/v1/routes"), Map.of("serviceDate", "2026-12-20")));
-		mvc.perform(post("/api/v1/routes/" + route + "/imports/" + used + "/commit").header("Authorization", bearer(token)))
+		TestCommits.commit(mvc, token, route, used)
 			.andExpect(status().isOk());
 
 		jdbc.update("update import_batch set created_at = now() - interval '8 days' where id = ?::uuid", stale);

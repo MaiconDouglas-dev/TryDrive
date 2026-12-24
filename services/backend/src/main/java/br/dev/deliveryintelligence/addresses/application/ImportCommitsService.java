@@ -31,13 +31,13 @@ class ImportCommitsService implements ImportCommits {
 
 	@Override
 	@Transactional
-	public List<CommittedLine> commit(UUID userId, UUID batchId, UUID routeId) {
+	public List<CommittedLine> commit(UUID userId, UUID batchId, CommitIntent intent) {
 		var batch = batches.findByIdAndUserId(batchId, userId).orElseThrow(() -> new NotFoundException("Import"));
 		boolean required = properties.location().required();
 		var rules = properties.location().rules();
 		java.util.Map<Integer, String> basisByGroup = new java.util.HashMap<>();
 		batch.groups(rules, required).forEach(g -> basisByGroup.put(g.stopGroup(), g.basis().name()));
-		return batch.commitTo(routeId, clock.instant(), rules, required).stream().map(line -> {
+		return batch.commitTo(intent, clock.instant(), rules, required).stream().map(line -> {
 			ParsedAddress a = line.address();
 			String key = line.isStandalone() ? null : AddressCheck.stopKey(a);
 			String basis = line.getStopGroup() == null ? "SINGLE"

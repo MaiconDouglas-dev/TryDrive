@@ -13,13 +13,31 @@ public interface ImportCommits {
 
 	String IMPORT_ALREADY_COMMITTED = "IMPORT_ALREADY_COMMITTED";
 
+	/** A chave gravada no lote foi enviada com outra intenção (rota, versão ou política). */
+	String IDEMPOTENCY_KEY_REUSED = "IDEMPOTENCY_KEY_REUSED";
+
+	/** O que fazer com encomenda que já está na rota. */
+	enum DuplicatePolicy {
+
+		REJECT, SKIP
+
+	}
+
 	/**
-	 * Marca o lote como usado pela rota e devolve as linhas não ignoradas, na ordem original.
-	 * @throws br.dev.deliveryintelligence.platform.NotFoundException lote inexistente ou de outro usuário
-	 * @throws br.dev.deliveryintelligence.platform.ConflictException {@link #IMPORT_NOT_READY} ou
-	 * {@link #IMPORT_ALREADY_COMMITTED}
+	 * Intenção de confirmar (ADR-0011): a rota pedida, a versão do lote que a pessoa revisou, a política efetiva e a
+	 * chave da tentativa. A versão é a proteção; a chave só identifica a tentativa.
 	 */
-	List<CommittedLine> commit(UUID userId, UUID batchId, UUID routeId);
+	record CommitIntent(UUID routeId, long reviewedVersion, DuplicatePolicy policy, String key) {
+	}
+
+	/**
+	 * Marca o lote como usado pela rota, guarda a tentativa e devolve as linhas não ignoradas, na ordem original.
+	 * @throws br.dev.deliveryintelligence.platform.NotFoundException lote inexistente ou de outro usuário
+	 * @throws br.dev.deliveryintelligence.platform.ConflictException {@link #IDEMPOTENCY_KEY_REUSED},
+	 * {@link #IMPORT_ALREADY_COMMITTED}, {@code VERSION_CONFLICT} (o lote não está na versão revisada) ou
+	 * {@link #IMPORT_NOT_READY}, nesta ordem
+	 */
+	List<CommittedLine> commit(UUID userId, UUID batchId, CommitIntent intent);
 
 	/**
 	 * {@code stopKey} nulo = a linha vira uma parada sozinha. {@code lat/lng} nulos só quando a localização não é exigida

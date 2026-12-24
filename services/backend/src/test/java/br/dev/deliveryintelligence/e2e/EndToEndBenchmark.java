@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.geocoding.application.ImportGeocodingWorker;
 import br.dev.deliveryintelligence.routes.planning.OptimizationWorker;
@@ -173,7 +174,7 @@ class EndToEndBenchmark {
 		String route = JsonPath.read(body(call(token, "POST", "/api/v1/routes",
 				"{\"serviceDate\":\"2026-12-20\",\"start\":{\"lat\":-23.5650,\"lng\":-46.6950,\"label\":\"Base\"},\"endMode\":\"RETURN_TO_START\"}")),
 				"$.id");
-		String committed = body(call(token, "POST", "/api/v1/routes/" + route + "/imports/" + batch + "/commit", null));
+		String committed = body(TestCommits.commit(mvc, token, route, batch));
 		long commitMs = ms(s);
 		int stops = JsonPath.read(committed, "$.stopsCreated");
 		int parcelsKept = JsonPath.read(committed, "$.parcelsCreated");

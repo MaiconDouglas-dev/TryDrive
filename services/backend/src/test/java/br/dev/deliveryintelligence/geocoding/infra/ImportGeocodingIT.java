@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.FakeRoutingConfiguration;
 import br.dev.deliveryintelligence.FakeRoutingConfiguration.Control;
 import br.dev.deliveryintelligence.TestUsers;
@@ -325,7 +326,7 @@ class ImportGeocodingIT {
 		assertThat(JsonPath.<Boolean>read(b, "$.readyToCommit")).isTrue();
 		String route = JsonPath.read(call(token, "POST", "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\"}")
 			.andReturn().getResponse().getContentAsString(), "$.id");
-		String committed = call(token, "POST", "/api/v1/routes/" + route + "/imports/" + id + "/commit", null)
+		String committed = TestCommits.commit(mvc, token, route, id)
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		assertThat(JsonPath.<Integer>read(committed, "$.parcelsCreated")).isEqualTo(3);
 		assertThat(JsonPath.<Integer>read(committed, "$.stopsCreated")).isEqualTo(2);
@@ -351,7 +352,7 @@ class ImportGeocodingIT {
 		assertThat(JsonPath.<List<String>>read(split, "$.blockers")).isEmpty();
 		String route = JsonPath.read(call(token, "POST", "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\"}")
 			.andReturn().getResponse().getContentAsString(), "$.id");
-		String committed = call(token, "POST", "/api/v1/routes/" + route + "/imports/" + id + "/commit", null)
+		String committed = TestCommits.commit(mvc, token, route, id)
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		assertThat(JsonPath.<Integer>read(committed, "$.parcelsCreated")).isEqualTo(2);
 		assertThat(JsonPath.<Integer>read(committed, "$.stopsCreated")).isEqualTo(2);
@@ -379,12 +380,12 @@ class ImportGeocodingIT {
 		String a = importText(token, "#BR001 Rua Gama Ficticia, 10, Campinas - SP");
 		worker.drain();
 		call(token, "PUT", "/api/v1/imports/" + a + "/lines/1/location", "{\"candidateRank\":0}").andExpect(status().isOk());
-		call(token, "POST", "/api/v1/routes/" + route + "/imports/" + a + "/commit", null).andExpect(status().isOk());
+		TestCommits.commit(mvc, token, route, a).andExpect(status().isOk());
 
 		String b = importText(token, "#BR002 Rua Gama Ficticia, 10, Campinas - SP");
 		worker.drain();
 		call(token, "PUT", "/api/v1/imports/" + b + "/lines/1/location", "{\"candidateRank\":1}").andExpect(status().isOk());
-		String committed = call(token, "POST", "/api/v1/routes/" + route + "/imports/" + b + "/commit", null)
+		String committed = TestCommits.commit(mvc, token, route, b)
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		// mesma chave de texto, outro lugar: parada nova, sem fusão silenciosa
 		assertThat(JsonPath.<Integer>read(committed, "$.stopsCreated")).isEqualTo(1);
@@ -398,12 +399,58 @@ class ImportGeocodingIT {
 		worker.drain();
 		String route = JsonPath.read(call(token, "POST", "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\"}")
 			.andReturn().getResponse().getContentAsString(), "$.id");
-		call(token, "POST", "/api/v1/routes/" + route + "/imports/" + id + "/commit", null)
+		TestCommits.commit(mvc, token, route, id)
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.code").value("IMPORT_NOT_READY"))
 			.andExpect(jsonPath("$.blockers[0]").value("LOCATION_PENDING"));
 		call(token, "PUT", "/api/v1/imports/" + id + "/lines/1", "{\"resolution\":\"IGNORED\"}").andExpect(status().isOk());
 		assertThat(JsonPath.<String>read(batch(token, id), "$.lines[0].geo.status")).isEqualTo("IGNORED");
+	}
+
+	/**
+	 * ADR-0011 com localização obrigatória: o worker muda as linhas sem mudar a versão do lote. V recusada por não estar
+	 * pronta continua valendo quando o ponto chega; V já corrigida em outro aparelho não vale, mesmo pronta.
+	 */
+	@Test
+	void reviewedVersionHoldsWhileTheWorkerLocatesLines() throws Exception {
+		String id = importText(token, ALFA_438, "Rua Gama Ficticia, 10, Campinas - SP");
+		String route = JsonPath.read(call(token, "POST", "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\"}")
+			.andReturn().getResponse().getContentAsString(), "$.id");
+		long reviewed = version(id);
+		String key = TestCommits.newKey();
+		TestCommits.commit(mvc, token, route, id, "REJECT", reviewed, key).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("IMPORT_NOT_READY"));
+		worker.drain();
+		assertThat(version(id)).as("o worker não muda a versão").isEqualTo(reviewed);
+
+		call(token, "PUT", "/api/v1/imports/" + id + "/lines/2/location", "{\"candidateRank\":0}").andExpect(status().isOk());
+		assertThat(JsonPath.<Boolean>read(batch(token, id), "$.readyToCommit")).isTrue();
+		TestCommits.commit(mvc, token, route, id, "REJECT", reviewed, key).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+		TestCommits.commit(mvc, token, route, id, "REJECT", version(id), key).andExpect(status().isOk());
+	}
+
+	/** Recuperação antes de o worker terminar: V encerrada, e o ponto que chega depois não a traz de volta. */
+	@Test
+	void locationArrivingAfterTheRecoveryDoesNotReviveTheOldVersion() throws Exception {
+		String id = importText(token, ALFA_438);
+		String route = JsonPath.read(call(token, "POST", "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\"}")
+			.andReturn().getResponse().getContentAsString(), "$.id");
+		long reviewed = version(id);
+		String key = TestCommits.newKey();
+		mvc.perform(post("/api/v1/imports/" + id + "/commit-recovery").header("Authorization", "Bearer " + token)
+			.header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+			.content("{\"routeId\":\"%s\",\"version\":%d,\"onDuplicateParcel\":\"REJECT\"}".formatted(route, reviewed)))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("NOT_APPLIED"));
+		worker.drain();
+		assertThat(JsonPath.<Boolean>read(batch(token, id), "$.readyToCommit")).isTrue();
+		TestCommits.commit(mvc, token, route, id, "REJECT", reviewed, key).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+		TestCommits.commit(mvc, token, route, id, "REJECT", reviewed + 1, TestCommits.newKey()).andExpect(status().isOk());
+	}
+
+	private long version(String id) throws Exception {
+		return JsonPath.<Number>read(batch(token, id), "$.version").longValue();
 	}
 
 	@Test

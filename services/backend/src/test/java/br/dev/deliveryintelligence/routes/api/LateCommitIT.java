@@ -39,28 +39,28 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionExecution;
 import org.springframework.transaction.TransactionExecutionListener;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 import br.dev.deliveryintelligence.addresses.ImportCommits;
 
 /**
- * US-1218: o que acontece quando a confirmação de um lote termina depois que o app consultou o lote. São testes de
- * caracterização: descrevem o comportamento ATUAL, inclusive o indesejado. "MUDA COM A ADR-0011" marca a expectativa que
- * a correção proposta inverte. "SEGUE POSSÍVEL" marca o que o servidor continuará aceitando entre lotes independentes:
- * ali a correção é o app só liberar a edição depois da recuperação, nunca por esta leitura.
+ * US-1218 e ADR-0011: o que acontece quando a confirmação de um lote termina depois que o app consultou o lote. A
+ * confirmação só vale para a versão revisada, e a recuperação decide a tentativa sem resposta. "SEGUE POSSÍVEL" marca o
+ * que o servidor continua aceitando entre lotes independentes: ali a proteção é o app só liberar a edição depois da
+ * recuperação, nunca por uma leitura.
  *
  * <p>As transações são as reais, abertas pelos próprios endpoints, em threads e conexões diferentes. A ordem é
  * controlada por portões (nunca por espera de tempo): o portão para a requisição depois de ler o lote ou depois de
- * gravar e antes do commit no banco.
+ * gravar e antes do commit no banco. O limite da trava é maior aqui para o teste não depender da máquina; o limite
+ * padrão de 1 s é provado em {@code CommitRecoveryIT}.
  */
-@SpringBootTest(properties = "di.identity.rate-limit.requests-per-ip=100000")
+@SpringBootTest(properties = { "di.identity.rate-limit.requests-per-ip=100000", "di.imports.recovery-lock-wait=20s" })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, LateCommitIT.Gates.class })
 @Timeout(60)
@@ -83,9 +83,6 @@ class LateCommitIT {
 
 	@Autowired
 	JdbcTemplate jdbc;
-
-	@Autowired
-	PlatformTransactionManager transactions;
 
 	@Autowired
 	Gates gates;
@@ -216,27 +213,23 @@ class LateCommitIT {
 
 	// ---------- 2. versão revisada ----------
 
-	/** MUDA COM A ADR-0011. A confirmação antiga leva para a rota a versão mais nova, que aquela pessoa não viu. */
+	/** Outro aparelho corrigiu o lote depois da revisão: a confirmação de V não leva V+1 para a rota. */
 	@Test
-	void staleConfirmationCommitsAVersionTheDriverDidNotReview() throws Exception {
+	void staleConfirmationIsRefusedAndCommitsNothing() throws Exception {
 		String route = newRoute(token);
 		String batch = newBatch(token, LIST);
-		Response reviewed = read(token, batch);
 		long version = version(batch);
-		assertThat(reviewed.<Integer>at("$.stats.stops")).isEqualTo(2);
-
 		assertThat(separate(batch, 3, version).status()).isEqualTo(200); // outro aparelho
 		assertThat(read(token, batch).<Boolean>at("$.readyToCommit")).isTrue();
-		assertThat(version(batch)).isEqualTo(version + 1);
 
-		Response committed = commit(token, route, batch); // quem confirma ainda vê 2 paradas
-		assertThat(committed.status()).isEqualTo(200);
-		assertThat(committed.<Integer>at("$.stopsCreated")).as("revisou 2 paradas, entraram 3").isEqualTo(3);
-		assertThat(List.of(stops(route), parcels(route))).containsExactly(3, 4);
-		// O que ficou gravado mostra só a versão final: nem a revisada, nem a tentativa.
-		assertThat(version(batch)).isEqualTo(version + 2);
-		assertThat(jdbc.queryForMap("select * from import_batch where id = ?::uuid", batch).keySet())
-			.noneMatch(column -> column.contains("attempt") || column.contains("reviewed") || column.contains("idempotency"));
+		Response refused = commit(token, route, batch, version, TestCommits.newKey()); // quem confirma ainda vê 2 paradas
+		assertThat(List.of(refused.status(), refused.code())).containsExactly(409, "VERSION_CONFLICT");
+		assertThat(read(token, batch).has("$.committedRouteId")).isFalse();
+		assertThat(List.of(stops(route), parcels(route))).containsExactly(0, 0);
+
+		String key = TestCommits.newKey();
+		assertThat(commit(token, route, batch, version + 1, key).<Integer>at("$.stopsCreated")).isEqualTo(3);
+		assertThat(attempt(batch)).isEqualTo(Map.of("commit_key", key, "commit_version", version + 1, "commit_policy", "REJECT"));
 	}
 
 	/** Controle: se a confirmação já leu V quando a edição grava V+1, o @Version a recusa e nada entra na rota. */
@@ -327,133 +320,197 @@ class LateCommitIT {
 		assertThat(parcels(route)).isEqualTo(4);
 	}
 
-	// ---------- 4. viabilidade da ADR-0011 (SQL só de teste, no lugar da operação de recuperação) ----------
+	// ---------- 4. recuperação ----------
 
-	/** Travar a linha do lote espera a tentativa em curso e devolve o resultado já efetivado, nunca o intermediário. */
+	/** A recuperação espera a tentativa em curso e devolve o resultado já efetivado, nunca o intermediário. */
 	@Test
-	void lockingTheBatchRowWaitsForTheAttemptInProgress() throws Exception {
-		String route = newRoute(token);
-		String batch = newBatch(token, LIST);
-		long version = version(batch);
-		Gate gate = gates.arm(gates.beforeCommit, false);
-		Future<Response> attempt = pool.submit(() -> commit(token, route, batch));
-		gate.awaitArrival();
-		// Com limite de espera, a recuperação responde "ainda não sei" e não libera nada.
-		assertRowLocked(() -> recover(batch, version, "200ms"));
-		CompletableFuture<Integer> recoverer = new CompletableFuture<>();
-		Future<Recovered> recovery = pool.submit(() -> recover(batch, version, "15s", recoverer));
-		assertThat(awaitBlockedBy(recoverer.get(20, TimeUnit.SECONDS), gate.pid())).endsWith("for update");
-		assertThat(recovery.isDone()).isFalse();
-		gate.open();
-		assertThat(attempt.get(20, TimeUnit.SECONDS).status()).isEqualTo(200);
-		assertThat(recovery.get(20, TimeUnit.SECONDS))
-			.isEqualTo(new Recovered(Outcome.COMMITTED, UUID.fromString(route), version + 1));
-		assertThat(version(batch)).as("a recuperação não alterou o lote usado").isEqualTo(version + 1);
+	void recoveryWaitsForTheAttemptInProgress() throws Exception {
+		for (boolean fails : List.of(false, true)) {
+			String route = newRoute(token);
+			String batch = newBatch(token, LIST);
+			long version = version(batch);
+			String key = TestCommits.newKey();
+			Gate gate = gates.arm(gates.beforeCommit, fails);
+			Future<Response> attempt = pool.submit(() -> commit(token, route, batch, version, key));
+			gate.awaitArrival();
+			CompletableFuture<Integer> recoverer = gates.nextRecovery();
+			Future<Response> recovery = pool.submit(() -> recover(token, route, batch, version, key));
+			assertThat(awaitBlockedBy(recoverer.get(20, TimeUnit.SECONDS), gate.pid())).contains("from import_batch")
+				.contains("for ");
+			assertThat(recovery.isDone()).isFalse();
+			gate.open();
+			assertThat(attempt.get(20, TimeUnit.SECONDS).status()).isEqualTo(fails ? 500 : 200);
+			Response decided = recovery.get(20, TimeUnit.SECONDS);
+			if (fails) {
+				assertNotApplied(decided, version + 1);
+				assertThat(commit(token, route, batch, version, key).code()).isEqualTo("VERSION_CONFLICT");
+				assertThat(parcels(route)).isZero();
+			}
+			else {
+				assertCommitted(decided, route, "OWN");
+				assertThat(parcels(route)).isEqualTo(4);
+			}
+			assertThat(version(batch)).isEqualTo(version + 1);
+		}
 	}
 
-	/** Avançar a versão derruba a tentativa que já leu o lote e ainda não gravou. */
+	/** A tentativa já leu o lote e ainda não gravou: a recuperação a derrota. */
 	@Test
-	void advancingTheVersionDefeatsAnAttemptThatAlreadyReadTheBatch() throws Exception {
+	void recoveryDefeatsAnAttemptThatAlreadyReadTheBatch() throws Exception {
 		String route = newRoute(token);
 		String batch = newBatch(token, LIST);
 		long version = version(batch);
+		String key = TestCommits.newKey();
 		Gate gate = gates.arm(gates.afterRead, false);
-		Future<Response> attempt = pool.submit(() -> commit(token, route, batch));
+		Future<Response> attempt = pool.submit(() -> commit(token, route, batch, version, key));
 		gate.awaitArrival();
-		assertThat(recover(batch, version, "15s")).isEqualTo(new Recovered(Outcome.NOT_APPLIED, null, version + 1));
+		assertNotApplied(recover(token, route, batch, version, key), version + 1);
 		gate.open();
 		assertThat(attempt.get(20, TimeUnit.SECONDS).code()).isEqualTo("VERSION_CONFLICT");
 		assertThat(parcels(route)).isZero();
+		assertThat(attempt(batch).values()).containsOnlyNulls();
 	}
 
 	/**
-	 * A resposta da recuperação se perdeu e ela é repetida com o mesmo V: V+1 é preservada, e uma confirmação que já leu
-	 * V+1 não é derrubada pela repetição.
+	 * A tentativa que só chega depois da recuperação é recusada, com a mesma chave ou outra, e de qualquer aparelho:
+	 * é preciso revisar V+1.
 	 */
+	@Test
+	void requestThatArrivesAfterTheRecoveryIsRefused() throws Exception {
+		String route = newRoute(token);
+		String batch = newBatch(token, LIST);
+		long version = version(batch);
+		String key = TestCommits.newKey();
+		Response decided = recover(token, route, batch, version, key);
+		assertNotApplied(decided, version + 1);
+		assertThat(decided.<Boolean>at("$.batch.readyToCommit")).isTrue();
+		assertThat(decided.<List<?>>at("$.batch.lines")).hasSize(4);
+
+		assertThat(commit(token, route, batch, version, key).code()).isEqualTo("VERSION_CONFLICT");
+		assertThat(commit(token, newRoute(token), batch, version, TestCommits.newKey()).code()).isEqualTo("VERSION_CONFLICT");
+		assertThat(parcels(route)).isZero();
+		assertThat(commit(token, route, batch, version + 1, TestCommits.newKey()).status()).isEqualTo(200);
+		assertThat(parcels(route)).isEqualTo(4);
+	}
+
+	/** Repetir a recuperação de V preserva V+1, e uma confirmação que já leu V+1 não é derrubada pela repetição. */
 	@Test
 	void repeatingTheRecoveryPreservesTheNewerVersion() throws Exception {
 		String route = newRoute(token);
 		String batch = newBatch(token, LIST);
 		long version = version(batch);
-		Recovered notApplied = new Recovered(Outcome.NOT_APPLIED, null, version + 1);
-		assertThat(recover(batch, version, "15s")).isEqualTo(notApplied);
-		assertThat(recover(batch, version, "15s")).isEqualTo(notApplied);
+		String key = TestCommits.newKey();
+		assertNotApplied(recover(token, route, batch, version, key), version + 1);
+		assertNotApplied(recover(token, route, batch, version, key), version + 1);
 		assertThat(version(batch)).isEqualTo(version + 1);
 
+		String again = TestCommits.newKey();
 		Gate gate = gates.arm(gates.afterRead, false);
-		Future<Response> reviewedAgain = pool.submit(() -> commit(token, route, batch));
+		Future<Response> reviewedAgain = pool.submit(() -> commit(token, route, batch, version + 1, again));
 		gate.awaitArrival();
-		assertThat(recover(batch, version, "15s")).isEqualTo(notApplied);
+		assertNotApplied(recover(token, route, batch, version, key), version + 1);
 		gate.open();
 		assertThat(reviewedAgain.get(20, TimeUnit.SECONDS).status()).isEqualTo(200);
 		assertThat(parcels(route)).isEqualTo(4);
-		assertThat(recover(batch, version, "15s"))
-			.isEqualTo(new Recovered(Outcome.COMMITTED, UUID.fromString(route), version + 2));
+		assertCommitted(recover(token, route, batch, version, key), route, "OTHER");
 	}
 
-	/** Versão que o lote ainda não teve: recusada, e nada muda no lote. */
+	/** Duas recuperações de V ao mesmo tempo: a segunda espera a primeira, e a versão avança uma vez só. */
 	@Test
-	void recoveryWithAFutureVersionIsRefusedWithoutMutation() throws Exception {
-		String batch = newBatch(token, LIST);
-		long version = version(batch);
-		String before = read(token, batch).body();
-		Map<String, Object> row = jdbc.queryForMap("select * from import_batch where id = ?::uuid", batch);
-		assertThat(recover(batch, version + 1, "15s")).isEqualTo(new Recovered(Outcome.VERSION_CONFLICT, null, version));
-		assertThat(jdbc.queryForMap("select * from import_batch where id = ?::uuid", batch)).isEqualTo(row);
-		assertThat(read(token, batch).body()).isEqualTo(before);
-	}
-
-	/**
-	 * MUDA COM A ADR-0011. Avançar a versão não basta hoje: a tentativa que ainda não chegou não diz que versão a pessoa
-	 * revisou e é aceita. A revisão de linha, que já envia a versão, é recusada no mesmo cenário.
-	 */
-	@Test
-	void advancingTheVersionDoesNotStopARequestWithoutTheReviewedVersion() throws Exception {
+	void simultaneousRecoveriesAdvanceTheVersionOnce() throws Exception {
 		String route = newRoute(token);
 		String batch = newBatch(token, LIST);
 		long version = version(batch);
-		assertThat(recover(batch, version, "15s").outcome()).isEqualTo(Outcome.NOT_APPLIED);
-		assertThat(separate(batch, 3, version).code()).isEqualTo("VERSION_CONFLICT");
-		assertThat(commit(token, route, batch).status()).isEqualTo(200);
-		assertThat(parcels(route)).isEqualTo(4);
-	}
-
-	enum Outcome {
-
-		COMMITTED, NOT_APPLIED, VERSION_CONFLICT
-
-	}
-
-	record Recovered(Outcome outcome, UUID committedRouteId, long version) {
-	}
-
-	private Recovered recover(String batch, long reviewed, String lockTimeout) {
-		return recover(batch, reviewed, lockTimeout, new CompletableFuture<>());
+		String key = TestCommits.newKey();
+		Gate gate = gates.arm(gates.beforeRecoveryCommit, false);
+		Future<Response> first = pool.submit(() -> recover(token, route, batch, version, key));
+		gate.awaitArrival();
+		CompletableFuture<Integer> pid = gates.nextRecovery();
+		Future<Response> second = pool.submit(() -> recover(token, route, batch, version, TestCommits.newKey()));
+		awaitBlockedBy(pid.get(20, TimeUnit.SECONDS), gate.pid());
+		gate.open();
+		assertNotApplied(first.get(20, TimeUnit.SECONDS), version + 1);
+		assertNotApplied(second.get(20, TimeUnit.SECONDS), version + 1);
+		assertThat(version(batch)).isEqualTo(version + 1);
 	}
 
 	/**
-	 * Ensaio da recuperação em SQL (não é a operação da ADR-0011): trava o lote; se está numa rota, informa; se está
-	 * aberto e ainda na versão revisada, avança a versão. {@code pid} recebe a conexão antes da disputa pela trava.
+	 * NOT_APPLIED só sai depois de a invalidação ser efetivada. Se o COMMIT da recuperação falha, a resposta é erro, a
+	 * versão não muda e V continua valendo.
 	 */
-	private Recovered recover(String batch, long reviewed, String lockTimeout, CompletableFuture<Integer> pid) {
-		return new TransactionTemplate(transactions).execute(tx -> {
-			jdbc.queryForObject("select set_config('lock_timeout', ?, true)", String.class, lockTimeout);
-			pid.complete(jdbc.queryForObject(PID, Integer.class));
-			Map<String, Object> row = jdbc
-				.queryForMap("select committed_route_id, version from import_batch where id = ?::uuid for update", batch);
-			UUID route = (UUID) row.get("committed_route_id");
-			long current = ((Number) row.get("version")).longValue();
-			if (route != null) {
-				return new Recovered(Outcome.COMMITTED, route, current);
-			}
-			if (reviewed > current) {
-				return new Recovered(Outcome.VERSION_CONFLICT, null, current);
-			}
-			int advanced = jdbc.update("""
-					update import_batch set version = version + 1
-					where id = ?::uuid and committed_route_id is null and version = ?""", batch, reviewed);
-			return new Recovered(Outcome.NOT_APPLIED, null, current + advanced);
-		});
+	@Test
+	void notAppliedIsOnlyAnsweredAfterTheInvalidationIsCommitted() throws Exception {
+		String route = newRoute(token);
+		String batch = newBatch(token, LIST);
+		long version = version(batch);
+		String key = TestCommits.newKey();
+		Gate gate = gates.arm(gates.beforeRecoveryCommit, true);
+		Future<Response> recovery = pool.submit(() -> recover(token, route, batch, version, key));
+		gate.awaitArrival();
+		assertThat(recovery.isDone()).isFalse();
+		assertThat(version(batch)).as("ainda não efetivada").isEqualTo(version);
+		gate.open();
+		assertThat(recovery.get(20, TimeUnit.SECONDS).status()).isEqualTo(500);
+		assertThat(version(batch)).isEqualTo(version);
+		assertThat(commit(token, route, batch, version, key).status()).isEqualTo(200);
+	}
+
+	/** A confirmação chega enquanto a recuperação grava: espera a trava e perde pela versão. */
+	@Test
+	void commitThatMeetsTheRecoveryIsRefused() throws Exception {
+		String route = newRoute(token);
+		String batch = newBatch(token, LIST);
+		long version = version(batch);
+		String key = TestCommits.newKey();
+		Gate gate = gates.arm(gates.beforeRecoveryCommit, false);
+		Future<Response> recovery = pool.submit(() -> recover(token, route, batch, version, key));
+		gate.awaitArrival();
+		CompletableFuture<Integer> pid = gates.nextCommit();
+		Future<Response> late = pool.submit(() -> commit(token, route, batch, version, key));
+		assertThat(awaitBlockedBy(pid.get(20, TimeUnit.SECONDS), gate.pid())).startsWith("update import_batch");
+		gate.open();
+		assertNotApplied(recovery.get(20, TimeUnit.SECONDS), version + 1);
+		assertThat(late.get(20, TimeUnit.SECONDS).code()).isEqualTo("VERSION_CONFLICT");
+		assertThat(parcels(route)).isZero();
+	}
+
+	/**
+	 * Perda de resposta de ponta a ponta: a confirmação grava, a resposta não chega, a recuperação mostra a rota. Reenviar
+	 * não duplica.
+	 */
+	@Test
+	void lostAnswerIsRecoveredWithoutDuplicating() throws Exception {
+		String route = newRoute(token);
+		String batch = newBatch(token, LIST);
+		long version = version(batch);
+		String key = TestCommits.newKey();
+		commit(token, route, batch, version, key); // resposta perdida
+		assertCommitted(recover(token, route, batch, version, key), route, "OWN");
+		assertThat(commit(token, route, batch, version, key).code()).isEqualTo("IMPORT_ALREADY_COMMITTED");
+		assertCommitted(recover(token, route, batch, version, key), route, "OWN");
+		assertThat(List.of(stops(route), parcels(route))).containsExactly(2, 4);
+	}
+
+	private static void assertNotApplied(Response recovery, long version) {
+		assertThat(List.<Object>of(recovery.status(), recovery.at("$.outcome"), recovery.<Number>at("$.batch.version").longValue()))
+			.containsExactly(200, "NOT_APPLIED", version);
+		assertThat(List.of(recovery.has("$.committedRouteId"), recovery.has("$.attempt"))).containsExactly(false, false);
+	}
+
+	private static void assertCommitted(Response recovery, String route, String attempt) {
+		assertThat(List.<Object>of(recovery.status(), recovery.at("$.outcome"), recovery.at("$.committedRouteId"),
+				recovery.at("$.attempt")))
+			.containsExactly(200, "COMMITTED", route, attempt);
+	}
+
+	private Response recover(String accessToken, String route, String batch, long version, String key) throws Exception {
+		return send(accessToken, post("/api/v1/imports/" + batch + "/commit-recovery").header("Idempotency-Key", key),
+				Map.of("routeId", route, "version", version, "onDuplicateParcel", "REJECT"));
+	}
+
+	/** A tentativa gravada no lote. */
+	private Map<String, Object> attempt(String batch) {
+		return jdbc.queryForMap("select commit_key, commit_version, commit_policy from import_batch where id = ?::uuid", batch);
 	}
 
 	// ---------- apoio ----------
@@ -540,7 +597,15 @@ class LateCommitIT {
 
 		final AtomicReference<Gate> beforeCommit = new AtomicReference<>();
 
-		private final AtomicReference<CompletableFuture<Integer>> edit = new AtomicReference<>();
+		final AtomicReference<Gate> beforeRecoveryCommit = new AtomicReference<>();
+
+		private static final String EDIT = "ImportService.resolveLine";
+
+		private static final String COMMIT = "RouteService.commitImport";
+
+		private static final String RECOVERY = "ImportCommitRecovery.recover";
+
+		private final Map<String, CompletableFuture<Integer>> next = new java.util.concurrent.ConcurrentHashMap<>();
 
 		private final ObjectProvider<JdbcTemplate> jdbc;
 
@@ -560,8 +625,20 @@ class LateCommitIT {
 
 		/** Conexão da próxima revisão de linha, conhecida assim que a transação dela começa. */
 		CompletableFuture<Integer> nextEdit() {
+			return next(EDIT);
+		}
+
+		CompletableFuture<Integer> nextCommit() {
+			return next(COMMIT);
+		}
+
+		CompletableFuture<Integer> nextRecovery() {
+			return next(RECOVERY);
+		}
+
+		private CompletableFuture<Integer> next(String transaction) {
 			CompletableFuture<Integer> pid = new CompletableFuture<>();
-			this.edit.set(pid);
+			this.next.put(transaction, pid);
 			return pid;
 		}
 
@@ -580,7 +657,8 @@ class LateCommitIT {
 		void openAll() {
 			this.afterRead.set(null);
 			this.beforeCommit.set(null);
-			this.edit.set(null);
+			this.beforeRecoveryCommit.set(null);
+			this.next.clear();
 			this.armed.forEach(Gate::open);
 			this.armed.clear();
 		}
@@ -591,8 +669,12 @@ class LateCommitIT {
 			return new TransactionExecutionListener() {
 				@Override
 				public void afterBegin(TransactionExecution transaction, Throwable failure) {
-					if (failure == null && transaction.getTransactionName().endsWith("ImportService.resolveLine")) {
-						CompletableFuture<Integer> pid = Gates.this.edit.getAndSet(null);
+					if (failure != null) {
+						return;
+					}
+					for (String name : List.of(EDIT, COMMIT, RECOVERY)) {
+						CompletableFuture<Integer> pid = transaction.getTransactionName().endsWith(name)
+								? Gates.this.next.remove(name) : null;
 						if (pid != null) {
 							pid.complete(backendPid());
 						}
@@ -601,8 +683,11 @@ class LateCommitIT {
 
 				@Override
 				public void beforeCommit(TransactionExecution transaction) {
-					if (transaction.getTransactionName().endsWith("RouteService.commitImport")) {
+					if (transaction.getTransactionName().endsWith(COMMIT)) {
 						pass(Gates.this.beforeCommit);
+					}
+					if (transaction.getTransactionName().endsWith(RECOVERY)) {
+						pass(Gates.this.beforeRecoveryCommit);
 					}
 				}
 			};
@@ -628,7 +713,11 @@ class LateCommitIT {
 	}
 
 	private Response perform(String accessToken, MockHttpServletRequestBuilder request) throws Exception {
-		var response = this.mvc.perform(request.header("Authorization", bearer(accessToken))).andReturn().getResponse();
+		return response(this.mvc.perform(request.header("Authorization", bearer(accessToken))));
+	}
+
+	private static Response response(org.springframework.test.web.servlet.ResultActions result) throws Exception {
+		var response = result.andReturn().getResponse();
 		return new Response(response.getStatus(), response.getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
 	}
 
@@ -651,7 +740,11 @@ class LateCommitIT {
 	}
 
 	private Response commit(String accessToken, String route, String batch) throws Exception {
-		return perform(accessToken, post("/api/v1/routes/" + route + "/imports/" + batch + "/commit"));
+		return response(TestCommits.commit(mvc, accessToken, route, batch));
+	}
+
+	private Response commit(String accessToken, String route, String batch, long version, String key) throws Exception {
+		return response(TestCommits.commit(mvc, accessToken, route, batch, "REJECT", version, key));
 	}
 
 	private Response separate(String batch, int lineNo, long version) throws Exception {

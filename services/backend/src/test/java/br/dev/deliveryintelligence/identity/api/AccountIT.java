@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 import br.dev.deliveryintelligence.identity.api.AuthApi.Tokens;
 
@@ -268,7 +269,7 @@ class AccountIT {
 		String batch = JsonPath.read(json(post("/api/v1/imports"), t.access(),
 				"{\"source\":\"PASTE\",\"text\":\"%s\"}".formatted(ADDRESSES.replace("\n", "\\n")))
 			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
-		authed(post("/api/v1/routes/" + route + "/imports/" + batch + "/commit"), t.access())
+		TestCommits.commit(mvc, t.access(), route, batch)
 			.andExpect(status().isOk());
 
 		String otherEmail = "vizinho-" + UUID.randomUUID() + "@example.com";
@@ -314,7 +315,7 @@ class AccountIT {
 		String batch = JsonPath.read(json(post("/api/v1/imports"), t.access(),
 				"{\"source\":\"PASTE\",\"text\":\"%s\"}".formatted(ADDRESSES.replace("\n", "\\n")))
 			.andReturn().getResponse().getContentAsString(), "$.id");
-		authed(post("/api/v1/routes/" + route + "/imports/" + batch + "/commit"), t.access())
+		TestCommits.commit(mvc, t.access(), route, batch)
 			.andExpect(status().isOk());
 		json(post("/api/v1/account/sign-in-methods/google"), t.access(), "{\"idToken\":\"%s\"}"
 			.formatted(FederatedLoginIT.google("google-" + UUID.randomUUID(), email))).andExpect(status().isNoContent());

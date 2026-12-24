@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 
 /**
@@ -64,7 +65,7 @@ class LogPrivacyIT {
 			.andReturn().getResponse().getContentAsString(), "$.id");
 		String route = JsonPath.read(post(access, "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\"}")
 			.andReturn().getResponse().getContentAsString(), "$.id");
-		String commit = post(access, "/api/v1/routes/" + route + "/imports/" + batch + "/commit", null)
+		String commit = TestCommits.commit(mvc, access, route, batch)
 			.andReturn().getResponse().getContentAsString();
 		String parcel = JsonPath.read(commit, "$.route.stops[0].parcels[0].id");
 		post(access, "/api/v1/parcels/" + parcel + "/transitions", "{\"to\":\"EN_ROUTE\"}");

@@ -1319,6 +1319,22 @@
             "default" : "REJECT",
             "enum" : [ "REJECT", "SKIP" ]
           }
+        }, {
+          "name" : "version",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Obrigatória: identifica a tentativa de confirmar o lote. Repetir a confirmação já gravada devolve 409 IMPORT_ALREADY_COMMITTED; com outros dados, 409 IDEMPOTENCY_KEY_REUSED.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -1593,6 +1609,106 @@
           },
           "409" : {
             "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imports/{id}/commit-recovery" : {
+      "post" : {
+        "tags" : [ "AddressImport" ],
+        "operationId" : "importRecoverCommit",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "description" : "Obrigatória: identifica a tentativa de confirmar o lote. Repetir a confirmação já gravada devolve 409 IMPORT_ALREADY_COMMITTED; com outros dados, 409 IDEMPOTENCY_KEY_REUSED.",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RecoveryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RecoveryResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Token ausente, inválido ou expirado. Renove com /auth/refresh.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Entrada inválida (code, field).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Recurso inexistente ou de outro usuário.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Conflito de estado ou revisão (code descreve o motivo).",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503" : {
+            "description" : "Dependência indisponível ou fila cheia; respeite Retry-After.",
+            "headers" : {
+              "Retry-After" : {
+                "$ref" : "#/components/headers/Retry-After"
+              }
+            },
             "content" : {
               "application/problem+json" : {
                 "schema" : {
@@ -4969,6 +5085,48 @@
           },
           "text" : {
             "type" : [ "string", "null" ]
+          }
+        }
+      },
+      "RecoveryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "routeId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "onDuplicateParcel" : {
+            "type" : "string",
+            "enum" : [ "REJECT", "SKIP" ]
+          }
+        },
+        "required" : [ "onDuplicateParcel", "routeId", "version" ]
+      },
+      "RecoveryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "outcome" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "COMMITTED", "NOT_APPLIED" ]
+          },
+          "committedRouteId" : {
+            "type" : [ "string", "null" ],
+            "format" : "uuid"
+          },
+          "attempt" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "OWN", "OTHER", "UNKNOWN" ]
+          },
+          "batch" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/BatchResponse"
+            }, {
+              "type" : "null"
+            } ]
           }
         }
       },

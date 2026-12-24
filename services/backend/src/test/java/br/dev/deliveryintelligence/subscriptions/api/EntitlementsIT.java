@@ -33,6 +33,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 import br.dev.deliveryintelligence.subscriptions.Entitlement;
@@ -189,8 +190,7 @@ class EntitlementsIT {
 	}
 
 	private ResultActions commit(String route, String batch) throws Exception {
-		return mvc.perform(post("/api/v1/routes/" + route + "/imports/" + batch + "/commit")
-			.header("Authorization", bearer(token)));
+		return TestCommits.commit(mvc, token, route, batch);
 	}
 
 }

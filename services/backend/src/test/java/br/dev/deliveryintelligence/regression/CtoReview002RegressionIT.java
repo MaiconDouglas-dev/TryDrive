@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import tools.jackson.databind.json.JsonMapper;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 
@@ -247,8 +248,7 @@ class CtoReview002RegressionIT {
 	}
 
 	private ResultActions commit(String route, String batch, String query) throws Exception {
-		return mvc.perform(post("/api/v1/routes/" + route + "/imports/" + batch + "/commit" + query)
-			.header("Authorization", bearer(token)));
+		return TestCommits.commit(mvc, token, route, batch, query.contains("SKIP") ? "SKIP" : "REJECT");
 	}
 
 	private ResultActions transition(String parcel, Map<String, Object> body, String key) throws Exception {

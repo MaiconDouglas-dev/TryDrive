@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import br.dev.deliveryintelligence.TestCommits;
 import br.dev.deliveryintelligence.TestUsers;
 import br.dev.deliveryintelligence.TestcontainersConfiguration;
 import br.dev.deliveryintelligence.platform.CurrentSession;
@@ -93,6 +94,7 @@ class ApiSecuritySweepIT {
 			Map.entry("PUT /api/v1/imports/{id}/lines/{lineNo}", Access.OWNED),
 			Map.entry("PUT /api/v1/imports/{id}/lines/{lineNo}/location", Access.OWNED),
 			Map.entry("POST /api/v1/imports/{id}/geocoding/retry", Access.OWNED),
+			Map.entry("POST /api/v1/imports/{id}/commit-recovery", Access.OWNED),
 			Map.entry("GET /api/v1/address-memory", Access.SELF),
 			Map.entry("DELETE /api/v1/address-memory/{id}", Access.OWNED),
 			Map.entry("GET /api/v1/routes", Access.SELF),
@@ -164,7 +166,7 @@ class ApiSecuritySweepIT {
 		String route = id(call(owner, "POST", "/api/v1/routes", "{\"serviceDate\":\"2026-12-20\",\"vehicleId\":\"" + vehicle + "\"}"));
 		String committed = id(call(owner, "POST", "/api/v1/imports",
 				"{\"source\":\"PASTE\",\"text\":\"#BR111111111BR Rua A, 10, Centro, Campinas - SP, 13010-000\"}"));
-		String body = call(owner, "POST", "/api/v1/routes/" + route + "/imports/" + committed + "/commit", null)
+		String body = TestCommits.commit(mvc, owner, route, committed)
 			.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 		String stop = JsonPath.read(body, "$.route.stops[0].id");
 		String parcel = JsonPath.read(body, "$.route.stops[0].parcels[0].id");
@@ -208,14 +210,21 @@ class ApiSecuritySweepIT {
 						"/api/v1/imports/" + openBatch + "/lines/1/location", "{\"candidateRank\":0}"),
 				new Attempt("POST /api/v1/imports/{id}/geocoding/retry", "POST",
 						"/api/v1/imports/" + openBatch + "/geocoding/retry", null),
+				// Lote aberto (não pode ser encerrado por outra conta) e lote usado (não pode revelar a rota).
+				new Attempt("POST /api/v1/imports/{id}/commit-recovery", "POST",
+						"/api/v1/imports/" + openBatch + "/commit-recovery",
+						"{\"version\":0,\"onDuplicateParcel\":\"REJECT\",\"routeId\":\"" + route + "\"}"),
+				new Attempt("POST /api/v1/imports/{id}/commit-recovery", "POST",
+						"/api/v1/imports/" + committed + "/commit-recovery",
+						"{\"version\":0,\"onDuplicateParcel\":\"REJECT\",\"routeId\":\"" + intruderRoute + "\"}"),
 				new Attempt("DELETE /api/v1/address-memory/{id}", "DELETE", "/api/v1/address-memory/" + memory, null),
 				new Attempt("GET /api/v1/routes/{id}", "GET", "/api/v1/routes/" + route, null),
 				new Attempt("PUT /api/v1/routes/{id}", "PUT", "/api/v1/routes/" + route, "{\"serviceDate\":\"2026-12-31\"}"),
 				new Attempt("DELETE /api/v1/routes/{id}", "DELETE", "/api/v1/routes/" + route, null),
 				new Attempt("POST /api/v1/routes/{id}/imports/{batchId}/commit", "POST",
-						"/api/v1/routes/" + route + "/imports/" + openBatch + "/commit", null),
+						"/api/v1/routes/" + route + "/imports/" + openBatch + "/commit?version=0", null),
 				new Attempt("POST /api/v1/routes/{id}/imports/{batchId}/commit", "POST",
-						"/api/v1/routes/" + intruderRoute + "/imports/" + openBatch + "/commit", null),
+						"/api/v1/routes/" + intruderRoute + "/imports/" + openBatch + "/commit?version=0", null),
 				new Attempt("PUT /api/v1/routes/{id}/sequence", "PUT", "/api/v1/routes/" + route + "/sequence",
 						"{\"stopIds\":[\"" + stop + "\"]}"),
 				new Attempt("PUT /api/v1/routes/{id}/stops/{stopId}", "PUT", "/api/v1/routes/" + route + "/stops/" + stop,
@@ -276,7 +285,8 @@ class ApiSecuritySweepIT {
 	}
 
 	private ResultActions call(String token, String method, String path, String body) throws Exception {
-		var builder = request(HttpMethod.valueOf(method), path).header("Authorization", bearer(token));
+		var builder = request(HttpMethod.valueOf(method), path).header("Authorization", bearer(token))
+			.header("Idempotency-Key", TestCommits.newKey());
 		if (body != null) {
 			builder.contentType(MediaType.APPLICATION_JSON).content(body);
 		}

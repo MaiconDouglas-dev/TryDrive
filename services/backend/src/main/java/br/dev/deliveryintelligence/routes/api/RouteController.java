@@ -1,5 +1,6 @@
 package br.dev.deliveryintelligence.routes.api;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -77,10 +78,17 @@ class RouteController {
 		service.archive(user.id(), id);
 	}
 
+	/**
+	 * Liga o lote revisado à rota (ADR-0011). {@code version}: a versão do lote que a pessoa revisou; se ele mudou, 409
+	 * {@code VERSION_CONFLICT}. {@code Idempotency-Key}: identifica a tentativa. Sem resposta, use
+	 * {@code POST /imports/{id}/commit-recovery} com os mesmos dados; não repita com outra versão.
+	 */
 	@PostMapping("/{id}/imports/{batchId}/commit")
 	CommitResult commitImport(CurrentUser user, @PathVariable UUID id, @PathVariable UUID batchId,
-			@RequestParam(defaultValue = "REJECT") Route.DuplicateParcelPolicy onDuplicateParcel) {
-		return service.commitImport(user.id(), id, batchId, onDuplicateParcel);
+			@RequestParam(defaultValue = "REJECT") Route.DuplicateParcelPolicy onDuplicateParcel,
+			@Parameter(required = true) @RequestParam(required = false) Long version,
+			@Parameter(required = true) @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey) {
+		return service.commitImport(user.id(), id, batchId, onDuplicateParcel, version, idempotencyKey);
 	}
 
 	@PutMapping("/{id}/sequence")

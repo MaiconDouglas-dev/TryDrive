@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import br.dev.deliveryintelligence.addresses.ImportCommits;
 import br.dev.deliveryintelligence.platform.ConflictException;
 import br.dev.deliveryintelligence.platform.EntitlementExceededException;
+import br.dev.deliveryintelligence.platform.IdempotencyKeys;
 import br.dev.deliveryintelligence.platform.InvalidInputException;
 import br.dev.deliveryintelligence.platform.NotFoundException;
 import br.dev.deliveryintelligence.platform.Uuid7;
@@ -182,11 +183,19 @@ public class RouteService {
 		owned(userId, routeId).archive(clock.instant());
 	}
 
-	/** Transforma um lote revisado em paradas e encomendas, numa única transação com a marcação do lote. */
+	/**
+	 * Transforma um lote revisado em paradas e encomendas, numa única transação com a marcação do lote e a tentativa
+	 * ({@code reviewedVersion} e {@code idempotencyKey}, obrigatórias: ADR-0011).
+	 */
 	@Transactional
-	public CommitResult commitImport(UUID userId, UUID routeId, UUID batchId, Route.DuplicateParcelPolicy onDuplicate) {
+	public CommitResult commitImport(UUID userId, UUID routeId, UUID batchId, Route.DuplicateParcelPolicy onDuplicate,
+			Long reviewedVersion, String idempotencyKey) {
+		InvalidInputException.check(reviewedVersion != null && reviewedVersion >= 0, "version",
+				"Obrigatório: a versão revisada.");
+		var intent = new ImportCommits.CommitIntent(routeId, reviewedVersion,
+				ImportCommits.DuplicatePolicy.valueOf(onDuplicate.name()), IdempotencyKeys.require(idempotencyKey));
 		Route route = owned(userId, routeId);
-		List<Route.ImportedParcel> lines = importCommits.commit(userId, batchId, routeId).stream()
+		List<Route.ImportedParcel> lines = importCommits.commit(userId, batchId, intent).stream()
 			.map(l -> new Route.ImportedParcel(l.lineNo(), l.stopKey(),
 					new StopAddress(l.street(), l.number(), l.district(), l.city(), l.state(), l.postalCode()),
 					l.complement(), l.parcelId(),
