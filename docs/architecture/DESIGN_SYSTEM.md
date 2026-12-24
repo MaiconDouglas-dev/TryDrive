@@ -83,13 +83,15 @@ gesto escondido como única opção. Com movimento reduzido, manter texto, estad
   mostra a espera no próprio controle e bloqueia outro envio. Com movimento reduzido, usar uma ampulheta
   estática e anunciar o carregamento. Só exibir uma porcentagem se houver progresso mensurável.
 
+- **Busca que abre.** Na conferência (3.2.4), a lupa vira o campo no cabeçalho, já com foco. "Fechar busca" e o voltar do
+  aparelho encerram só a busca, e a lista volta à posição em que estava. Com movimento reduzido, painéis abrem sem animação.
+
 **Planejado para os fluxos correspondentes**
 
 | Interação | Onde e por quê | Critério de uso |
 |---|---|---|
 | Menu que nasce do botão | Ao adicionar uma parada (3.2), escolher digitar, colar ou ler etiqueta sem sair da lista. | Abrir junto ao botão, apenas com opções disponíveis. Manter os atalhos principais visíveis na tela inicial. Ao fechar, devolver o foco ao botão. |
 | Carregar e revelar | Na leitura da etiqueta (3.2.2), revelar o endereço para conferência assim que o reconhecimento local terminar. | Manter o enquadramento estável. Em caso de falha, oferecer digitação. Nunca atrasar o resultado para completar uma animação. |
-| Busca que abre | Na revisão (3.2.4), localizar rua ou número em uma lista longa sem ocupar a tela o tempo todo. | Expandir no cabeçalho, focar o campo, manter uma saída visível e recuperar a posição da lista ao fechar. |
 | Aba deslizante | Em mapa e otimização (3.3), alternar entre o resumo e a lista de paradas sem perder a região do mapa. | Painel inferior com posições definidas, alça, botão de expandir/recolher e estado anunciado ao leitor de tela. |
 | Balão com peso | No mapa (3.3), associar o endereço e o número da parada ao marcador selecionado. | O balão se acomoda uma vez junto ao pino, sem oscilar com o GPS nem cobrir a próxima manobra. Fechar ao trocar a seleção. |
 | Segurar para confirmar | Na execução (3.4), evitar marcar uma entrega por engano, com o veículo parado. | Exibir instrução e avanço. Soltar antes do fim cancela. Oferecer confirmação por toque em duas etapas e uma alternativa acessível. Preservar a reautenticação de conta. |
@@ -113,6 +115,7 @@ preditivo no Android). Não usamos um tema Cupertino separado: o mesmo visual na
 | `TdSecondaryButton`, `TdTextButton`, `TdIconButton` | idem; ícone exige rótulo acessível; `TdSecondaryButton(destructive:)` usa a cor de erro (nunca o verde-limão) para ações irreversíveis |
 | `TdTextField`, `TdPasswordField` | foco (borda de destaque 2 px), erro abaixo do campo, desabilitado; senha sem sugestões e com mostrar/ocultar. Desde o 3.2.1: várias linhas (`minLines`/`maxLines`, rótulo no topo), texto de ajuda de até 3 linhas, capitalização, `onChanged` e `focusNode` |
 | `TdGroupedSection`, `TdSettingsTile` | cabeçalho anunciado como título, valor à direita (até 45% da largura), destrutivo; sem `onTap` = informativo, sem seta |
+| `TdGroupedRow` | mesma aparência da seção agrupada, uma linha por vez, para listas longas construídas sob demanda |
 | `TdChoiceTile` (3.1.4) | escolha única com marca à direita; anunciado como selecionado/não selecionado |
 | `TdSwitchTile` (3.1.4) | interruptor nativo de cada plataforma |
 | `TdHapticsScope` (3.1.4) | liga/desliga a vibração dos componentes (Ajustes → Sons e vibrações) |

@@ -22,7 +22,8 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | 3.2.1, início e entrada de endereços | implementado, na `main`, com as correções 011-R1 e 012 | `SESSION_2026-12-18_*.md` |
 | 3.2.2, leitura de uma etiqueta | na `main` com as correções 012-R1; **falta validar em aparelho físico (US-1211)** | `SESSION_2026-12-23_CTO_REVIEW_012_R1.md`, `docs/research/LABEL_OCR_BENCHMARK.md` |
 | 3.2.3, leitura contínua (CTO REVIEW 013) | na `main` (`9ef0e88`); **falta aparelho físico (US-1211)** | `SESSION_2026-12-23_CTO_REVIEW_013.md` |
-| Correções 013-R1 (confirmação e paradas) | em revisão, só na branch local `fix/confirmacao-e-paradas` | `LAST_SESSION.md` |
+| Correções 013-R1 (confirmação e paradas) | na `main` (`90cf672`) | `SESSION_2026-12-24_CTO_REVIEW_013_R1.md` |
+| 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | em revisão, só na branch local `feat/conferencia-de-paradas`; o pino é a 014-B | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 18 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -41,6 +42,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 - **Entrada de endereços:** rascunho só em memória; a rota criada usa `Idempotency-Key`; a conferência só confirma o lote
   que a pessoa revisou; conflito entre aparelhos é decidido por ela. Lote que pode já estar numa rota fica bloqueado até
   o servidor informar `committedRouteId`. O limite de paradas no app é estimativa: só o excesso certo bloqueia.
+- **Conferência:** local, grupo e separação só com decisão da pessoa. Cada gravação usa a versão atual; resposta incerta
+  leva a uma consulta ao mesmo lote, nunca a reenvio. A busca é local e não muda o lote.
 - **Etiqueta:** OCR no aparelho, foto apagada após a leitura, dúvida vira pergunta e nunca palpite. Na sequência, cada
   encomenda é aceita uma a uma e a sessão só entra no rascunho ao revisar; com pendência na conferência, a câmera não abre.
 - **Login:** Google e Apple entram no MVP, desligados até haver credenciais. Tema claro por padrão.
@@ -50,6 +53,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
+- Provedor de mapa para o pino (014-B).
 - Aceite da ADR-0010; credenciais Google/Apple; provedor de e-mail; domínio para links.
 - Retenção: mecanismo do servidor pronto e desligado; lotes abandonados na US-1209. Pendências jurídicas em
   `docs/security/PRIVACY_BY_DESIGN.md` §7.
@@ -58,7 +62,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão da CTO REVIEW 013-R1 pelo CTO e autorização de push e merge pelo PO. O 3.2.4 não foi iniciado.
+Revisão da CTO REVIEW 014-A pelo CTO e autorização de push e merge pelo PO. Depois: decisão técnica da US-1218
+(confirmação tardia no backend). A 014-B e a 3.3 não foram iniciadas.
 
 ## Mapa de documentos
 
