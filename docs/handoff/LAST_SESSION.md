@@ -3,8 +3,8 @@
 _Sessão de 2026-12-24 · branch local `test/us-1218-confirmacao-tardia` · **sem push, PR nem merge**. Só testes e
 documentação: produção, API, cliente gerado, segurança e banco não mudaram._
 
-**Base:** o documento cita `549933e`. A branch saiu de `c811b04`, a `main` atual, que já inclui a 014-A-R1 (CI verde,
-517 testes). Em `services/` não há diferença entre os dois commits.
+**Base:** `c811b04`, a `main` atual, confirmada pelo CTO. Inclui a 014-A-R1, aprovada tecnicamente (CI verde, 517
+testes). O documento anexo cita `549933e`. Em `services/` não há diferença entre os dois commits.
 
 ## Resultado
 

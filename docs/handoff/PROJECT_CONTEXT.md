@@ -24,7 +24,7 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | 3.2.3, leitura contínua (CTO REVIEW 013) | na `main` (`9ef0e88`); **falta aparelho físico (US-1211)** | `SESSION_2026-12-23_CTO_REVIEW_013.md` |
 | Correções 013-R1 (confirmação e paradas) | na `main` (`90cf672`) | `SESSION_2026-12-24_CTO_REVIEW_013_R1.md` |
 | 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | na `main` (`549933e`); o pino é a 014-B | `SESSION_2026-12-24_CTO_REVIEW_014_A.md` |
-| Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`) | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
+| Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
 | US-1218, confirmação tardia (backend) | investigada, só testes e ADR-0011 proposta, na branch local `test/us-1218-confirmacao-tardia` | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
