@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -282,7 +284,10 @@ class LateCommitIT {
 		assertThat(commit(token, winner, batch).code()).isEqualTo("IMPORT_ALREADY_COMMITTED");
 	}
 
-	/** Editar o MESMO lote na janela é seguro: a edição perde. O risco é só o lote novo. */
+	/**
+	 * Editar o MESMO lote na janela é seguro: a edição lê V, fica presa ao gravar o lote que a confirmação já gravou e,
+	 * quando ela efetiva, perde pelo @Version. O risco é só o lote novo.
+	 */
 	@Test
 	void editingTheSameBatchDuringTheWindowIsRefused() throws Exception {
 		String route = newRoute(token);
@@ -291,11 +296,18 @@ class LateCommitIT {
 		Gate gate = gates.arm(gates.beforeCommit, false);
 		Future<Response> attempt = pool.submit(() -> commit(token, route, batch));
 		gate.awaitArrival();
+		CompletableFuture<Integer> editor = gates.nextEdit();
 		Future<Response> edit = pool.submit(() -> separate(batch, 3, version));
+		assertThat(awaitBlockedBy(editor.get(20, TimeUnit.SECONDS), gate.pid())).startsWith("update import_batch");
+		assertThat(edit.isDone()).isFalse();
 		gate.open();
 		assertThat(attempt.get(20, TimeUnit.SECONDS).status()).isEqualTo(200);
-		assertThat(edit.get(20, TimeUnit.SECONDS).status()).isEqualTo(409);
+		Response refused = edit.get(20, TimeUnit.SECONDS);
+		assertThat(List.of(refused.status(), refused.code())).containsExactly(409, "VERSION_CONFLICT");
+		assertThat(version(batch)).isEqualTo(version + 1);
 		assertThat(List.of(stops(route), parcels(route))).containsExactly(2, 4);
+		// Depois do fim da confirmação o caminho da recusa é outro: a regra do lote já usado.
+		assertThat(separate(batch, 3, version + 1).code()).isEqualTo("IMPORT_ALREADY_COMMITTED");
 	}
 
 	/** Durante a janela, outra conta não vê nem usa o lote. */
@@ -322,15 +334,21 @@ class LateCommitIT {
 	void lockingTheBatchRowWaitsForTheAttemptInProgress() throws Exception {
 		String route = newRoute(token);
 		String batch = newBatch(token, LIST);
+		long version = version(batch);
 		Gate gate = gates.arm(gates.beforeCommit, false);
 		Future<Response> attempt = pool.submit(() -> commit(token, route, batch));
 		gate.awaitArrival();
 		// Com limite de espera, a recuperação responde "ainda não sei" e não libera nada.
-		assertRowLocked(() -> recover(batch, "200ms"));
-		Future<Recovered> recovery = pool.submit(() -> recover(batch, "15s"));
+		assertRowLocked(() -> recover(batch, version, "200ms"));
+		CompletableFuture<Integer> recoverer = new CompletableFuture<>();
+		Future<Recovered> recovery = pool.submit(() -> recover(batch, version, "15s", recoverer));
+		assertThat(awaitBlockedBy(recoverer.get(20, TimeUnit.SECONDS), gate.pid())).endsWith("for update");
+		assertThat(recovery.isDone()).isFalse();
 		gate.open();
 		assertThat(attempt.get(20, TimeUnit.SECONDS).status()).isEqualTo(200);
-		assertThat(recovery.get(20, TimeUnit.SECONDS).committedRouteId()).hasToString(route);
+		assertThat(recovery.get(20, TimeUnit.SECONDS))
+			.isEqualTo(new Recovered(Outcome.COMMITTED, UUID.fromString(route), version + 1));
+		assertThat(version(batch)).as("a recuperação não alterou o lote usado").isEqualTo(version + 1);
 	}
 
 	/** Avançar a versão derruba a tentativa que já leu o lote e ainda não gravou. */
@@ -342,10 +360,47 @@ class LateCommitIT {
 		Gate gate = gates.arm(gates.afterRead, false);
 		Future<Response> attempt = pool.submit(() -> commit(token, route, batch));
 		gate.awaitArrival();
-		assertThat(recover(batch, "15s")).isEqualTo(new Recovered(null, version + 1));
+		assertThat(recover(batch, version, "15s")).isEqualTo(new Recovered(Outcome.NOT_APPLIED, null, version + 1));
 		gate.open();
 		assertThat(attempt.get(20, TimeUnit.SECONDS).code()).isEqualTo("VERSION_CONFLICT");
 		assertThat(parcels(route)).isZero();
+	}
+
+	/**
+	 * A resposta da recuperação se perdeu e ela é repetida com o mesmo V: V+1 é preservada, e uma confirmação que já leu
+	 * V+1 não é derrubada pela repetição.
+	 */
+	@Test
+	void repeatingTheRecoveryPreservesTheNewerVersion() throws Exception {
+		String route = newRoute(token);
+		String batch = newBatch(token, LIST);
+		long version = version(batch);
+		Recovered notApplied = new Recovered(Outcome.NOT_APPLIED, null, version + 1);
+		assertThat(recover(batch, version, "15s")).isEqualTo(notApplied);
+		assertThat(recover(batch, version, "15s")).isEqualTo(notApplied);
+		assertThat(version(batch)).isEqualTo(version + 1);
+
+		Gate gate = gates.arm(gates.afterRead, false);
+		Future<Response> reviewedAgain = pool.submit(() -> commit(token, route, batch));
+		gate.awaitArrival();
+		assertThat(recover(batch, version, "15s")).isEqualTo(notApplied);
+		gate.open();
+		assertThat(reviewedAgain.get(20, TimeUnit.SECONDS).status()).isEqualTo(200);
+		assertThat(parcels(route)).isEqualTo(4);
+		assertThat(recover(batch, version, "15s"))
+			.isEqualTo(new Recovered(Outcome.COMMITTED, UUID.fromString(route), version + 2));
+	}
+
+	/** Versão que o lote ainda não teve: recusada, e nada muda no lote. */
+	@Test
+	void recoveryWithAFutureVersionIsRefusedWithoutMutation() throws Exception {
+		String batch = newBatch(token, LIST);
+		long version = version(batch);
+		String before = read(token, batch).body();
+		Map<String, Object> row = jdbc.queryForMap("select * from import_batch where id = ?::uuid", batch);
+		assertThat(recover(batch, version + 1, "15s")).isEqualTo(new Recovered(Outcome.VERSION_CONFLICT, null, version));
+		assertThat(jdbc.queryForMap("select * from import_batch where id = ?::uuid", batch)).isEqualTo(row);
+		assertThat(read(token, batch).body()).isEqualTo(before);
 	}
 
 	/**
@@ -357,26 +412,47 @@ class LateCommitIT {
 		String route = newRoute(token);
 		String batch = newBatch(token, LIST);
 		long version = version(batch);
-		assertThat(recover(batch, "15s").committedRouteId()).isNull();
+		assertThat(recover(batch, version, "15s").outcome()).isEqualTo(Outcome.NOT_APPLIED);
 		assertThat(separate(batch, 3, version).code()).isEqualTo("VERSION_CONFLICT");
 		assertThat(commit(token, route, batch).status()).isEqualTo(200);
 		assertThat(parcels(route)).isEqualTo(4);
 	}
 
-	record Recovered(UUID committedRouteId, long version) {
+	enum Outcome {
+
+		COMMITTED, NOT_APPLIED, VERSION_CONFLICT
+
 	}
 
-	/** Ensaio da recuperação: trava o lote; se está numa rota, informa; se está aberto, invalida a versão antiga. */
-	private Recovered recover(String batch, String lockTimeout) {
+	record Recovered(Outcome outcome, UUID committedRouteId, long version) {
+	}
+
+	private Recovered recover(String batch, long reviewed, String lockTimeout) {
+		return recover(batch, reviewed, lockTimeout, new CompletableFuture<>());
+	}
+
+	/**
+	 * Ensaio da recuperação em SQL (não é a operação da ADR-0011): trava o lote; se está numa rota, informa; se está
+	 * aberto e ainda na versão revisada, avança a versão. {@code pid} recebe a conexão antes da disputa pela trava.
+	 */
+	private Recovered recover(String batch, long reviewed, String lockTimeout, CompletableFuture<Integer> pid) {
 		return new TransactionTemplate(transactions).execute(tx -> {
 			jdbc.queryForObject("select set_config('lock_timeout', ?, true)", String.class, lockTimeout);
-			Recovered now = jdbc.queryForObject("select committed_route_id, version from import_batch where id = ?::uuid for update",
-					(rs, n) -> new Recovered(rs.getObject(1, UUID.class), rs.getLong(2)), batch);
-			if (now.committedRouteId() != null) {
-				return now;
+			pid.complete(jdbc.queryForObject(PID, Integer.class));
+			Map<String, Object> row = jdbc
+				.queryForMap("select committed_route_id, version from import_batch where id = ?::uuid for update", batch);
+			UUID route = (UUID) row.get("committed_route_id");
+			long current = ((Number) row.get("version")).longValue();
+			if (route != null) {
+				return new Recovered(Outcome.COMMITTED, route, current);
 			}
-			jdbc.update("update import_batch set version = version + 1 where id = ?::uuid", batch);
-			return new Recovered(null, now.version() + 1);
+			if (reviewed > current) {
+				return new Recovered(Outcome.VERSION_CONFLICT, null, current);
+			}
+			int advanced = jdbc.update("""
+					update import_batch set version = version + 1
+					where id = ?::uuid and committed_route_id is null and version = ?""", batch, reviewed);
+			return new Recovered(Outcome.NOT_APPLIED, null, current + advanced);
 		});
 	}
 
@@ -388,6 +464,28 @@ class LateCommitIT {
 			.isInstanceOfSatisfying(java.sql.SQLException.class, ex -> assertThat(ex.getSQLState()).isEqualTo("55P03"));
 	}
 
+	static final String PID = "select pg_backend_pid()";
+
+	/**
+	 * Espera o PostgreSQL informar que a conexão {@code waiting} está parada numa trava que {@code holder} segura e devolve
+	 * o comando parado. É a prova de que as duas transações se encontraram; o prazo só limita a falha do teste.
+	 */
+	private String awaitBlockedBy(int waiting, int holder) {
+		assertThat(waiting).as("conexões diferentes").isNotEqualTo(holder);
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+		while (System.nanoTime() < deadline) {
+			List<String> blocked = jdbc.queryForList("""
+					select query from pg_stat_activity
+					where pid = ? and wait_event_type = 'Lock' and ? = any(pg_blocking_pids(pid))""", String.class, waiting,
+					holder);
+			if (!blocked.isEmpty()) {
+				return blocked.getFirst();
+			}
+			Thread.onSpinWait();
+		}
+		throw new AssertionError("a conexão " + waiting + " não chegou a esperar pela conexão " + holder);
+	}
+
 	/** Para uma requisição num ponto conhecido até o teste mandar seguir. */
 	static final class Gate {
 
@@ -397,6 +495,8 @@ class LateCommitIT {
 
 		private final boolean fails;
 
+		private volatile int pid;
+
 		Gate(boolean fails) {
 			this.fails = fails;
 		}
@@ -405,11 +505,17 @@ class LateCommitIT {
 			assertThat(this.arrived.await(20, TimeUnit.SECONDS)).as("a requisição chegou ao portão").isTrue();
 		}
 
+		/** Conexão da transação parada no portão. */
+		int pid() {
+			return this.pid;
+		}
+
 		void open() {
 			this.opened.countDown();
 		}
 
-		private void hold() {
+		private void hold(int backend) {
+			this.pid = backend;
 			this.arrived.countDown();
 			try {
 				if (!this.opened.await(30, TimeUnit.SECONDS)) {
@@ -434,6 +540,14 @@ class LateCommitIT {
 
 		final AtomicReference<Gate> beforeCommit = new AtomicReference<>();
 
+		private final AtomicReference<CompletableFuture<Integer>> edit = new AtomicReference<>();
+
+		private final ObjectProvider<JdbcTemplate> jdbc;
+
+		Gates(ObjectProvider<JdbcTemplate> jdbc) {
+			this.jdbc = jdbc;
+		}
+
 		private final java.util.Queue<Gate> armed = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
 		/** Vale para a próxima confirmação que passar pelo ponto; as seguintes passam direto. */
@@ -444,16 +558,29 @@ class LateCommitIT {
 			return gate;
 		}
 
+		/** Conexão da próxima revisão de linha, conhecida assim que a transação dela começa. */
+		CompletableFuture<Integer> nextEdit() {
+			CompletableFuture<Integer> pid = new CompletableFuture<>();
+			this.edit.set(pid);
+			return pid;
+		}
+
+		/** Dentro de uma transação, o JdbcTemplate usa a conexão dela. */
+		private int backendPid() {
+			return this.jdbc.getObject().queryForObject(PID, Integer.class);
+		}
+
 		void pass(AtomicReference<Gate> point) {
 			Gate gate = point.getAndSet(null);
 			if (gate != null) {
-				gate.hold();
+				gate.hold(backendPid());
 			}
 		}
 
 		void openAll() {
 			this.afterRead.set(null);
 			this.beforeCommit.set(null);
+			this.edit.set(null);
 			this.armed.forEach(Gate::open);
 			this.armed.clear();
 		}
@@ -462,6 +589,16 @@ class LateCommitIT {
 		@Bean
 		TransactionExecutionListener commitGate() {
 			return new TransactionExecutionListener() {
+				@Override
+				public void afterBegin(TransactionExecution transaction, Throwable failure) {
+					if (failure == null && transaction.getTransactionName().endsWith("ImportService.resolveLine")) {
+						CompletableFuture<Integer> pid = Gates.this.edit.getAndSet(null);
+						if (pid != null) {
+							pid.complete(backendPid());
+						}
+					}
+				}
+
 				@Override
 				public void beforeCommit(TransactionExecution transaction) {
 					if (transaction.getTransactionName().endsWith("RouteService.commitImport")) {
