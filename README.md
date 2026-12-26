@@ -125,7 +125,7 @@ entram na Fase 5. Detalhes em [Planos](docs/product/PLANS.md).
 ## 📍 Onde estamos
 
 **Fase 3, Mobile MVP.** Em revisão: conferência das paradas (3.2.4, primeira parte), com busca, escolha do local e
-confirmação ou separação de encomendas. Falta o ajuste do ponto no mapa, que depende da escolha do provedor.
+confirmação ou separação de encomendas. O ajuste do ponto no mapa está pronto no código e falta validar em celular físico.
 
 | Fase | Entrega | Status |
 |---|---|:---:|
@@ -152,7 +152,7 @@ confirmação ou separação de encomendas. Falta o ajuste do ponto no mapa, que
 | 3.2.1 | Início e entrada de endereços | ✅ |
 | 3.2.2 | Leitura de uma etiqueta pela câmera | 🟡 na `main`; faltam a revisão do CTO e o teste em aparelho físico |
 | 3.2.3 | Leitura contínua de etiquetas | 🟡 na `main`; falta o teste em aparelho físico |
-| 3.2.4 | Revisão e organização das paradas | 🟡 primeira parte em revisão; falta o pino no mapa |
+| 3.2.4 | Revisão e organização das paradas | 🟡 ajuste no mapa implementado; falta validar com o mapa real em aparelho físico |
 | 3.3 | Mapas e otimização no app | ⏳ |
 | 3.4 | Execução, navegação externa e offline | ⏳ |
 | 3.5 | Reotimização no app | ⏳ |
@@ -502,9 +502,9 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | Suíte | Última execução | Comando |
 |---|---|---|
 | **Backend** | 287 unitários e 225 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 595 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **App** | 610 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Execução local de 26/12/2026, com a US-1220 no app; o servidor não mudou desde a ADR-0011.</sub>
+<sub>Execução local de 26/12/2026, com a 014-B.2 no app; o servidor não mudou desde a ADR-0011.</sub>
 
 | Workflow | Quando roda |
 |---|---|

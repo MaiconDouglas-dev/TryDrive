@@ -1,69 +1,78 @@
-# HANDOFF — CHATGPT CTO · 014-B.1, ajuste manual do ponto
+# HANDOFF — CHATGPT CTO · 014-B.2, ajuste da entrega em mapa real
 
-_Sessão de 2026-12-26 · branch `feat/014-b1-ajuste-manual`, sobre a `main` em `f0c7bb8` · em pull request, **sem merge**.
-Servidor, contrato, banco e cliente gerado não mudaram. Nenhuma dependência, conta ou serviço externo._
+_Sessão de 2026-12-26 · branch `feat/014-b2-mapa-real`, sobre a `main` em `a2814c7` · **só local**: sem push, PR ou merge.
+Servidor, contrato, banco e cliente gerado não mudaram. US$ 0, nenhuma conta criada, só endereços de teste._
 
-## Aceite
+## Situação
 
-**Aprovada tecnicamente pelo CTO em 26/12/2026** (código `9df9ba3`, documentos `2eda59d`). O PO autorizou o push e o pull
-request. O aceite não inclui o merge, a 014-B.2 nem a liberação do piloto.
+**Código pronto; o critério de saída da 014-B.2 ainda não foi atendido.** Não há chave da Stadia nem celular físico
+conectado. O mapa nativo foi exercitado no emulador Android e no simulador iOS com um **fornecedor sintético local** (ruas
+inventadas). Nenhum bloco real da Stadia foi carregado. **A US-1206 continua aberta.**
 
-## O que foi feito
+## O que foi feito (`0f159a6`)
 
-- **Seletor substituível:** `mapSurfaceProvider` (`location_picker_screen.dart`) desenha o mapa e devolve um toque. É nulo no
-  app, e por isso **"Ajustar no mapa" não aparece para ninguém**. O seletor simulado só existe nos testes.
-- **Tela do ajuste:** endereço e número à vista, "Usar este ponto" e "Cancelar". O mapa abre no local atual ou no primeiro
-  candidato, mas isso só enquadra: sem toque, o botão fica desligado. Não pede GPS.
-- **Linha já localizada:** com mapa configurado, tocar nela abre o painel com ajuste, correção pelo texto e retirada.
-- **Referência de quando o mapa abriu:** `PointRequest` guarda a etapa da sessão, o lote, a versão e a linha. Mudou a conta ou
-  o rascunho: o ponto é ignorado. Mudou a lista: nada é enviado e o app pede nova conferência.
-- **Uma decisão a mais, não outra máquina de estados:** `PlacePoint` usa o mesmo `_decide` dos candidatos. O pedido leva
-  `lat`, `lng`, `version` e `remember: false`, sem `candidateRank` nem `entrance`.
-- **Precisão:** `DeliveryPoint` arredonda para 6 casas **antes** do envio. O valor pedido é o gravado; a câmera nunca é
-  comparada bruta. Só reconhece com origem e estado manuais, na linha certa.
-- **Resposta perdida:** consulta o lote, sem reenviar. Se a versão ainda é a mesma, o app diz que não dá para saber, em vez de
-  afirmar que falhou. Se o pedido atrasado gravar depois, a versão recusa um segundo ponto feito sobre a lista antiga.
-- **Aviso de distância:** preso ao ponto que o causou; some quando ele muda, aqui ou em outro aparelho.
-
-## Critério de aceite
-
-| Critério | Prova |
-|---|---|
-| Duas linhas: ajustar a segunda preserva a primeira | teste de tela e contrato com o servidor real |
-| Um único pedido, com a versão conferida | teste de tela, inclusive toque duplo |
-| O lote volta com o local manual correto | contrato real, com ponto de mais de 6 casas |
-| Lista mudou com o seletor aberto: pedido descartado | teste de tela; se o app ainda não sabe, o servidor recusa pela versão |
-| Cancelar ou voltar: zero gravações | teste de tela |
+- **Linha certa:** `PlacePoint.appliedTo` confere também o número da linha. O teste falhou no código antigo e passa no novo.
+- **Mapa:** `maplibre_gl 0.28.1`, versão fixa. A `maplibre 0.5.0` tinha 4 dias de publicada e mais dependências.
+- **Sem chave, nada muda:** `mapSurfaceProvider` é nulo e "Ajustar no mapa" não aparece. A chave vem de
+  `config/map.local.json`, fora do Git, e o app a recusa fora de `dev`. No aparelho, ela é extraível.
+- **Só carrega ao abrir o ajuste.** O provedor recebe IP, chave e região vista; nunca o texto do endereço ou dados do lote.
+  O enquadramento inicial usa o local atual da linha: a região pedida é a vizinhança da entrega.
+- **Escolha:** só um toque em área desenhada e de perto. Arrastar e aproximar não escolhem. Toque de longe ou em área vazia é
+  recusado com explicação e **desfaz a escolha anterior** (falha achada no emulador: o ponto antigo, fora da tela, seguia
+  confirmável).
+- **Falhas:** sem rede, chave recusada, estilo inválido e demora (20 s) têm aviso, nova tentativa e Cancelar. Evento atrasado
+  de um mapa antigo é ignorado. Perder o mapa exige novo toque. Bloco isolado com erro não derruba o mapa.
+- **Resposta perdida:** consulta sem repetir o PUT. Ponto recuperado mostra "Ponto recuperado. Confira o acesso pela rua."
+- **Permissões:** o SDK do Android trazia localização e Wi-Fi; foram removidas. O iOS não pede localização.
+- **iOS mínimo subiu de 15.0 para 15.5**, exigência do MapLibre.
 
 ## Validação
 
 | Verificação | Resultado |
 |---|---|
 | `flutter analyze` | sem avisos |
-| App | 595 testes (eram 570) e 6 goldens, sem atualizar imagens |
-| Contrato com servidor e OSRM locais | 13 aprovados (1 novo: ponto na segunda linha, versão antiga, lat/lng trocadas fora da área) |
-| Falhas introduzidas de propósito | 7 de 7 detectadas; duas escaparam na primeira rodada e os testes foram reforçados |
-| Acessibilidade | 320 pt, texto 200%, claro e escuro, sem animação |
-| Log do servidor | sem endereço, coordenada nem chave |
-| `./mvnw verify` e builds nativos | não executados: servidor e código nativo não mudaram |
+| App | 610 testes (eram 595) e 6 goldens, sem internet nem chave |
+| Contrato com servidor e OSRM locais | 13 aprovados |
+| Builds | APK debug e app do simulador iOS |
+| `./mvnw verify` | não executado: o servidor não mudou |
 
-Os testes foram escritos junto com a implementação, não antes; as falhas propositais cobrem essa diferença.
+| No mapa nativo, com fornecedor sintético | Emulador Android | Simulador iOS | Celular físico |
+|---|:---:|:---:|:---:|
+| Segunda de duas entregas ajustada; a primeira intacta no banco | ✅ | ✅ | ❌ |
+| Arrastar não escolhe; tocar escolhe | ✅ | só o toque | ❌ |
+| Pinça; toque de longe recusado | não testado | ✅ | ❌ |
+| Cancelar sem gravar | ✅ | não testado | ❌ |
+| Toque duplo em "Usar este ponto": um PUT, uma versão | ✅ | não testado | ❌ |
+| Abrir sem rede, chave recusada (401), tentar de novo | ✅ | não testado | ❌ |
+| Rede cai com o mapa aberto e volta | ✅ | não testado | ❌ |
+| Sair do app e voltar | ✅ | não testado | ❌ |
+| Texto 200% e sem animação | ✅ | não testado | ❌ |
+| Tema escuro no mapa nativo | ✅ | não testado | ❌ |
+| Leitor de tela | não testado | não testado | ❌ |
+
+Tempo até o mapa utilizável: não medido com precisão, e o número com fornecedor local não representaria a Stadia. Consumo
+observado: 3 blocos ao abrir no Android, contando o de verificação.
+
+**Registros:** chave só no cabeçalho, em todas as chamadas. Nos logs do app, do servidor e do iOS: sem chave, endereço ou
+coordenada. Com o mapa em falha, o SDK do Android registra o número do bloco (sem a URL completa); no iOS, o próprio sistema
+registra a URL do bloco, sem a chave. O número indica uma região de cerca de 2 km. As capturas de tela não foram guardadas,
+porque mostram endereço.
 
 ## Limites
 
-- Não há mapa: gestos, crédito na tela, carregamento, leitor de tela sobre o mapa e desempenho ficam para a 014-B.2.
-- Se a resposta se perde, o aviso de distância também: o lote não o devolve para ponto manual (igual aos candidatos).
-- Acesso ou entrada (`entrance`) e guardar o local para a próxima vez (`remember`) não são oferecidos.
-- A US-1206 continua aberta. O piloto continua não liberado.
+- **Chave por cabeçalho não confirmada com a Stadia.** Está documentada, mas não especificamente para os blocos. Se for
+  recusada, o app mostra a falha; a alternativa documentada põe a chave na URL, que iria para o log do iOS.
+- O estilo da Stadia responde 200 mesmo com chave inválida. Por isso o app pede um bloco de verificação antes do mapa.
+- Leitor de tela não opera o mapa. A alternativa é corrigir o endereço pelo texto.
+- Se o app já disse que não dá para confirmar o ponto e ele aparece depois, a linha fica certa, mas sem o aviso de recuperado.
+- A tela Privacidade do app ainda não cita o provedor. **Precisa citar antes de o mapa chegar a qualquer usuário.**
+- Plano grátis: os termos se contradizem sobre uso comercial (`docs/research/MAP_PROVIDERS.md`). Não usar em piloto.
 
-## Provedores de mapa
+## Próxima ação
 
-`docs/research/MAP_PROVIDERS.md`: **Stadia Maps** (hospedado; grátis só para teste, US$ 20/mês em uso comercial) ou
-**Protomaps** em servidor próprio (dados abertos, melhor privacidade, operação nossa). Recomendo Stadia no alpha interno e
-avaliar Protomaps antes do piloto.
+1. PO: criar a conta gratuita na Stadia e pôr a chave em `apps/mobile/config/map.local.json` (nunca em conversa ou no Git).
+2. PO: conectar um celular Android com depuração USB. Roteiro e comandos em `apps/mobile/README.md`.
+3. CTO: revisar o código; decidir sobre o iOS 15.5.
+4. PO: autorizar push e pull request, se quiser o CI antes da validação física.
 
-## Decisões pendentes
-
-1. PO: autorização do merge da 014-B.1, depois do CI.
-2. PO: provedor, orçamento e autorização para conta ou download. Libera a 014-B.2.
-3. Da US-1220, antes do piloto: prazo do registro, perda do registro e reinício em aparelho físico.
+Piloto, dados reais e 3.3 continuam sem autorização.
