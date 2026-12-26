@@ -115,6 +115,9 @@ enum DecisionNotice {
 
   /// A confirmação sem resposta foi encerrada pelo servidor: não gravou e não grava mais.
   commitNotApplied,
+
+  /// O servidor recusou a confirmação por sessão vencida (401): nada foi gravado, e só um novo toque envia de novo.
+  commitNotSent,
 }
 
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
@@ -1087,7 +1090,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       return;
     }
     final epoch = _epoch;
-    state = state.copyWith(phase: EntryPhase.committing, clearFailure: true);
+    state = state.copyWith(phase: EntryPhase.committing, clearFailure: true, clearNotice: true);
     final String routeId;
     switch (target) {
       case ExistingRouteTarget():
@@ -1181,6 +1184,10 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       // A rota sumiu (arquivada em outro aparelho): esquece a escolha; o lote continua intacto.
       next = next.copyWith(clearTarget: true, createUncertain: false, targetInvalidated: true);
       ref.invalidate(todayRoutesProvider);
+    }
+    if (failure is UnauthorizedFailure) {
+      // A sessão já foi renovada (sem ela, o app sai desta tela). O transporte não reenvia confirmação (ADR-0011).
+      next = next.copyWith(clearFailure: true, decisionNotice: DecisionNotice.commitNotSent);
     }
     state = next;
     if (failure is ConflictFailure && failure.code == 'VERSION_CONFLICT') {

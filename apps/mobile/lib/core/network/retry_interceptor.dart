@@ -2,10 +2,12 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 
+import 'replay_policy.dart';
+
 /// Repetição limitada e só onde é segura.
 ///
 /// Repete no máximo [maxRetries] vezes, apenas quando a requisição é segura de repetir (GET/HEAD, ou qualquer método
-/// com `Idempotency-Key`, que o backend deduplica) E a falha é transitória (sem conexão, timeout ou 503). 503 só é
+/// com `Idempotency-Key`, que o backend deduplica, menos os de envio único da [ReplayPolicy]) E a falha é transitória (sem conexão, timeout ou 503). 503 só é
 /// repetido se o `Retry-After` couber em [maxRetryAfter]; 429 nunca é repetido automaticamente.
 class RetryInterceptor extends Interceptor {
   RetryInterceptor({
@@ -26,7 +28,7 @@ class RetryInterceptor extends Interceptor {
 
   static bool isReplaySafe(RequestOptions options) =>
       const {'GET', 'HEAD'}.contains(options.method.toUpperCase()) ||
-      options.headers.keys.any((k) => k.toLowerCase() == 'idempotency-key');
+      (!ReplayPolicy.isSingleSend(options) && options.headers.keys.any((k) => k.toLowerCase() == 'idempotency-key'));
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {

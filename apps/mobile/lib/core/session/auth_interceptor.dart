@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../network/replay_policy.dart';
 import 'token_store.dart';
 
 /// Troca o refresh token atual por um par novo (rotação). Lança [DioException] em caso de falha.
@@ -22,6 +23,8 @@ class SessionChangedException implements Exception {
 ///   antigo não grava nem apaga a sessão nova (CTO REVIEW 008, Missão 5).
 /// - Vários 401 simultâneos da mesma sessão disparam **um único** refresh; quem chega depois de a sessão já ter sido
 ///   renovada só repete com o token novo. Cada requisição é repetida no máximo uma vez.
+/// - Operação de envio único ([ReplayPolicy]) também renova a sessão, mas não é reenviada: devolve o 401 original, e a
+///   pessoa decide se tenta de novo.
 /// - Pedido protegido da sessão anterior é **cancelado** quando a sessão muda, e qualquer resposta que ainda chegue
 ///   dele — sucesso ou erro — vira [SessionChangedException] (`DioExceptionType.cancel`): dados da conta A nunca
 ///   chegam à tela, aos providers ou ao cache da conta B (CTO REVIEW 009, Missão 3). Públicos não são afetados.
@@ -110,9 +113,10 @@ class AuthInterceptor extends Interceptor {
     try {
       tokens = await _tokensAfter(origin, request.headers['Authorization']);
     } on DioException catch (refreshError) {
-      return handler.next(refreshError); // rede/servidor fora no refresh: sessão preservada
+      // Rede/servidor fora no refresh: sessão preservada. No envio único vale o 401, que prova que nada foi gravado.
+      return handler.next(ReplayPolicy.isSingleSend(request) ? err : refreshError);
     }
-    if (tokens == null || origin != _store.generation) {
+    if (ReplayPolicy.isSingleSend(request) || tokens == null || origin != _store.generation) {
       return handler.next(err); // sessão encerrada ou trocada: devolve o 401 original
     }
     request.extra[_retried] = true;

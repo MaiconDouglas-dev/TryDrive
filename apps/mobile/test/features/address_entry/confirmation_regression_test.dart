@@ -783,6 +783,24 @@ void main() {
       expect(backend.routes.single['parcels'], 2);
     });
 
+    testWidgets('sessão vencida ao confirmar: nada é reenviado, e só um novo toque envia', (tester) async {
+      final server = await pumpHome(tester);
+      await pasteAndReview(tester, 'Rua A, 1\nRua B, 2');
+      await verify(tester);
+      backend.override = (r) async => r.path.endsWith('/commit') ? problem(401, 'UNAUTHORIZED') : null;
+      await tapText(tester, 'Adicionar à rota');
+      expect(commits(server), hasLength(1));
+      expect(recoveries(server), isEmpty, reason: 'a recusa é certa: não há o que recuperar');
+      expect(find.text('A lista ainda não entrou na rota. Toque em adicionar de novo.'), findsOneWidget);
+      expect(entry(tester).attempt, isNull);
+      expect(entry(tester).confirmable, isTrue);
+
+      backend.override = null;
+      await tapText(tester, 'Adicionar à rota');
+      expect(entry(tester).phase, EntryPhase.done);
+      expect(backend.routes.single['parcels'], 2);
+    });
+
     final inconclusive = <String, Future<ResponseBody> Function(RequestOptions)>{
       'sem rede': (r) async => throw DioException(requestOptions: r, type: DioExceptionType.connectionError),
       '404': (_) async => problem(404, 'NOT_FOUND'),

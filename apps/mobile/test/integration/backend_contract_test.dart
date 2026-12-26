@@ -4,11 +4,13 @@ library;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:delivery_intelligence/core/api/generated/delivery_api.dart';
 import 'package:delivery_intelligence/core/api/api_providers.dart'
     show deliveryApiProvider, refreshTokens, tokenStoreProvider;
 import 'package:delivery_intelligence/core/network/api_failure.dart';
+import 'package:delivery_intelligence/core/network/retry_interceptor.dart';
 import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart';
@@ -20,6 +22,7 @@ import 'package:delivery_intelligence/features/address_entry/domain/stop_review.
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
 import 'package:delivery_intelligence/features/routes/data/routes_repository.dart';
 import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -478,25 +481,17 @@ void main() {
     final routes = RoutesRepository(DeliveryApi(direct));
     final today = DateTime.now();
 
-    // Rede do app: a confirmação chega e a resposta se perde, ou fica no caminho e chega depois.
-    var arrives = true;
-    RequestOptions? delayed;
-    final flaky = bare()..options.headers['Authorization'] = 'Bearer $token';
-    flaky.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) async {
-          if (!options.path.endsWith('/commit')) {
-            return handler.next(options);
-          }
-          if (arrives) {
-            await direct.fetch<Object?>(options.copyWith(headers: {...options.headers, ...direct.options.headers}));
-          } else {
-            delayed = options;
-          }
-          handler.reject(DioException(requestOptions: options, type: DioExceptionType.receiveTimeout));
-        },
+    // Rede do app, com os mesmos interceptores dele: a confirmação chega e a resposta se perde, ou fica no caminho.
+    final network = _LossyCommitAdapter();
+    final flaky = bare()..httpClientAdapter = network;
+    flaky.interceptors.addAll([
+      AuthInterceptor(
+        store: InMemoryTokenStore(SessionTokens(accessToken: token, refreshToken: 'sem-uso')),
+        refresh: (_) async => fail('a sessão não deveria ser renovada'),
+        retryClient: flaky,
       ),
-    );
+      RetryInterceptor(client: flaky),
+    ]);
     final container = ProviderContainer(
       overrides: [
         deliveryApiProvider.overrideWithValue(DeliveryApi(flaky)),
@@ -509,14 +504,19 @@ void main() {
     final entry = container.read(addressEntryProvider.notifier);
     AddressEntryState state() => container.read(addressEntryProvider);
 
-    Future<String> review(int number, String routeId) async {
+    String line(int number, String unit) =>
+        'Logradouro: Avenida Paulista | Número: $number | Complemento: $unit | Cidade: São Paulo | UF: SP | CEP: 01310200';
+    Future<String> review(List<String> lines, String routeId) async {
       entry
-        ..setText('Logradouro: Avenida Paulista | Número: $number | Cidade: São Paulo | UF: SP | CEP: 01310200')
+        ..setText(lines.join('\n'))
         ..chooseExisting(routeId);
       await entry.submit();
       final deadline = DateTime.now().add(const Duration(seconds: 12));
-      while (!state().confirmable && DateTime.now().isBefore(deadline)) {
+      while ((state().batch == null || isLocating(state().batch!)) && DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      for (final group in pendingGroups(state().batch!)) {
+        await entry.confirmGroup(group.lineNos!);
       }
       expect(state().confirmable, isTrue, reason: '${state().phase} ${state().batch?.blockers} ${state().failure}');
       return state().batch!.id!;
@@ -524,23 +524,27 @@ void main() {
 
     // 1. O servidor gravou e a resposta se perdeu: o app mostra a rota, sem recriar nem reenviar.
     final first = (await routes.create(today)).id!;
-    await review(1578, first);
+    await review([line(1578, 'Apto 1'), line(1578, 'Apto 2'), line(1912, 'Sala 1'), line(1912, 'Sala 2')], first);
     await entry.confirm(today);
+    expect(network.commits, hasLength(1), reason: 'só a recuperação resolve a dúvida');
+    expect(network.recoveries, 1);
     expect(state().phase, EntryPhase.done);
     expect((state().outcome?.routeId, state().outcome?.reconciled), (first, true));
-    expect((await routes.get(first)).progress!.parcels, 1);
+    final saved = (await routes.get(first)).progress!;
+    expect((saved.parcels, saved.stops), (4, 2));
     entry.finish();
 
     // 2. O pedido ficou no caminho: a recuperação encerra V, e o pedido que chega depois é recusado.
-    arrives = false;
+    network.arrives = false;
     final second = (await routes.create(today)).id!;
-    final batchId = await review(1578, second);
+    final batchId = await review([line(1578, 'Apto 1')], second);
     final reviewed = state().batch!.version!;
     await entry.confirm(today);
     expect((state().draftLocked, state().confirmable), (false, false));
     expect(state().batch!.version, reviewed + 1);
+    expect(network.commits, hasLength(2));
     final late = await direct
-        .fetch<Object?>(delayed!.copyWith(headers: {...delayed!.headers, ...direct.options.headers}))
+        .fetch<Object?>(network.commits.last)
         .then<ApiFailure?>((_) => null, onError: (Object e) => ApiFailure.from(e));
     expect(late, isA<ConflictFailure>().having((f) => f.code, 'code', 'VERSION_CONFLICT'));
     expect((await routes.get(second)).progress!.parcels, 0);
@@ -554,4 +558,32 @@ void main() {
     expect((other.committedRouteId, other.attempt), (third, RecoveryResponseAttempt.other));
     expect((await routes.get(third)).progress!.parcels, 1);
   });
+}
+
+/// Rede real que perde a resposta da confirmação: depois de o servidor gravar ([arrives]) ou antes de o pedido chegar.
+class _LossyCommitAdapter implements HttpClientAdapter {
+  final HttpClientAdapter _real = IOHttpClientAdapter();
+  final List<RequestOptions> commits = [];
+  int recoveries = 0;
+  bool arrives = true;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? body, Future<void>? cancel) async {
+    if (options.path.endsWith('/commit-recovery')) {
+      recoveries++;
+    }
+    if (!options.path.endsWith('/commit')) {
+      return _real.fetch(options, body, cancel);
+    }
+    commits.add(options);
+    if (arrives) {
+      final answer = await _real.fetch(options, body, cancel);
+      expect(answer.statusCode, 200, reason: 'o servidor gravou');
+      await answer.stream.drain<void>();
+    }
+    throw DioException(requestOptions: options, type: DioExceptionType.receiveTimeout);
+  }
+
+  @override
+  void close({bool force = false}) => _real.close(force: force);
 }
