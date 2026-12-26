@@ -20,13 +20,25 @@ a US-1206 continuam abertas.
 | `config/map.local.json` | ausente; o caminho está ignorado pelo Git |
 | Aparelhos físicos | nenhum Android ou iPhone conectado |
 
-## Impedimentos
+## Autorização e impedimentos
 
-1. **Aparelho:** nenhum celular conectado.
-2. **Autorização do PO:** falta a autorização expressa para usar a Stadia e o aparelho físico.
-3. **Chave:** falta a configuração local, feita pelo PO. Nunca em conversa, captura ou pacote.
-4. **iOS 15.5:** falta a confirmação do PO. Não impede o Android.
-5. **iPhone, se vier primeiro:** faltam assinatura e um caminho HTTPS até o backend. O Android por USB dispensa os dois.
+**O PO autorizou em 26/12/2026** o uso da Stadia (avaliação interna, US$ 0, dados sintéticos) e do aparelho físico. **O PO só
+tem iPhone.** Seguem impedindo a matriz física:
+
+1. **Chave:** `config/map.local.json` existe em branco; o PO ainda vai preencher.
+2. **Assinatura:** o Mac não tem certificado de desenvolvimento da Apple, e o projeto não tem equipe definida.
+3. **Caminho até o backend:** no iPhone, `localhost` é o próprio telefone, e o app só aceita HTTP para host local. Não há
+   endereço HTTPS de desenvolvimento autorizado. A API não foi publicada, e as restrições de transporte não mudaram.
+4. **Conexão:** nenhum iPhone detectado no Mac.
+5. **iOS 15.5:** falta a confirmação do PO.
+
+**Opções**
+
+| Opção | O que cobre | O que falta |
+|---|---|---|
+| A. Simulador iOS com a Stadia real (recomendada agora) | chave no cabeçalho, estilo, blocos, créditos e o redirecionamento no iOS, com servidor e banco locais | só a chave. Não conta como aparelho físico |
+| B. Android emprestado por USB | a matriz inteira, no roteiro atual | aparelho e chave |
+| C. iPhone do PO | a matriz inteira no iOS | assinatura, chave e **decisão do CTO** sobre o caminho HTTPS |
 
 ## Matriz da validação física
 
@@ -49,8 +61,8 @@ lista de destinos da chave por tentativa.
 
 ## Próxima ação
 
-1. PO: autorizar a Stadia (avaliação interna, US$ 0) e o aparelho físico; confirmar o iOS 15.5.
-2. PO: preencher `apps/mobile/config/map.local.json` a partir de `map.example.json` e conectar um Android com depuração USB.
-3. Claude: executar a matriz com dados sintéticos, com o PO fazendo os gestos.
+1. PO: preencher a chave local e confirmar o iOS 15.5.
+2. Claude: rodar a opção A e registrar os resultados à parte da matriz física.
+3. CTO: decidir entre B e C para a matriz física e, na C, qual caminho HTTPS é aceitável.
 
 Limites conhecidos e detalhes das correções: `SESSION_2026-12-26_CTO_REVIEW_014_B_2_R1.md`.
