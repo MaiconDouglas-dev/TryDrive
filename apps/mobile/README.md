@@ -68,7 +68,12 @@ flutter run --dart-define-from-file=config/dev.json --dart-define-from-file=conf
 | `STADIA_API_KEY` | chave de desenvolvimento; recusada fora de `dev`. No aparelho é extraível: não use chave de produção |
 | `MAP_BASE_URL` | opcional: servidor de mapa local para testes |
 
-**Celular Android por USB:** libere o acesso ao backend do Mac e use a configuração de `localhost`:
+**Celular Android por USB:** ligue o backend só para o próprio Mac (em `services/backend`), libere o acesso pelo cabo e use a
+configuração de `localhost`:
+
+```bash
+SERVER_ADDRESS=127.0.0.1 ./mvnw spring-boot:run
+```
 
 ```bash
 adb reverse tcp:8080 tcp:8080

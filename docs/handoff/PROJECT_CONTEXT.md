@@ -31,7 +31,7 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | US-1218/US-1220, revisão do CTO: resposta incoerente e registro ilegível | na `main` (`94e23e5`, `f0c7bb8`); **aprovadas para o alpha interno** (CTO REVIEW 014-B.1), não para entregas reais | `SESSION_2026-12-26_US_1220_R1.md` |
 | 3.2.4, 014-B.1: ajuste manual do ponto na conferência, sem mapa real | na `main` pelo PR #4 (`9df9ba3`, `a2814c7`); aprovada tecnicamente pelo CTO em 26/12/2026 | `SESSION_2026-12-26_CTO_REVIEW_014_B_1.md` |
 | 3.2.4, 014-B.2: mapa real no ajuste (MapLibre + Stadia) | `0f159a6`, na branch `feat/014-b2-mapa-real`, **só local**; falta validar com chave real em celular físico | `SESSION_2026-12-26_CTO_REVIEW_014_B_2.md` |
-| 3.2.4, 014-B.2-R1: chave só ao provedor e troca segura do pino | `734b77e`, na mesma branch, **só local**; aguarda revisão do CTO | `LAST_SESSION.md` |
+| 3.2.4, 014-B.2-R1: chave só ao provedor e troca segura do pino | `734b77e`, na mesma branch, **só local**; aprovada tecnicamente pelo CTO em 26/12/2026 para a validação física interna, que está impedida (aparelho, chave, autorização) | `SESSION_2026-12-26_CTO_REVIEW_014_B_2_R1.md`; matriz em `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -78,7 +78,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão do CTO da 014-B.2-R1; depois, validar com chave real em celular físico; push só com autorização do PO. A 3.3 não foi
+Validação física da 014-B.2 com chave real, após autorização do PO (matriz em `LAST_SESSION.md`); push só com autorização do PO. A 3.3 não foi
 iniciada.
 
 ## Mapa de documentos
