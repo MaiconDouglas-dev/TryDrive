@@ -7,7 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/address_entry_controller.dart';
 import '../domain/stop_review.dart';
 import 'entry_messages.dart';
-import 'location_picker_screen.dart';
+import 'map_surface.dart';
 
 /// O que a pessoa decidiu no painel de uma linha. Quem executa é a tela, depois que o painel fecha.
 sealed class LineChoice {

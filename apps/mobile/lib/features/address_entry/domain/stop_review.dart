@@ -136,6 +136,7 @@ final class PlacePoint extends LineDecision {
   bool appliedTo(LineResponse? line) {
     final location = line?.geo?.location;
     return line != null &&
+        line.lineNo == lineNo &&
         isActive(line) &&
         line.geo?.status == GeoStatus.manual &&
         location?.source == LocationSource.manual &&

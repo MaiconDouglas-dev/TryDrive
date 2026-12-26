@@ -11,6 +11,7 @@ import 'package:delivery_intelligence/features/address_entry/domain/delivery_poi
 import 'package:delivery_intelligence/features/address_entry/domain/stop_review.dart';
 import 'package:delivery_intelligence/features/address_entry/presentation/line_review_sheet.dart';
 import 'package:delivery_intelligence/features/address_entry/presentation/location_picker_screen.dart';
+import 'package:delivery_intelligence/features/address_entry/presentation/map_surface.dart';
 import 'package:delivery_intelligence/features/routes/application/home_providers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +32,9 @@ void main() {
   /// O que a próxima marcação no seletor de teste indica.
   late (double, double) next;
 
+  /// O mapa de teste some.
+  late VoidCallback loseMap;
+
   setUp(() {
     backend = FakeDeliveryBackend();
     centers = [];
@@ -42,8 +46,10 @@ void main() {
     required DeliveryPoint? center,
     required DeliveryPoint? picked,
     required void Function(double lat, double lng) onPicked,
+    required VoidCallback onLost,
   }) {
     centers.add(center);
+    loseMap = onLost;
     return Center(
       child: TextButton(onPressed: () => onPicked(next.$1, next.$2), child: const Text('marcar')),
     );
@@ -165,6 +171,20 @@ void main() {
     });
   });
 
+  testWidgets('duas entregas ativas no mesmo ponto manual: a decisão da segunda não reconhece a primeira', (
+    tester,
+  ) async {
+    await review(tester);
+    await place(tester, 'Rua A, 1');
+    await place(tester, 'Rua B, 2');
+    final (first, second) = (line(tester, 1), line(tester, 2));
+    expect(first.geo!.location!.lat, second.geo!.location!.lat);
+    expect(first.geo!.location!.lng, second.geo!.location!.lng);
+    final decision = PlacePoint(2, DeliveryPoint.tryFrom(next.$1, next.$2)!);
+    expect(decision.appliedTo(second), isTrue);
+    expect(decision.appliedTo(first), isFalse);
+  });
+
   testWidgets('sem mapa configurado, nenhuma ação aparece e a linha localizada abre a correção', (tester) async {
     backend.finalGeo = (no) => no == 1 ? 'NOT_FOUND' : 'LOCATED';
     await review(tester, withMap: false);
@@ -218,6 +238,23 @@ void main() {
     // A correção pelo texto continua disponível.
     await tapOn(tester, find.text('Rua B, 2'));
     expect(find.text('Corrigir endereço'), findsOneWidget);
+  });
+
+  testWidgets('selecionar, perder o mapa e recuperar: só uma nova escolha habilita o envio', (tester) async {
+    await review(tester);
+    await openPicker(tester, 'Rua B, 2');
+    FilledButton use() => tester.widget(find.widgetWithText(FilledButton, 'Usar este ponto'));
+    await tapOn(tester, find.text('marcar'));
+    expect(use().onPressed, isNotNull);
+    loseMap();
+    await settle(tester);
+    expect(use().onPressed, isNull);
+    expect(find.textContaining('Toque no lugar da entrega'), findsOneWidget);
+    expect(puts(), isEmpty);
+    next = (-23.6, -46.7);
+    await tapOn(tester, find.text('marcar'));
+    await tapOn(tester, find.text('Usar este ponto'));
+    expect(body(puts().single), containsPair('lat', -23.6));
   });
 
   testWidgets('coordenada inválida do mapa não vira escolha', (tester) async {
@@ -381,7 +418,9 @@ void main() {
         return null;
       };
       await place(tester, 'Rua B, 2');
-      expect(state(tester).decisionNotice, DecisionNotice.saved);
+      expect(state(tester).decisionNotice, DecisionNotice.pointRecovered);
+      expect(find.text('Ponto recuperado. Confira o acesso pela rua.'), findsOneWidget);
+      expect(find.textContaining('um pouco longe da rua'), findsNothing, reason: 'o aviso não é inventado');
       expect(line(tester, 2).geo!.status, GeoStatus.manual);
       expect(puts(), hasLength(1));
     });

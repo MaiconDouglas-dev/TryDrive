@@ -116,6 +116,9 @@ enum DecisionNotice {
   /// falhou. A versão do lote impede que ele e um novo pedido valham juntos.
   pointUnconfirmed,
 
+  /// O ponto do mapa está em vigor, mas a resposta com o aviso de distância se perdeu: falta conferir o acesso.
+  pointRecovered,
+
   /// A lista mudou enquanto a pessoa escolhia o ponto: nada foi enviado.
   pointOutdated,
 
@@ -868,6 +871,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     );
   }
 
+  /// O último local cuja resposta chegou, com ou sem aviso de distância.
+  LineDecision? _answered;
+
   /// Grava um local e guarda o aviso de distância junto do ponto que o causou.
   Future<void> _locate(LineDecision choice, Future<LocationResponse> Function(BatchResponse batch) send) async {
     final epoch = _epoch;
@@ -875,6 +881,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     await _decide(choice, (batch) async {
       final located = await send(batch);
       if (epoch == _epoch) {
+        _answered = choice;
         final flagged = located.warnings?.contains('SNAP_FLAG') ?? false;
         state = state.copyWith(
           snapFlags: {...state.snapFlags, lineNo: choice}..removeWhere((n, _) => n == lineNo && !flagged),
@@ -1117,6 +1124,8 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       clearDecision: true,
       decisionNotice: switch (state.decision) {
         null => null,
+        final PlacePoint d when d.appliedTo(freshLines[d.lineNo]) && !identical(d, _answered) =>
+          DecisionNotice.pointRecovered,
         final d when d.appliedTo(freshLines[d.lineNo]) => DecisionNotice.saved,
         PlacePoint() when fresh.version == state.batch?.version => DecisionNotice.pointUnconfirmed,
         _ => DecisionNotice.notSaved,

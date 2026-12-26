@@ -23,6 +23,7 @@ dependencies:
   shared_preferences: ^2.5.6
   share_plus: ^13.3.1
   camera: ^0.12.2
+  maplibre_gl: 0.28.1
 
 dev_dependencies:
   flutter_test:

@@ -15,6 +15,7 @@ import '../domain/stop_review.dart';
 import 'entry_messages.dart';
 import 'line_review_sheet.dart';
 import 'location_picker_screen.dart';
+import 'map_surface.dart';
 
 /// Conferência: prévia local → verificação no servidor → resultado por linha → confirmação explícita.
 /// Voltar não apaga nada (o rascunho fica em memória); descartar pede confirmação.

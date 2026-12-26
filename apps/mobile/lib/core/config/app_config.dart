@@ -17,7 +17,9 @@ class AppConfig {
     this.sendTimeout = const Duration(seconds: 20),
     this.googleServerClientId,
     this.appleSignInEnabled = false,
-  }) {
+    this.mapApiKey,
+    Uri? mapBaseUrl,
+  }) : mapBaseUrl = mapBaseUrl ?? Uri.parse('https://tiles.stadiamaps.com') {
     _validate();
   }
 
@@ -31,11 +33,15 @@ class AppConfig {
     }
     const google = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
     const apple = bool.fromEnvironment('APPLE_SIGN_IN');
+    const mapKey = String.fromEnvironment('STADIA_API_KEY');
+    const mapUrl = String.fromEnvironment('MAP_BASE_URL');
     return AppConfig(
       environment: environment,
       apiBaseUrl: Uri.parse(url),
       googleServerClientId: google.isEmpty ? null : google,
       appleSignInEnabled: apple,
+      mapApiKey: mapKey.isEmpty ? null : mapKey,
+      mapBaseUrl: mapUrl.isEmpty ? null : Uri.parse(mapUrl),
     );
   }
 
@@ -54,12 +60,29 @@ class AppConfig {
   /// Sign in with Apple só com a capability configurada na conta Apple Developer (pendência do PO). Sem isso, oculto.
   final bool appleSignInEnabled;
 
+  /// Chave de desenvolvimento do mapa de fundo, de um arquivo local ignorado pelo Git (`config/map.local.json`). Fica
+  /// dentro do app e pode ser extraída: use uma chave só de testes. Sem ela, "Ajustar no mapa" não aparece. O plano
+  /// gratuito só cobre desenvolvimento e teste; por isso é recusada fora de `dev`.
+  final String? mapApiKey;
+
+  /// Provedor do mapa. Em `dev`, também um servidor local que imita o provedor nos testes.
+  final Uri mapBaseUrl;
+
   bool get isProduction => environment == AppEnvironment.prod;
 
   /// Ferramentas de desenvolvimento (diagnóstico, catálogo de componentes): só em dev e nunca num build de release.
   bool get devToolsEnabled => environment == AppEnvironment.dev && !kReleaseMode;
 
   void _validate() {
+    if (mapApiKey != null && environment != AppEnvironment.dev) {
+      throw StateError('STADIA_API_KEY só é aceita em dev: o plano gratuito não cobre uso comercial.');
+    }
+    final localMap =
+        environment == AppEnvironment.dev && mapBaseUrl.scheme == 'http' && localHosts.contains(mapBaseUrl.host);
+    final stadia = mapBaseUrl.scheme == 'https' && mapBaseUrl.host == 'tiles.stadiamaps.com';
+    if (!(stadia || localMap) || mapBaseUrl.userInfo.isNotEmpty || mapBaseUrl.hasQuery) {
+      throw StateError('MAP_BASE_URL precisa ser a da Stadia Maps ou um servidor local em dev.');
+    }
     if (!apiBaseUrl.hasScheme || apiBaseUrl.host.isEmpty) {
       throw StateError('API_BASE_URL precisa ser uma URL absoluta.');
     }
