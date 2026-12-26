@@ -14,6 +14,7 @@ import '../domain/address_input.dart';
 import '../domain/stop_review.dart';
 import 'entry_messages.dart';
 import 'line_review_sheet.dart';
+import 'location_picker_screen.dart';
 
 /// Conferência: prévia local → verificação no servidor → resultado por linha → confirmação explícita.
 /// Voltar não apaga nada (o rascunho fica em memória); descartar pede confirmação.
@@ -213,7 +214,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     lines,
     onTap: (line) {
       final pending = needsTextReview(line) || needsLocation(line);
-      if (pending && state.canDecide) {
+      // Com mapa disponível, a linha já localizada também abre o painel, para ajustar o ponto.
+      final adjustable = ref.read(mapSurfaceProvider) != null && canAdjustLocation(line);
+      if ((pending || adjustable) && state.canDecide) {
         return () => _resolveLine(state.batch!.id!, line);
       }
       // Corrigir ou tirar uma linha no próprio lote (sem criar outro lote).
@@ -238,12 +241,29 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         await entry.acceptLine(lineNo);
       case LineLocated(:final candidate):
         await entry.chooseCandidate(lineNo, candidate);
+      case LineAdjust():
+        await _adjustPoint(batchId, lineNo);
       case LineRetryLocate():
         await entry.retryGeocoding();
       case LineRemoved():
         await entry.correctLine(lineNo, '');
       case LineEdit():
         await _correctLine(context, entry, ref.read(addressEntryProvider), line);
+    }
+  }
+
+  Future<void> _adjustPoint(String batchId, int lineNo) async {
+    final entry = ref.read(addressEntryProvider.notifier);
+    final surface = ref.read(mapSurfaceProvider);
+    final request = entry.startPoint(lineNo);
+    if (surface == null || request == null) {
+      return;
+    }
+    final point = await Navigator.of(context).push(
+      LocationPickerScreen.route(context, LocationPickerScreen(surface: surface, batchId: batchId, line: request.line)),
+    );
+    if (mounted && point != null) {
+      await entry.placePoint(request, point);
     }
   }
 
@@ -822,7 +842,8 @@ bool _decided(LineResponse line) =>
     (line.resolution == LineResponseResolution.accepted ||
         line.groupConfirmed == true ||
         line.standalone == true ||
-        line.geo?.location?.source == LocationSource.candidate);
+        line.geo?.location?.source == LocationSource.candidate ||
+        line.geo?.location?.source == LocationSource.manual);
 
 /// Resultado por linha: o que o servidor reconheceu, onde localizou e o que falta. Só números e textos fixos vêm do
 /// servidor; o endereço mostrado é o do próprio usuário. As linhas retiradas ficam no fim, só para leitura.

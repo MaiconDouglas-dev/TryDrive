@@ -502,7 +502,7 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | Suíte | Última execução | Comando |
 |---|---|---|
 | **Backend** | 287 unitários e 225 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 570 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **App** | 595 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
 <sub>Execução local de 26/12/2026, com a US-1220 no app; o servidor não mudou desde a ADR-0011.</sub>
 
@@ -567,7 +567,7 @@ Regras completas em [`CLAUDE.md`](CLAUDE.md) · Ferramentas de IA em [MCPs](docs
 | **App** | [Guia](apps/mobile/README.md) · [Design system](docs/architecture/DESIGN_SYSTEM.md) · [Plano mobile](docs/architecture/MOBILE_IMPLEMENTATION_PLAN.md) |
 | **API** | [Contratos](docs/api/API_CONTRACTS.md) · [OpenAPI](docs/api/openapi.json) |
 | **Segurança** | [Ameaças](docs/security/THREAT_MODEL.md) · [Privacidade](docs/security/PRIVACY_BY_DESIGN.md) · [LGPD](docs/security/LGPD_REQUIREMENTS.md) |
-| **Pesquisa** | [Endereços](docs/research/ADDRESS_PARSING.md) · [Geocodificação](docs/research/GEOCODING_RESEARCH.md) · [Ambiente](docs/research/ENVIRONMENT_AUDIT.md) |
+| **Pesquisa** | [Endereços](docs/research/ADDRESS_PARSING.md) · [Geocodificação](docs/research/GEOCODING_RESEARCH.md) · [Provedores de mapa](docs/research/MAP_PROVIDERS.md) · [Ambiente](docs/research/ENVIRONMENT_AUDIT.md) |
 | **Continuidade** | [Contexto do projeto](docs/handoff/PROJECT_CONTEXT.md) · [Última sessão](docs/handoff/LAST_SESSION.md) · [Fase 1](docs/handoff/PHASE1_REVIEW.md) · [Fase 2](docs/handoff/PHASE2_REVIEW.md) |
 
 <details>

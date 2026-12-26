@@ -19,6 +19,7 @@ import 'package:delivery_intelligence/features/address_entry/data/commit_attempt
 import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/correction_match.dart';
+import 'package:delivery_intelligence/features/address_entry/domain/delivery_point.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/stop_review.dart';
 import 'package:delivery_intelligence/features/auth/data/auth_repository.dart';
 import 'package:delivery_intelligence/features/routes/data/routes_repository.dart';
@@ -407,6 +408,46 @@ void main() {
     line = (await a.get(id)).lines!.single;
     expect(line.resolution, LineResponseResolution.fixed);
     expect(sameAddress(free, line.fields), isTrue);
+  });
+
+  // CTO REVIEW 014-B.1. Também usa o motor de rotas local.
+  test('014-B.1: ponto manual na segunda linha, versão antiga e ponto fora da área', () async {
+    final token = await sharedToken();
+    final imports = ImportsRepository(DeliveryApi(bare()..options.headers['Authorization'] = 'Bearer $token'));
+    var batch = await imports.create(
+      'Avenida Paulista, 1578, São Paulo - SP, 01310-200\nAvenida Paulista, 1912, São Paulo - SP, 01310-200',
+    );
+    final id = batch.id!;
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (isLocating(batch) && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      batch = await imports.get(id);
+    }
+    final before = batch;
+    final location = lineOf(before, 2)!.geo!.location!;
+    // Vizinho do local encontrado, com mais casas do que o servidor guarda.
+    final point = DeliveryPoint.tryFrom(location.lat! + 0.00001251, location.lng! - 0.00001249)!;
+
+    final answer = await imports.placePoint(id, 2, point, version: before.version!);
+    expect(answer.location!.remembered, isFalse);
+    batch = await imports.get(id);
+    expect(batch.version, answer.location!.batchVersion);
+    expect(PlacePoint(2, point).appliedTo(lineOf(batch, 2)), isTrue);
+    expect(PlacePoint(1, point).appliedTo(lineOf(batch, 1)), isFalse);
+    expect(lineOf(batch, 1)!.toJson(), lineOf(before, 1)!.toJson(), reason: 'a primeira linha não muda');
+    expect(lineChanged(lineOf(before, 2), lineOf(batch, 2)), isFalse, reason: 'o endereço digitado fica');
+    expect(batch.readyToCommit, isTrue, reason: '${batch.blockers}');
+
+    await expectLater(
+      imports.placePoint(id, 2, point, version: before.version!),
+      throwsA(isA<ConflictFailure>().having((f) => f.code, 'code', 'VERSION_CONFLICT')),
+    );
+    // Latitude e longitude trocadas caem fora da área atendida.
+    await expectLater(
+      imports.placePoint(id, 2, DeliveryPoint.tryFrom(point.lng, point.lat)!, version: batch.version!),
+      throwsA(isA<RuleViolationFailure>().having((f) => f.code, 'code', 'OUTSIDE_COVERAGE')),
+    );
+    expect((await imports.get(id)).version, batch.version, reason: 'recusa não grava');
   });
 
   // CTO REVIEW 014-A. A escolha de local usa o motor de rotas (OSRM) local; sem ele o servidor responde 503.

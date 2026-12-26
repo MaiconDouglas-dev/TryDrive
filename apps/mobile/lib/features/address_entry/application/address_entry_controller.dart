@@ -14,6 +14,7 @@ import '../data/imports_repository.dart';
 import '../domain/address_input.dart';
 import '../domain/commit_attempt.dart';
 import '../domain/correction_match.dart';
+import '../domain/delivery_point.dart';
 import '../domain/stop_review.dart';
 
 /// Etapa da entrada de endereços.
@@ -111,6 +112,13 @@ enum DecisionNotice {
   /// O servidor mostra que a decisão não foi gravada. Nada é reenviado sozinho.
   notSaved,
 
+  /// O ponto do mapa ficou sem resposta e a lista ainda está como antes. O pedido pode chegar depois: não é prova de que
+  /// falhou. A versão do lote impede que ele e um novo pedido valham juntos.
+  pointUnconfirmed,
+
+  /// A lista mudou enquanto a pessoa escolhia o ponto: nada foi enviado.
+  pointOutdated,
+
   /// As encomendas do grupo mudaram durante a decisão: ela parou, e o que já foi gravado fica.
   groupChanged,
 
@@ -128,6 +136,17 @@ enum DecisionNotice {
 
   /// Voltou a lista que estava em conferência quando apareceu uma confirmação anterior sem resultado.
   heldDraft,
+}
+
+/// O que estava na tela quando a pessoa abriu o mapa. O ponto só vale para exatamente isto.
+class PointRequest {
+  const PointRequest._({required this.epoch, required this.batchId, required this.version, required this.line});
+
+  /// Conta, sessão e rascunho em que o pedido nasceu.
+  final int epoch;
+  final String batchId;
+  final int version;
+  final LineResponse line;
 }
 
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
@@ -256,7 +275,7 @@ class AddressEntryState {
 
   /// Escolhas de local que o servidor aceitou com o aviso `SNAP_FLAG` (longe da rua), por linha. O aviso é do ponto
   /// escolhido: vale só enquanto ele for o local da linha ([snapFlagged]).
-  final Map<int, ChooseCandidate> snapFlags;
+  final Map<int, LineDecision> snapFlags;
   final CommitOutcome? outcome;
 
   /// Abrindo: ainda lendo se há confirmação sem resultado guardada no aparelho. Nada muda até saber.
@@ -351,7 +370,7 @@ class AddressEntryState {
     bool clearDecision = false,
     DecisionNotice? decisionNotice,
     bool clearNotice = false,
-    Map<int, ChooseCandidate>? snapFlags,
+    Map<int, LineDecision>? snapFlags,
     CommitOutcome? outcome,
     bool clearOutcome = false,
     bool? restoring,
@@ -815,10 +834,46 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     if (!state.canDecide || line == null || !needsLocation(line) || rank == null || offered != true) {
       return;
     }
+    await _locate(
+      ChooseCandidate(lineNo, candidate),
+      (batch) => _imports.chooseCandidate(batch.id!, lineNo, rank, version: batch.version),
+    );
+  }
+
+  /// Guarda o que a pessoa está vendo antes de abrir o mapa. Null: esta linha não pode ser ajustada agora.
+  PointRequest? startPoint(int lineNo) {
+    final batch = state.batch;
+    final line = lineOf(batch, lineNo);
+    final version = batch?.version;
+    return state.canDecide && line != null && version != null && canAdjustLocation(line)
+        ? PointRequest._(epoch: _epoch, batchId: batch!.id!, version: version, line: line)
+        : null;
+  }
+
+  /// Usa [point] como local da linha de [request]. Se a conta ou o rascunho mudou, o ponto é ignorado; se a lista mudou,
+  /// nada é enviado e a pessoa confere de novo.
+  Future<void> placePoint(PointRequest request, DeliveryPoint point) async {
+    if (request.epoch != _epoch || request.batchId != state.batch?.id || !state.canDecide) {
+      return;
+    }
+    final lineNo = request.line.lineNo!;
+    final line = lineOf(state.batch, lineNo);
+    if (request.version != state.batch!.version || line == null || !canAdjustLocation(line)) {
+      state = state.copyWith(reviewAgain: true, decisionNotice: DecisionNotice.pointOutdated);
+      return;
+    }
+    await _locate(
+      PlacePoint(lineNo, point),
+      (batch) => _imports.placePoint(request.batchId, lineNo, point, version: request.version),
+    );
+  }
+
+  /// Grava um local e guarda o aviso de distância junto do ponto que o causou.
+  Future<void> _locate(LineDecision choice, Future<LocationResponse> Function(BatchResponse batch) send) async {
     final epoch = _epoch;
-    final choice = ChooseCandidate(lineNo, candidate);
+    final lineNo = choice.lineNo;
     await _decide(choice, (batch) async {
-      final located = await _imports.chooseCandidate(batch.id!, lineNo, rank, version: batch.version);
+      final located = await send(batch);
       if (epoch == _epoch) {
         final flagged = located.warnings?.contains('SNAP_FLAG') ?? false;
         state = state.copyWith(
@@ -1062,7 +1117,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       clearDecision: true,
       decisionNotice: switch (state.decision) {
         null => null,
-        final d => d.appliedTo(freshLines[d.lineNo]) ? DecisionNotice.saved : DecisionNotice.notSaved,
+        final d when d.appliedTo(freshLines[d.lineNo]) => DecisionNotice.saved,
+        PlacePoint() when fresh.version == state.batch?.version => DecisionNotice.pointUnconfirmed,
+        _ => DecisionNotice.notSaved,
       },
     );
     _applyBatch(fresh);
