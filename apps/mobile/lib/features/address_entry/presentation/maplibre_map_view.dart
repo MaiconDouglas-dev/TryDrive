@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math' show Point;
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart' show PlatformException, Uint8List;
+import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/services.dart' show Uint8List;
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design/design.dart';
 import '../data/map_source.dart';
+import '../domain/delivery_point.dart';
 import 'map_surface.dart';
 
 /// O mapa nativo (MapLibre, ADR-0006). Sem localização do aparelho: nenhuma permissão é pedida.
@@ -28,92 +30,109 @@ class MapLibreMapView extends StatefulWidget {
 class _MapLibreMapViewState extends State<MapLibreMapView> {
   static const _pin = 'ponto';
 
-  bool _authorized = false;
+  /// O mapa nasce sem nada remoto; o estilo do provedor só entra depois de o filtro da chave estar no lugar.
+  static const _blank = '{"version":8,"sources":{},"layers":[]}';
+
+  /// Os cabeçalhos do SDK valem para o processo inteiro. Só o último mapa que os pôs pode tirá-los.
+  static Object? _headersOwner;
+
   MapLibreMapController? _map;
-  Symbol? _marker;
-  bool _styled = false;
   bool _drawn = false;
-  int _tap = 0;
 
+  /// Muda a cada carga de estilo: o que foi pedido ao anterior não vale.
+  int _style = 0;
+
+  /// O estilo que já tem a imagem do pino.
+  int? _styled;
+
+  /// Muda a cada toque, troca de estilo e saída: o que um toque anterior concluir não vale.
+  int _turn = 0;
+
+  /// Os pinos entram e saem um por vez.
+  Future<void> _marking = Future.value();
+
+  Offset? _down;
+  int _fingers = 0;
+
+  /// Antes de o mapa ser desmontado, enquanto o SDK ainda atende.
   @override
-  void initState() {
-    super.initState();
-    unawaited(_authorize());
-  }
-
-  /// Antes de criar o mapa: o primeiro bloco já precisa sair autorizado.
-  Future<void> _authorize() async {
-    await setHttpHeaders(widget.spec.style.headers);
-    if (mounted) {
-      setState(() => _authorized = true);
+  void deactivate() {
+    _turn++;
+    _style++;
+    final map = _map;
+    if (map != null && identical(_headersOwner, this)) {
+      _headersOwner = null;
+      unawaited(_guard(() => map.setCustomHeaders(const {}, const [])));
     }
+    super.deactivate();
   }
 
-  @override
-  void didUpdateWidget(MapLibreMapView old) {
-    super.didUpdateWidget(old);
-    if (old.spec.picked != widget.spec.picked) {
-      unawaited(_guard(_mark));
-    }
-  }
-
-  /// O mapa pode ser desmontado ou refeito no meio de uma chamada; quem decide o estado é a tela, não este erro.
-  Future<void> _guard(Future<void> Function() action) async {
+  /// O mapa pode ser desmontado ou refeito no meio de uma chamada; quem decide o estado é a tela, não este erro. Falso se
+  /// falhou. Sem detalhe em log: a mensagem nativa pode trazer a região vista.
+  Future<bool> _guard(Future<void> Function() action) async {
     try {
       await action();
-    } on PlatformException {
-      // Sem detalhe em log: a mensagem nativa pode trazer a região vista.
+      return true;
+    } on Exception {
+      return false;
     }
   }
 
-  Future<void> _onStyle() => _guard(() async {
+  Future<void> _onCreated(MapLibreMapController map) async {
+    if (!mounted) {
+      return;
+    }
+    _map = map;
+    _headersOwner = this;
+    final style = widget.spec.style;
+    final loaded = await _guard(() async {
+      // Com filtro, e nunca `setHttpHeaders`: aquele manda a chave a qualquer endereço citado no estilo. O SDK confere o
+      // filtro a cada pedido, inclusive depois de um redirecionamento.
+      await map.setCustomHeaders(style.headers, ['^${RegExp.escape(style.origin.origin)}/']);
+      if (mounted) {
+        await map.setStyle(style.json);
+      }
+    });
+    if (!loaded && mounted) {
+      widget.spec.onFailed();
+    }
+  }
+
+  Future<void> _onStyle() async {
     final map = _map;
     if (map == null || !mounted) {
       return;
     }
+    _turn++;
+    final style = ++_style;
     if (_drawn) {
       _drawn = false;
       widget.spec.onReset();
     }
-    _marker = null;
     final colors = TdTheme.of(context).colors;
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final image = await _pinImage(colors.error, colors.surface, ratio);
-    await map.addImage(_pin, image, false, ratio);
-    await map.setSymbolIconAllowOverlap(true);
-    _styled = true;
-    await _mark();
-    await _checkDrawn();
-  });
-
-  Future<void> _mark() async {
-    final (map, point) = (_map, widget.spec.picked);
-    if (map == null || !_styled || !mounted) {
-      return;
-    }
-    final marker = _marker;
-    if (point == null) {
-      _marker = null;
-      if (marker != null) {
-        await map.removeSymbol(marker);
+    await _guard(() async {
+      final image = await _pinImage(colors.error, colors.surface, ratio);
+      if (style != _style) {
+        return;
       }
-      return;
-    }
-    final options = SymbolOptions(geometry: LatLng(point.lat, point.lng), iconImage: _pin, iconAnchor: 'bottom');
-    if (marker != null) {
-      await map.updateSymbol(marker, options);
-    } else {
-      _marker = await map.addSymbol(options);
-    }
+      await map.addImage(_pin, image, false, ratio);
+      await map.setSymbolIconAllowOverlap(true);
+      if (style == _style) {
+        _styled = style;
+        await _checkDrawn();
+      }
+    });
   }
 
   /// "Estilo carregado" não é mapa na tela: só está pronto quando há dados desenhados.
   Future<void> _checkDrawn() async {
-    final size = context.size;
-    if (_drawn || !_styled || size == null || !await _hasMap(Offset.zero & size)) {
+    final style = _style;
+    final size = mounted ? context.size : null;
+    if (_drawn || _styled != style || size == null || !await _hasMap(Offset.zero & size)) {
       return;
     }
-    if (mounted && !_drawn) {
+    if (mounted && !_drawn && style == _style) {
       _drawn = true;
       widget.spec.onReady();
     }
@@ -124,36 +143,80 @@ class _MapLibreMapViewState extends State<MapLibreMapView> {
     return found != null && found.isNotEmpty;
   }
 
-  Future<void> _onTap(Point<double> at, LatLng place) => _guard(() async {
-    final tap = ++_tap;
+  /// A escolha anterior acaba aqui, com o pino dela. Devolve a vez deste toque.
+  int _startTap() {
+    final turn = ++_turn;
+    widget.spec.onTapStart();
+    unawaited(_guard(() => _mark(null, turn)));
+    return turn;
+  }
+
+  Future<void> _onTap(Point<double> at, LatLng place) async {
+    if (!mounted) {
+      return;
+    }
+    final turn = _startTap();
+    MapTap result = const BlankTap();
+    final answered = await _guard(() async => result = await _resolve(at, place, turn));
+    if (mounted && turn == _turn) {
+      widget.spec.onTap(answered ? result : const BlankTap());
+    }
+  }
+
+  Future<MapTap> _resolve(Point<double> at, LatLng place, int turn) async {
     final zoom = _map?.cameraPosition?.zoom;
-    final MapTap result;
-    if (zoom != null && zoom < MapLibreMapView.minPickZoom) {
-      result = const TooFarTap();
-    } else if (!await _hasMap(Rect.fromCenter(center: Offset(at.x, at.y), width: 160, height: 160))) {
-      result = const BlankTap();
-    } else {
-      result = PointTap(place.latitude, place.longitude);
+    if (zoom == null || zoom.isNaN || zoom < MapLibreMapView.minPickZoom) {
+      return const TooFarTap();
     }
-    if (mounted && tap == _tap) {
-      widget.spec.onTap(result);
+    final point = DeliveryPoint.tryFrom(place.latitude, place.longitude);
+    if (point == null || !await _hasMap(Rect.fromCenter(center: Offset(at.x, at.y), width: 160, height: 160))) {
+      return const BlankTap();
     }
-  });
+    await _mark(point, turn);
+    return PointTap(point.lat, point.lng);
+  }
+
+  /// Deixa só o pino de [point], ou nenhum, se [turn] ainda valer quando chegar a sua vez.
+  Future<void> _mark(DeliveryPoint? point, int turn) {
+    final done = _marking.then((_) async {
+      final map = _map;
+      if (map == null || turn != _turn) {
+        return;
+      }
+      if (map.symbols.isNotEmpty) {
+        await map.clearSymbols();
+      }
+      if (point != null && turn == _turn) {
+        await map.addSymbol(
+          SymbolOptions(geometry: LatLng(point.lat, point.lng), iconImage: _pin, iconAnchor: 'bottom'),
+        );
+      }
+    });
+    _marking = done.catchError((Object _) {}); // quem pediu recebe o erro por `done`; a fila segue
+    return done;
+  }
+
+  /// O SDK espera para saber se é toque duplo antes de avisar. A escolha anterior já não vale desde que o dedo saiu;
+  /// arrastar e aproximar não contam.
+  void _onUp(PointerUpEvent event) {
+    final down = _down;
+    _down = null;
+    if (down != null && _drawn && (event.position - down).distance <= kTouchSlop) {
+      _startTap();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!_authorized) {
-      return const SizedBox.shrink();
-    }
     final center = widget.spec.center;
     final from = center ?? servedArea;
-    return MapLibreMap(
-      styleString: widget.spec.style.json,
+    final map = MapLibreMap(
+      styleString: _blank,
       initialCameraPosition: CameraPosition(
         target: LatLng(from.lat, from.lng),
         zoom: center == null ? MapLibreMapView._areaZoom : MapLibreMapView._placeZoom,
       ),
-      onMapCreated: (map) => _map = map,
+      onMapCreated: (map) => unawaited(_onCreated(map)),
       onStyleLoadedCallback: () => unawaited(_onStyle()),
       onMapIdle: () => unawaited(_guard(_checkDrawn)),
       onMapClick: (at, place) => unawaited(_onTap(at, place)),
@@ -166,6 +229,21 @@ class _MapLibreMapViewState extends State<MapLibreMapView> {
       compassEnabled: false,
       panInertia: MediaQuery.disableAnimationsOf(context) ? PanInertia.none : PanInertia.normal,
       attributionButtonColor: TdTheme.of(context).colors.textPrimary,
+    );
+    return Listener(
+      // Um segundo dedo é gesto de zoom, não toque.
+      onPointerDown: (event) {
+        _down = _fingers++ == 0 ? event.position : null;
+      },
+      onPointerUp: (event) {
+        _fingers--;
+        _onUp(event);
+      },
+      onPointerCancel: (_) {
+        _fingers--;
+        _down = null;
+      },
+      child: map,
     );
   }
 

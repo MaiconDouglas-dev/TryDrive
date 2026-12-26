@@ -10,12 +10,11 @@ import '../domain/delivery_point.dart';
 import 'maplibre_map_view.dart';
 
 /// Desenha o mapa onde a pessoa escolhe o ponto. [center] só enquadra o mapa: não é uma escolha. [onPicked] é chamado
-/// apenas quando a pessoa indica um ponto, nunca pelo movimento da câmera. [onLost]: o mapa sumiu ou o
-/// último toque foi recusado, e a escolha anterior deixa de valer.
+/// apenas quando a pessoa indica um ponto, nunca pelo movimento da câmera. [onLost]: a escolha anterior deixa de valer,
+/// porque um novo toque começou ou o mapa sumiu.
 typedef MapSurfaceBuilder = Widget Function(
   BuildContext context, {
   required DeliveryPoint? center,
-  required DeliveryPoint? picked,
   required void Function(double lat, double lng) onPicked,
   required VoidCallback onLost,
 });
@@ -25,8 +24,8 @@ final mapSurfaceProvider = Provider<MapSurfaceBuilder?>((ref) {
   final source = ref.watch(mapSourceProvider);
   return source == null
       ? null
-      : (context, {required center, required picked, required onPicked, required onLost}) =>
-            MapSurface(source: source, center: center, picked: picked, onPicked: onPicked, onLost: onLost);
+      : (context, {required center, required onPicked, required onLost}) =>
+            MapSurface(source: source, center: center, onPicked: onPicked, onLost: onLost);
 });
 
 /// O que o mapa nativo recebe e avisa. Cada carregamento tem o seu: avisos de um mapa anterior são descartados.
@@ -34,15 +33,15 @@ class NativeMapSpec {
   const NativeMapSpec({
     required this.style,
     required this.center,
-    required this.picked,
     required this.onReady,
     required this.onReset,
+    required this.onFailed,
+    required this.onTapStart,
     required this.onTap,
   });
 
   final MapStyle style;
   final DeliveryPoint? center;
-  final DeliveryPoint? picked;
 
   /// Há mapa desenhado na tela.
   final VoidCallback onReady;
@@ -50,6 +49,13 @@ class NativeMapSpec {
   /// O mapa nativo foi refeito depois de pronto.
   final VoidCallback onReset;
 
+  /// O mapa nativo não pôde ser configurado.
+  final VoidCallback onFailed;
+
+  /// Um toque começou: a escolha anterior já não vale, mesmo que este não dê em nada.
+  final VoidCallback onTapStart;
+
+  /// Como o toque terminou. Um ponto só chega aqui com o pino já desenhado nele.
   final void Function(MapTap tap) onTap;
 }
 
@@ -86,7 +92,6 @@ class MapSurface extends ConsumerStatefulWidget {
   const MapSurface({
     required this.source,
     required this.center,
-    required this.picked,
     required this.onPicked,
     required this.onLost,
     super.key,
@@ -97,7 +102,6 @@ class MapSurface extends ConsumerStatefulWidget {
 
   final MapSource source;
   final DeliveryPoint? center;
-  final DeliveryPoint? picked;
   final void Function(double lat, double lng) onPicked;
   final VoidCallback onLost;
 
@@ -185,6 +189,16 @@ class _MapSurfaceState extends ConsumerState<MapSurface> {
     }
   }
 
+  /// A pessoa quis outro lugar: o ponto anterior não pode ser confirmado no lugar dele, nem enquanto o mapa responde.
+  void _onTapStart(int load) {
+    if (mounted && load == _load && _ready) {
+      if (_refused != null) {
+        setState(() => _refused = null);
+      }
+      widget.onLost();
+    }
+  }
+
   void _onTap(int load, MapTap tap) {
     if (!mounted || load != _load || !_ready) {
       return;
@@ -193,7 +207,6 @@ class _MapSurfaceState extends ConsumerState<MapSurface> {
     if (tap is PointTap) {
       widget.onPicked(tap.lat, tap.lng);
     } else {
-      // A pessoa quis outro lugar: o ponto anterior, talvez fora da tela, não pode ser confirmado no lugar dele.
       widget.onLost();
     }
   }
@@ -241,9 +254,10 @@ class _MapSurfaceState extends ConsumerState<MapSurface> {
                       NativeMapSpec(
                         style: style,
                         center: widget.center,
-                        picked: widget.picked,
                         onReady: () => _onReady(load),
                         onReset: () => _onReset(load),
+                        onFailed: () => _fail(load, MapFailure.unavailable),
+                        onTapStart: () => _onTapStart(load),
                         onTap: (tap) => _onTap(load, tap),
                       ),
                     ),

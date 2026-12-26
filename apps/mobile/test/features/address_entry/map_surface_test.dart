@@ -16,7 +16,12 @@ import '../../support/design_harness.dart';
 import '../../support/fake_adapter.dart';
 
 /// CTO REVIEW 014-B.2: provedor e estados do mapa, sem internet e sem chave. O mapa nativo é substituído por um dublê.
-const _style = MapStyle(json: '{}', layers: ['ruas'], headers: {});
+final _style = MapStyle(
+  json: '{}',
+  layers: const ['ruas'],
+  headers: const {},
+  origin: Uri.parse('https://tiles.stadiamaps.com'),
+);
 
 class _Source implements MapSource {
   final loads = <({bool dark, DeliveryPoint around, Completer<MapStyle> answer})>[];
@@ -128,7 +133,6 @@ void main() {
             child: MapSurface(
               source: source,
               center: center,
-              picked: null,
               onPicked: (lat, lng) => picks.add((lat, lng)),
               onLost: () => lost++,
             ),

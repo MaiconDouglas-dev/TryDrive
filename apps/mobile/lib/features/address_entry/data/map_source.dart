@@ -20,7 +20,7 @@ enum MapFailure implements Exception {
 
 /// Um mapa pronto para desenhar.
 class MapStyle {
-  const MapStyle({required this.json, required this.layers, required this.headers});
+  const MapStyle({required this.json, required this.layers, required this.headers, required this.origin});
 
   /// Estilo em JSON. Nunca leva a chave.
   final String json;
@@ -30,6 +30,9 @@ class MapStyle {
 
   /// Autorização dos blocos. No cabeçalho, e não na URL, para a chave não aparecer nos logs do mapa nativo.
   final Map<String, String> headers;
+
+  /// Única origem que pode receber [headers]. O estilo pode citar outras.
+  final Uri origin;
 
   @override
   String toString() => 'MapStyle[***]';
@@ -76,8 +79,11 @@ class StadiaMapSource implements MapSource {
         _get('/styles/${dark ? 'alidade_smooth_dark' : 'alidade_smooth'}.json', ResponseType.plain),
         _get('/data/openmaptiles/$_probeZoom/$x/$y.pbf', ResponseType.bytes),
       ]);
-      final json = style.data! as String;
-      return MapStyle(json: json, layers: _dataLayers(json), headers: _headers);
+      final json = style.data;
+      if (json is! String) {
+        throw const FormatException('estilo vazio');
+      }
+      return MapStyle(json: json, layers: _dataLayers(json), headers: _headers, origin: base);
     } on DioException catch (e) {
       throw e.response != null ? MapFailure.unavailable : MapFailure.offline;
     } on FormatException {
@@ -87,7 +93,8 @@ class StadiaMapSource implements MapSource {
 
   Future<Response<Object?>> _get(String path, ResponseType type) => _dio.getUri(
     base.resolve(path),
-    options: Options(headers: _headers, responseType: type),
+    // Sem seguir redirecionamento: o destino poderia ser outro e receber a chave.
+    options: Options(headers: _headers, responseType: type, followRedirects: false),
   );
 
   static List<String> _dataLayers(String json) {

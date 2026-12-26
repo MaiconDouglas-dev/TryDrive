@@ -43,6 +43,13 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
     }
   }
 
+  /// Só o ponto que está em vigor agora: o toque no botão pode chegar antes de a tela mostrar que [shown] deixou de valer.
+  void _confirm(DeliveryPoint shown) {
+    if (identical(shown, _picked)) {
+      _close(shown);
+    }
+  }
+
   /// Onde o mapa abre: o local atual ou, sem ele, o primeiro candidato.
   DeliveryPoint? get _center {
     final geo = widget.line.geo;
@@ -93,11 +100,9 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                 child: widget.surface(
                   context,
                   center: _center,
-                  picked: picked,
                   onPicked: (lat, lng) {
-                    final point = DeliveryPoint.tryFrom(lat, lng);
-                    if (mounted && point != null) {
-                      setState(() => _picked = point);
+                    if (mounted) {
+                      setState(() => _picked = DeliveryPoint.tryFrom(lat, lng));
                     }
                   },
                   onLost: () {
@@ -112,7 +117,7 @@ class _LocationPickerScreenState extends ConsumerState<LocationPickerScreen> {
                 child: TdPrimaryButton(
                   label: l10n.adjustUse,
                   icon: Icons.place_outlined,
-                  onPressed: picked == null ? null : () => _close(picked),
+                  onPressed: picked == null ? null : () => _confirm(picked),
                 ),
               ),
               Padding(
