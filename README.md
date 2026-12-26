@@ -502,9 +502,9 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | Suíte | Última execução | Comando |
 |---|---|---|
 | **Backend** | 287 unitários e 225 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 610 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **App** | 627 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Execução local de 26/12/2026, com a 014-B.2 no app; o servidor não mudou desde a ADR-0011.</sub>
+<sub>Execução local de 26/12/2026, com a 014-B.2-R1 no app; o servidor não mudou desde a ADR-0011.</sub>
 
 | Workflow | Quando roda |
 |---|---|

@@ -83,6 +83,12 @@ primeira não mudou; arrastar e aproximar sem escolher; escolher; cancelar; toqu
 tentar de novo; crédito visível; claro e escuro; texto 200%; animação reduzida; leitor de tela. Anotar aparelho, sistema,
 tempo até o mapa ficar utilizável e créditos gastos no painel da Stadia.
 
+**Destino da chave do mapa** (chave fictícia, dois servidores dentro do aparelho; Android e iOS):
+
+```bash
+flutter test integration_test/map_key_scope_test.dart -d ID_DO_APARELHO
+```
+
 ## Testes e verificações
 
 ```bash

@@ -48,5 +48,7 @@ Starter); se guardar o ponto marcado é aceito; e a base legal para enviar IP e 
 - Restrição de chave por aplicativo móvel não é documentada: a chave instalada no celular deve ser tratada como extraível.
 - O estilo responde mesmo com chave inválida; só os blocos do mapa a recusam (401).
 - Chave no cabeçalho é documentada, mas sem dizer se vale para os blocos: **testar com a primeira chave real**.
+- No SDK, `setHttpHeaders` manda a chave a qualquer origem; o app usa `setCustomHeaders` com filtro (014-B.2-R1). No iOS, um
+  redirecionamento dentro do próprio provedor segue sem a chave: se a Stadia redirecionar blocos, eles falham no iOS.
 
 **Decisões do PO:** provedor, orçamento e autorização para criar a conta (A) ou baixar o recorte e hospedar (B).
