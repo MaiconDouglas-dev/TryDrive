@@ -15,12 +15,12 @@ void main() {
     CommitAttemptStore store() => PreferencesCommitAttemptStore(now: DateTime.now, preferences: prefs);
     await store().save('conta-a', attempt);
 
-    final loaded = (await store().load('conta-a'))!;
+    final loaded = (await store().load('conta-a') as PendingAttempt).attempt;
     expect(
       (loaded.key, loaded.batchId, loaded.routeId, loaded.version, loaded.policy),
       ('commit-1', 'lote', 'rota', 3, 'REJECT'),
     );
-    expect(await store().load('conta-b'), isNull);
+    expect(await store().load('conta-b'), isA<NoAttempt>());
     await store().remove('conta-a');
     expect(prefs.values, {'prefs.theme': 'light'});
   });
@@ -29,7 +29,38 @@ void main() {
     final store = InMemoryCommitAttemptStore();
     await store.save('conta-a', const CommitAttempt(key: 'commit-2', batchId: 'l', routeId: 'r', version: 1));
     await store.remove('conta-a', key: 'commit-1');
-    expect((await store.load('conta-a'))?.key, 'commit-2');
+    expect((await store.load('conta-a') as PendingAttempt).attempt.key, 'commit-2');
+  });
+
+  test('ausente, vencido, ilegível e erro de leitura são resultados diferentes; as outras contas não mudam', () async {
+    var now = DateTime.utc(2026, 12, 26);
+    final store = InMemoryCommitAttemptStore(now: () => now);
+    expect(await store.load('conta-a'), isA<NoAttempt>());
+
+    await store.save('conta-a', attempt);
+    final valid = store.records['conta-a']!;
+    for (final broken in [
+      '',
+      'não é json',
+      '[]',
+      valid.replaceFirst('"v":1', '"v":2'),
+      valid.replaceFirst('"version":3', '"version":"3"'),
+      valid.replaceFirst('2026-12-26', 'ontem'),
+    ]) {
+      store.records['conta-b'] = broken;
+      expect(await store.load('conta-b'), isA<UnreadableAttempt>(), reason: broken);
+      expect(store.records['conta-b'], broken, reason: 'fica guardado');
+    }
+
+    store.failReads = true;
+    await expectLater(store.load('conta-a'), throwsStateError);
+    store.failReads = false;
+
+    now = now.add(CommitAttemptStore.retention);
+    await store.load('conta-c');
+    expect(store.records.keys, ['conta-a', 'conta-b'], reason: 'abrir outra conta não apaga nada');
+    expect(await store.load('conta-a'), isA<NoAttempt>());
+    expect(store.records.keys, ['conta-b']);
   });
 
   test('a conta vem do access token; formato inesperado não identifica ninguém', () {

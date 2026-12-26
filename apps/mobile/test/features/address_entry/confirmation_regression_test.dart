@@ -807,6 +807,34 @@ void main() {
       '409 de versão': (_) async => problem(409, 'VERSION_CONFLICT'),
       '503 sem resultado': (_) async => problem(503, 'COMMIT_STATUS_UNKNOWN'),
       'resposta incompleta': (_) async => jsonBody(200, {'outcome': 'NOT_APPLIED'}),
+      'lote certo sem versão nem linhas': (_) async => jsonBody(200, {
+        'outcome': 'NOT_APPLIED',
+        'batch': {'id': 'batch-1'},
+      }),
+      'versão original ainda válida': (_) async => jsonBody(200, {
+        'outcome': 'NOT_APPLIED',
+        'batch': {...backend.batches['batch-1']!, 'version': 0},
+      }),
+      'versão avançada sem linhas': (_) async => jsonBody(200, {
+        'outcome': 'NOT_APPLIED',
+        'batch': {'id': 'batch-1', 'version': 1},
+      }),
+      'destino no envelope contradiz a negativa': (_) async => jsonBody(200, {
+        'outcome': 'NOT_APPLIED',
+        'committedRouteId': 'route-a',
+        'batch': {...backend.batches['batch-1']!, 'version': 1},
+      }),
+      'autoria própria com destino divergente': (_) async {
+        if (!backend.routes.any((r) => r['id'] == 'route-b')) {
+          addRoute('route-b', 'Rota B');
+        }
+        return jsonBody(200, {
+          'outcome': 'COMMITTED',
+          'attempt': 'OWN',
+          'committedRouteId': 'route-b',
+          'batch': {...backend.batches['batch-1']!, 'version': 1, 'committedRouteId': 'route-b'},
+        });
+      },
       'outro lote': (_) async => jsonBody(200, {
         'outcome': 'NOT_APPLIED',
         'batch': {'id': 'batch-9', 'version': 1, 'lines': <Object?>[]},

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:delivery_intelligence/core/api/api_providers.dart';
 import 'package:delivery_intelligence/core/session/app_session.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart';
@@ -253,9 +254,156 @@ void main() {
     expect(state(tester).commitUncertain, isTrue);
   });
 
-  testWidgets('registro vencido ou ilegível é apagado ao abrir', (tester) async {
+  testWidgets('registro ilegível não libera outra confirmação após resposta perdida', (tester) async {
     await restartInDoubt(tester);
-    device.records['conta-x'] = 'não é json';
+    expect(backend.routes.single['parcels'], 2);
+    device.records['conta-t'] = '{"v":1,';
+    final server = await open(tester);
+    await addList(tester);
+    expect(commits(server), isEmpty, reason: 'registro ilegível não prova que a primeira tentativa falhou');
+    expect(backend.routes.single['parcels'], 2);
+    expect(state(tester).draftLocked, isTrue);
+  });
+
+  testWidgets('abrir B não apaga o registro de formato desconhecido de A', (tester) async {
+    await restartInDoubt(tester);
+    final data = jsonDecode(device.records['conta-t']!) as Map<String, dynamic>;
+    data['v'] = 99;
+    final otherVersion = jsonEncode(data);
+    device.records['conta-t'] = otherVersion;
+
+    await open(tester, account: 'conta-b');
+    expect(state(tester).draftLocked, isFalse);
+    expect(device.records['conta-t'], otherVersion);
+
+    await open(tester);
+    expect(state(tester).draftLocked, isTrue);
+  });
+
+  testWidgets('registro ilegível: a tela explica, e só o descarte confirmado libera', (tester) async {
+    await restartInDoubt(tester);
+    device.records['conta-t'] = 'não é json';
+    final server = await open(tester, size: const Size(320, 700), textScale: 2);
+    await tester.tap(find.text('Lista sem resposta'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('o app não consegue mais ler'), findsOneWidget);
+    expect(find.textContaining('não é json'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    Future<void> discard() async {
+      await tester.scrollUntilVisible(
+        find.text('Descartar esta pendência'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.ensureVisible(find.text('Descartar esta pendência'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descartar esta pendência'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('podem ficar duplicadas'), findsOneWidget);
+    }
+
+    await discard();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(state(tester).draftLocked, isTrue);
+
+    device.failWrites = true; // o aparelho não apagou: continua bloqueado
+    await discard();
+    await tester.tap(find.text('Descartar'));
+    await tester.pumpAndSettle();
+    expect(state(tester).draftLocked, isTrue);
+    expect(state(tester).decisionNotice, DecisionNotice.recordNotErased);
+
+    device.failWrites = false;
+    await discard();
+    await tester.tap(find.text('Descartar'));
+    await tester.pumpAndSettle();
+    expect(state(tester).draftLocked, isFalse);
+    expect(device.records, isEmpty);
+    expect(commits(server), isEmpty);
+    expect(recoveries(server), isEmpty, reason: 'sem os dados, não há o que perguntar');
+  });
+
+  testWidgets('leitura falhou ao abrir e o registro é ilegível: o rascunho novo fica guardado', (tester) async {
+    await restartInDoubt(tester);
+    device
+      ..records['conta-t'] = 'não é json'
+      ..failReads = true;
+    final server = await open(tester);
+    await addList(tester);
+    device.failReads = false;
+    unawaited(entry(tester).confirm(DateTime(2026, 12, 17)));
+    await tester.pumpAndSettle();
+    expect((state(tester).recordUnreadable, state(tester).text), (true, draft));
+    expect(commits(server), isEmpty);
+
+    unawaited(entry(tester).discardRecord());
+    await tester.pumpAndSettle();
+    expect((state(tester).confirmable, state(tester).text), (true, draft));
+  });
+
+  testWidgets('leitura falhou ao abrir: resolvida a dúvida, a lista nova volta para conferência', (tester) async {
+    await restartInDoubt(tester);
+    device.failReads = true;
+    final server = await open(tester);
+    await addList(tester);
+    device.failReads = false;
+    unawaited(entry(tester).confirm(DateTime(2026, 12, 17)));
+    await tester.pumpAndSettle();
+    expect(state(tester).restoredDoubt, isTrue);
+    unawaited(entry(tester).checkCommit());
+    await tester.pumpAndSettle();
+    expect(state(tester).phase, EntryPhase.done);
+
+    entry(tester).finish();
+    await tester.pumpAndSettle();
+    expect((state(tester).text, state(tester).target), (draft, null));
+    expect(state(tester).confirmable, isFalse, reason: 'pode ser a mesma lista: exige nova conferência');
+    await tester.tap(find.text('Endereços em conferência'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Se for a mesma que você acabou de conferir, descarte'), findsOneWidget);
+    expect(commits(server), isEmpty);
+  });
+
+  testWidgets('outro aparelho gravou em outra rota: mostra o destino, sem dar sucesso a esta tentativa', (
+    tester,
+  ) async {
+    await restartInDoubt(tester, neverArrived);
+    backend.routes.add({...backend.routes.single, 'id': 'route-b', 'name': 'Rota B'});
+    backend.batches['batch-1']!
+      ..['committedRouteId'] = 'route-b'
+      ..['version'] = 1;
+    await check(tester);
+    expect(state(tester).linkedRoute?.name, 'Rota B');
+    expect(state(tester).outcome, isNull);
+    expect(device.records, isEmpty);
+  });
+
+  testWidgets('resposta de recuperação que chega depois de trocar de conta não apaga nada', (tester) async {
+    await install(tester);
+    final session = container(tester).read(tokenStoreProvider);
+    backend.override = lostAnswer;
+    await addList(tester);
+    final hold = Completer<void>();
+    backend.override = (r) async {
+      if (r.path.endsWith('/commit-recovery')) {
+        await hold.future;
+      }
+      return null;
+    };
+    unawaited(entry(tester).checkCommit());
+    await tester.pump();
+    unawaited(session.start(SessionTokens(accessToken: testAccessToken('conta-b'), refreshToken: 'rb')));
+    await tester.pump();
+    hold.complete();
+    await settle(tester);
+    expect(device.records.keys, ['conta-t']);
+    expect(state(tester).draftLocked, isFalse);
+  });
+
+  testWidgets('registro vencido da própria conta segue a política de retenção atual', (tester) async {
+    await restartInDoubt(tester);
     now = now.add(CommitAttemptStore.retention);
     await open(tester);
     expect(state(tester).draftLocked, isFalse);

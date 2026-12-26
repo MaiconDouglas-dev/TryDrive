@@ -115,7 +115,7 @@ String? reasonMessage(AppLocalizations l10n, String reason) => switch (reason) {
 
 /// Por que o rascunho não pode mudar agora ([AddressEntryState.draftLocked]).
 String lockedMessage(AppLocalizations l10n, AddressEntryState state) =>
-    state.commitLocked ? l10n.entryLocked : l10n.entryDecisionLocked;
+    state.commitLocked || state.recordUnreadable ? l10n.entryLocked : l10n.entryDecisionLocked;
 
 String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (notice) {
   DecisionNotice.saved => l10n.reviewNoticeSaved,
@@ -124,6 +124,8 @@ String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (no
   DecisionNotice.commitNotApplied => l10n.entryCommitNotApplied,
   DecisionNotice.commitNotSent => l10n.entryCommitNotSent,
   DecisionNotice.commitNotStored => l10n.entryCommitNotStored,
+  DecisionNotice.recordNotErased => l10n.entryRecordNotErased,
+  DecisionNotice.heldDraft => l10n.entryHeldDraft,
 };
 
 String blockerMessage(AppLocalizations l10n, String code) => switch (code) {

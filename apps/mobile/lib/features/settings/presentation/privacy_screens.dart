@@ -186,13 +186,12 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   }
 
   /// Conta excluída: apaga também a identificação da lista sem resposta que ela deixou neste aparelho (US-1220).
-  Future<void> _forgetAccount() async {
-    final attempts = ref.read(commitAttemptStoreProvider);
+  Future<void> _forgetAccount(CommitAttemptStore attempts, String? account) async {
+    if (account == null) {
+      return;
+    }
     try {
-      final account = (await ref.read(tokenStoreProvider).read())?.tokens.accountId;
-      if (account != null) {
-        await attempts.remove(account);
-      }
+      await attempts.remove(account);
     } on Object {
       // Não impede sair da conta: o registro não tem endereço e vence sozinho.
     }
@@ -221,6 +220,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       _error = null;
     });
     final repository = ref.read(accountRepositoryProvider);
+    final attempts = ref.read(commitAttemptStoreProvider);
+    final tokens = ref.read(tokenStoreProvider);
+    // Antes do pedido: depois dele a sessão pode já ter terminado, e o registro ficaria sem dono.
+    final account = await tokens.read().then((s) => s?.tokens.accountId, onError: (_) => null);
     try {
       // Apple vinculada: código novo para o servidor revogar lá (TN3194). Sem ele, a exclusão segue mesmo assim.
       final methods = await repository.signInMethods();
@@ -237,7 +240,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         return;
       }
       final apple = AppleRevocationOutcome.fromJson(result.appleRevocation?.toJson());
-      await _forgetAccount();
+      await _forgetAccount(attempts, account);
       ref
           .read(accountClosureNoticeProvider.notifier)
           .set(

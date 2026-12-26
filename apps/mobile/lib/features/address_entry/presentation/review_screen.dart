@@ -96,7 +96,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   semanticLabel: l10n.reviewSearch,
                   onPressed: () => setState(() => _searching = true),
                 ),
-              if (state.hasDraft && state.phase != EntryPhase.done)
+              if (state.hasDraft && state.phase != EntryPhase.done && !state.recordUnreadable)
                 TdIconButton(
                   icon: Icons.delete_outline,
                   semanticLabel: l10n.homeDraftDiscard,
@@ -122,12 +122,14 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   excluding: searching,
                   child: ListView(
                     padding: const EdgeInsets.all(TdSpace.screen),
-                    children: switch (state.phase) {
-                      EntryPhase.editing || EntryPhase.submitting => _preview(context, ref, state),
-                      EntryPhase.verifying => _verifying(context, ref, state),
-                      EntryPhase.reviewed || EntryPhase.committing => _reviewed(context, ref, state),
-                      EntryPhase.done => _done(context, ref, state),
-                    },
+                    children: state.recordUnreadable
+                        ? _unreadable(context, ref, state)
+                        : switch (state.phase) {
+                            EntryPhase.editing || EntryPhase.submitting => _preview(context, ref, state),
+                            EntryPhase.verifying => _verifying(context, ref, state),
+                            EntryPhase.reviewed || EntryPhase.committing => _reviewed(context, ref, state),
+                            EntryPhase.done => _done(context, ref, state),
+                          },
                   ),
                 ),
               ),
@@ -172,7 +174,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       TdLoadingIndicator(label: l10n.reviewSaving),
       const SizedBox(height: TdSpace.md),
     ],
-    if (state.decisionNotice != null) ...[
+    if (state.decisionNotice != null && state.decisionNotice != DecisionNotice.heldDraft) ...[
       Semantics(
         liveRegion: true,
         child: state.decisionNotice == DecisionNotice.saved
@@ -426,7 +428,9 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
           const SizedBox(height: TdSpace.md),
         ],
         if (pending == null && state.reviewAgain && !empty) ...[
-          TdInlineMessage.warning(l10n.entryBatchChanged),
+          TdInlineMessage.warning(
+            state.decisionNotice == DecisionNotice.heldDraft ? l10n.entryHeldDraft : l10n.entryBatchChanged,
+          ),
           const SizedBox(height: TdSpace.sm),
           TdSecondaryButton(
             label: l10n.entryBatchReviewed,
@@ -495,6 +499,45 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
       ],
+    ];
+  }
+
+  /// Há uma confirmação anterior que o app não consegue ler: não dá para perguntar por ela, só ver as rotas e descartar.
+  List<Widget> _unreadable(BuildContext context, WidgetRef ref, AddressEntryState state) {
+    final l10n = AppLocalizations.of(context);
+    return [
+      Semantics(liveRegion: true, child: TdInlineMessage.warning(l10n.entryRecordUnreadable)),
+      const SizedBox(height: TdSpace.md),
+      if (state.decisionNotice == DecisionNotice.recordNotErased) ...[
+        TdInlineMessage.error(l10n.entryRecordNotErased),
+        const SizedBox(height: TdSpace.md),
+      ],
+      TdPrimaryButton(
+        label: l10n.entryRecordSeeRoutes,
+        icon: Icons.route_outlined,
+        onPressed: () {
+          ref.invalidate(todayRoutesProvider);
+          context.go(AppRoutes.home);
+        },
+      ),
+      const SizedBox(height: TdSpace.sm),
+      TdSecondaryButton(
+        label: l10n.entryRecordDiscard,
+        icon: Icons.delete_outline,
+        onPressed: () async {
+          final ok = await showTdConfirmDialog(
+            context,
+            title: l10n.entryRecordDiscardTitle,
+            message: l10n.entryRecordDiscardBody,
+            confirmLabel: l10n.entryDiscardConfirm,
+            cancelLabel: l10n.commonCancel,
+            destructive: true,
+          );
+          if (ok) {
+            await ref.read(addressEntryProvider.notifier).discardRecord();
+          }
+        },
+      ),
     ];
   }
 

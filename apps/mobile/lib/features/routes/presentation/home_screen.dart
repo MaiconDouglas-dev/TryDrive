@@ -44,7 +44,7 @@ class HomeScreen extends ConsumerWidget {
                 subtitle: MaterialLocalizations.of(context).formatFullDate(day),
               ),
               const SizedBox(height: TdSpace.xl),
-              if (draft.hasDraft && draft.phase != EntryPhase.done) ...[
+              if (draft.recordUnreadable || (draft.hasDraft && draft.phase != EntryPhase.done)) ...[
                 const _DraftCard(),
                 const SizedBox(height: TdSpace.xl),
               ],
@@ -219,6 +219,18 @@ class _DraftCard extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(addressEntryProvider);
     final count = state.batch?.lines?.length ?? state.preview.count;
+    if (state.recordUnreadable) {
+      return TdGroupedSection(
+        children: [
+          TdSettingsTile(
+            icon: Icons.pending_actions_outlined,
+            title: l10n.homeDoubtTitle,
+            subtitle: l10n.homeRecordUnreadableBody,
+            onTap: () => context.push(AppRoutes.entryReview),
+          ),
+        ],
+      );
+    }
     return TdGroupedSection(
       children: [
         TdSettingsTile(

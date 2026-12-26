@@ -11,6 +11,28 @@ final commitAttemptStoreProvider = Provider<CommitAttemptStore>(
   (ref) => PreferencesCommitAttemptStore(now: ref.watch(clockProvider)),
 );
 
+/// O que há guardado para a conta. Erro de leitura do aparelho não é um resultado: [CommitAttemptStore.load] lança.
+sealed class StoredAttempt {
+  const StoredAttempt();
+}
+
+/// Nada guardado, ou só um registro que venceu.
+class NoAttempt extends StoredAttempt {
+  const NoAttempt();
+}
+
+class PendingAttempt extends StoredAttempt {
+  const PendingAttempt(this.attempt);
+
+  final CommitAttempt attempt;
+}
+
+/// Há um registro, mas ele está corrompido ou num formato que esta versão não conhece. Não prova que o envio falhou:
+/// fica guardado até a pessoa descartar.
+class UnreadableAttempt extends StoredAttempt {
+  const UnreadableAttempt();
+}
+
 /// Confirmação enviada e ainda sem resultado, guardada no aparelho para sobreviver ao fechamento do app (US-1220).
 ///
 /// Um registro por conta, só com identificadores: nada de endereço, foto, token ou texto da lista. É gravado **antes** do
@@ -26,22 +48,25 @@ abstract class CommitAttemptStore {
   final DateTime Function() _now;
   Future<void> _queue = Future.value();
 
-  Future<Map<String, String>> readAll();
+  Future<String?> read(String account);
   Future<void> write(String account, String record);
   Future<void> erase(String account);
 
-  /// Tentativa pendente da [account]. Limpa os registros vencidos ou ilegíveis de qualquer conta.
-  Future<CommitAttempt?> load(String account) => _serial(() async {
-    CommitAttempt? pending;
-    for (final MapEntry(key: owner, value: record) in (await readAll()).entries) {
-      final attempt = _decode(record);
-      if (attempt == null) {
-        await erase(owner);
-      } else if (owner == account) {
-        pending = attempt;
-      }
+  /// O que há guardado para a [account]. Só apaga o registro vencido dela: os de outras contas nem são lidos.
+  Future<StoredAttempt> load(String account) => _serial(() async {
+    final record = await read(account);
+    if (record == null) {
+      return const NoAttempt();
     }
-    return pending;
+    final (attempt, savedAt) = _decode(record) ?? (null, null);
+    if (attempt == null || savedAt == null) {
+      return const UnreadableAttempt();
+    }
+    if (_now().difference(savedAt) >= retention) {
+      await erase(account);
+      return const NoAttempt();
+    }
+    return PendingAttempt(attempt);
   });
 
   /// Lança se não gravou: quem chama não pode enviar a confirmação.
@@ -62,29 +87,31 @@ abstract class CommitAttemptStore {
 
   /// Apaga o registro da [account]; com [key], só se ainda for o dessa tentativa.
   Future<void> remove(String account, {String? key}) => _serial(() async {
-    final record = (await readAll())[account];
-    if (record != null && (key == null || _decode(record)?.key == key)) {
+    final record = await read(account);
+    if (record != null && (key == null || _decode(record)?.$1.key == key)) {
       await erase(account);
     }
   });
 
-  CommitAttempt? _decode(String record) {
+  /// A tentativa e a hora em que foi guardada; null se o registro não puder ser entendido.
+  static (CommitAttempt, DateTime)? _decode(String record) {
     try {
-      if (jsonDecode(record)
-          case {
-            'v': _version,
-            'at': final String at,
-            'key': final String key,
-            'batch': final String batchId,
-            'route': final String routeId,
-            'version': final int version,
-            'policy': final String policy,
-          }
-          when _now().difference(DateTime.parse(at)) < retention) {
-        return CommitAttempt(key: key, batchId: batchId, routeId: routeId, version: version, policy: policy);
+      if (jsonDecode(record) case {
+        'v': _version,
+        'at': final String at,
+        'key': final String key,
+        'batch': final String batchId,
+        'route': final String routeId,
+        'version': final int version,
+        'policy': final String policy,
+      }) {
+        return (
+          CommitAttempt(key: key, batchId: batchId, routeId: routeId, version: version, policy: policy),
+          DateTime.parse(at),
+        );
       }
     } on FormatException {
-      // registro ilegível: sem os dados da tentativa não há o que recuperar
+      // corrompido
     }
     return null;
   }
@@ -107,10 +134,7 @@ class PreferencesCommitAttemptStore extends CommitAttemptStore {
   final SharedPreferencesAsync _preferences;
 
   @override
-  Future<Map<String, String>> readAll() async => {
-    for (final key in await _preferences.getKeys())
-      if (key.startsWith(_prefix)) key.substring(_prefix.length): await _preferences.getString(key) ?? '',
-  };
+  Future<String?> read(String account) => _preferences.getString('$_prefix$account');
 
   @override
   Future<void> write(String account, String record) => _preferences.setString('$_prefix$account', record);
@@ -128,7 +152,7 @@ class InMemoryCommitAttemptStore extends CommitAttemptStore {
   bool failWrites = false;
 
   @override
-  Future<Map<String, String>> readAll() async => failReads ? throw StateError('leitura indisponível') : {...records};
+  Future<String?> read(String account) async => failReads ? throw StateError('leitura indisponível') : records[account];
 
   @override
   Future<void> write(String account, String record) async =>

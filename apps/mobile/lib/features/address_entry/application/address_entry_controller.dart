@@ -122,6 +122,12 @@ enum DecisionNotice {
 
   /// Não deu para guardar a tentativa no aparelho: nada foi enviado (US-1220).
   commitNotStored,
+
+  /// O registro ilegível não pôde ser descartado: a entrada continua bloqueada.
+  recordNotErased,
+
+  /// Voltou a lista que estava em conferência quando apareceu uma confirmação anterior sem resultado.
+  heldDraft,
 }
 
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
@@ -191,6 +197,7 @@ class AddressEntryState {
     this.snapFlags = const {},
     this.outcome,
     this.restoring = false,
+    this.recordUnreadable = false,
   });
 
   /// Rascunho: uma linha por endereço. Fica só em memória.
@@ -255,6 +262,11 @@ class AddressEntryState {
   /// Abrindo: ainda lendo se há confirmação sem resultado guardada no aparelho. Nada muda até saber.
   final bool restoring;
 
+  /// Há uma confirmação anterior guardada que o app não consegue ler. Ela pode ter entrado numa rota, e não há dados
+  /// para perguntar ao servidor: tudo bloqueado até a pessoa descartar o registro
+  /// ([AddressEntryController.discardRecord]). O rascunho, se houver, fica.
+  final bool recordUnreadable;
+
   /// A dúvida veio de antes de o app abrir: há só os identificadores, sem as linhas.
   bool get restoredDoubt => attempt != null && batch?.lines == null;
 
@@ -270,7 +282,7 @@ class AddressEntryState {
   /// Lote, linhas, destino e intenção não podem mudar agora (CTO REVIEW 014-A-R1): o lote pode já estar numa rota, ou
   /// uma decisão foi pedida e o servidor ainda não mostrou o resultado. Só a consulta ao mesmo lote
   /// ([AddressEntryController.resyncBatch]) ou o descarte explícito liberam. Vale para toda entrada.
-  bool get draftLocked => commitLocked || decision != null || restoring;
+  bool get draftLocked => commitLocked || decision != null || restoring || recordUnreadable;
 
   /// O ponto atual da linha é o que o servidor avisou estar longe da rua?
   bool snapFlagged(LineResponse line) => snapFlags[line.lineNo]?.appliedTo(line) ?? false;
@@ -343,6 +355,7 @@ class AddressEntryState {
     CommitOutcome? outcome,
     bool clearOutcome = false,
     bool? restoring,
+    bool? recordUnreadable,
   }) => AddressEntryState(
     text: text ?? this.text,
     phase: phase ?? this.phase,
@@ -366,6 +379,7 @@ class AddressEntryState {
     snapFlags: clearBatch ? const {} : snapFlags ?? this.snapFlags,
     outcome: clearOutcome ? null : outcome ?? this.outcome,
     restoring: restoring ?? this.restoring,
+    recordUnreadable: recordUnreadable ?? this.recordUnreadable,
   );
 }
 
@@ -397,6 +411,9 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// Conta da sessão atual (dona da tentativa guardada).
   String? _account;
 
+  /// Lista em conferência posta de lado enquanto a confirmação anterior é resolvida. Volta em [discard].
+  AddressEntryState? _held;
+
   ImportsRepository get _imports => ref.read(importsRepositoryProvider);
   RoutesRepository get _routes => ref.read(routesRepositoryProvider);
   CommitAttemptStore get _attempts => ref.read(commitAttemptStoreProvider);
@@ -414,6 +431,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     });
     final epoch = ++_epoch;
     _account = null;
+    _held = null;
     Future.microtask(() => _restore(epoch));
     return const AddressEntryState(restoring: true);
   }
@@ -426,27 +444,31 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     if (epoch != _epoch) {
       return;
     }
-    CommitAttempt? pending;
+    StoredAttempt stored = const NoAttempt();
     try {
-      pending = await _pendingAttempt(epoch);
+      stored = await _storedAttempt(epoch);
     } on Object {
       // sem detalhe em log: o erro pode trazer conteúdo do armazenamento
     }
     if (epoch == _epoch) {
-      state = pending == null ? state.copyWith(restoring: false) : _doubt(pending);
+      state = switch (stored) {
+        NoAttempt() => state.copyWith(restoring: false),
+        UnreadableAttempt() => state.copyWith(restoring: false, recordUnreadable: true),
+        PendingAttempt(:final attempt) => _doubt(attempt),
+      };
     }
   }
 
   /// Lê a conta da sessão e a tentativa guardada dela. Lança se o armazenamento não responder.
-  Future<CommitAttempt?> _pendingAttempt(int epoch) async {
+  Future<StoredAttempt> _storedAttempt(int epoch) async {
     final tokens = ref.read(tokenStoreProvider);
     final attempts = _attempts;
     final account = (await tokens.read())?.tokens.accountId;
     if (epoch != _epoch) {
-      return null;
+      return const NoAttempt();
     }
     _account = account;
-    return account == null ? null : await attempts.load(account);
+    return account == null ? const NoAttempt() : await attempts.load(account);
   }
 
   static AddressEntryState _doubt(CommitAttempt pending) => AddressEntryState(
@@ -457,6 +479,26 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     commitUncertain: true,
     attempt: pending,
   );
+
+  /// A pessoa conferiu as rotas e descarta o registro ilegível. Só libera depois de ele ser apagado de fato.
+  Future<void> discardRecord() async {
+    final account = _account;
+    if (!state.recordUnreadable || account == null) {
+      return;
+    }
+    final epoch = _epoch;
+    var erased = true;
+    try {
+      await _attempts.remove(account);
+    } on Object {
+      erased = false;
+    }
+    if (epoch == _epoch) {
+      state = erased
+          ? state.copyWith(recordUnreadable: false, clearNotice: true)
+          : state.copyWith(decisionNotice: DecisionNotice.recordNotErased);
+    }
+  }
 
   /// A tentativa atual tem resultado (ou a pessoa a descartou): apaga o registro dela. Se apagar falhar, o pior caso é
   /// o app pedir uma conferência a mais ao abrir de novo.
@@ -562,7 +604,11 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   void discard() {
     _forgetAttempt();
     _invalidateBatch();
-    state = const AddressEntryState();
+    // A lista posta de lado pode ser a mesma que acabou de ser resolvida: destino e linhas pedem nova conferência.
+    state =
+        _held?.copyWith(clearTarget: true, reviewAgain: true, decisionNotice: DecisionNotice.heldDraft) ??
+        const AddressEntryState();
+    _held = null;
   }
 
   // ---- verificação no servidor ----
@@ -1163,14 +1209,21 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     final epoch = _epoch;
     state = state.copyWith(phase: EntryPhase.committing, clearFailure: true, clearNotice: true);
     try {
-      final pending = await _pendingAttempt(epoch);
+      final stored = await _storedAttempt(epoch);
       if (epoch != _epoch) {
         return;
       }
-      if (pending != null) {
-        // Só acontece se a leitura falhou ao abrir: a dúvida anterior vem primeiro, e nada novo é enviado.
-        state = _doubt(pending);
-        return;
+      // Só há registro aqui se a leitura falhou ao abrir: a dúvida anterior vem primeiro, e nada novo é enviado.
+      switch (stored) {
+        case NoAttempt():
+          break;
+        case UnreadableAttempt():
+          state = state.copyWith(phase: EntryPhase.reviewed, recordUnreadable: true);
+          return;
+        case PendingAttempt(:final attempt):
+          _held = state.copyWith(phase: EntryPhase.reviewed);
+          state = _doubt(attempt);
+          return;
       }
     } on Object {
       _notStored(epoch);
@@ -1356,19 +1409,18 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         return;
       }
       final fresh = decided.batch;
-      if (fresh?.id == attempt.batchId) {
-        if (decided.outcome == RecoveryResponseOutcome.committed && fresh!.committedRouteId != null) {
-          await _linked(fresh, epoch, own: decided.attempt == RecoveryResponseAttempt.own);
-          return;
-        }
-        if (decided.outcome == RecoveryResponseOutcome.notApplied && fresh!.committedRouteId == null) {
-          _forgetAttempt();
-          state = state.copyWith(commitUncertain: false, clearAttempt: true);
-          _reconcile(fresh);
-          state = state.copyWith(decisionNotice: DecisionNotice.commitNotApplied);
-          return;
-        }
+      if (provesCommitted(attempt, decided)) {
+        await _linked(fresh!, epoch, own: decided.attempt == RecoveryResponseAttempt.own);
+        return;
       }
+      if (provesNotApplied(attempt, decided)) {
+        _forgetAttempt();
+        state = state.copyWith(commitUncertain: false, clearAttempt: true);
+        _reconcile(fresh!);
+        state = state.copyWith(decisionNotice: DecisionNotice.commitNotApplied);
+        return;
+      }
+      // Resposta incompleta ou contraditória não prova nada: a tentativa continua guardada.
       state = state.copyWith(phase: EntryPhase.reviewed, sync: BatchSync.inSync, failure: cause);
     } on ApiFailure catch (failure) {
       if (!current()) {
