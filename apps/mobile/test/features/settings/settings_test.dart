@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:delivery_intelligence/features/address_entry/data/commit_attempt_store.dart';
 import 'package:delivery_intelligence/app/app_version.dart';
 import 'package:delivery_intelligence/app/router.dart';
 import 'package:delivery_intelligence/app/routes.dart';
@@ -458,6 +459,10 @@ void main() {
           }),
           store: store,
         );
+        final attempts = ProviderScope.containerOf(
+          tester.element(find.byType(Scaffold).first),
+        ).read(commitAttemptStoreProvider) as InMemoryCommitAttemptStore;
+        attempts.records.addAll({'conta-t': 'pendente', 'conta-b': 'de outra conta'});
         await _reveal(tester, find.byType(TextField));
         await tester.enterText(find.byType(TextField), 'EXCLUIR');
         await _reveal(tester, find.widgetWithText(OutlinedButton, 'Excluir minha conta'));
@@ -465,6 +470,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(TextButton, 'Excluir minha conta').last);
         await tester.pumpAndSettle();
+        expect(attempts.records.keys, isNot(contains('conta-t')), reason: 'US-1220');
         final request = _sent(adapter, 'POST', '/api/v1/account/deletion').single;
         expect((jsonDecode(request.data as String) as Map)['confirmation'], 'EXCLUIR');
         expect(await store.read(), isNull);

@@ -9,6 +9,7 @@ import '../../../core/api/generated/delivery_api.dart';
 import '../../../core/network/api_failure.dart';
 import '../../routes/application/home_providers.dart';
 import '../../routes/data/routes_repository.dart';
+import '../data/commit_attempt_store.dart';
 import '../data/imports_repository.dart';
 import '../domain/address_input.dart';
 import '../domain/commit_attempt.dart';
@@ -118,6 +119,9 @@ enum DecisionNotice {
 
   /// O servidor recusou a confirmação por sessão vencida (401): nada foi gravado, e só um novo toque envia de novo.
   commitNotSent,
+
+  /// Não deu para guardar a tentativa no aparelho: nada foi enviado (US-1220).
+  commitNotStored,
 }
 
 /// O lote em memória corresponde ao do servidor? (CTO REVIEW 012, A1)
@@ -186,6 +190,7 @@ class AddressEntryState {
     this.decisionNotice,
     this.snapFlags = const {},
     this.outcome,
+    this.restoring = false,
   });
 
   /// Rascunho: uma linha por endereço. Fica só em memória.
@@ -214,7 +219,8 @@ class AddressEntryState {
   /// disse em qual. Só [AddressEntryController.checkCommit] resolve.
   final bool commitUncertain;
 
-  /// Confirmação enviada por este aparelho e ainda sem resultado (ADR-0011). Só em memória: fechar o app a perde.
+  /// Confirmação enviada por este aparelho e ainda sem resultado (ADR-0011). Fica guardada no aparelho até o servidor
+  /// decidir ou a pessoa descartar ([CommitAttemptStore]).
   final CommitAttempt? attempt;
 
   /// O servidor informou que o lote já está nesta rota, sem que esta confirmação o tenha comprovado como sucesso.
@@ -246,6 +252,12 @@ class AddressEntryState {
   final Map<int, ChooseCandidate> snapFlags;
   final CommitOutcome? outcome;
 
+  /// Abrindo: ainda lendo se há confirmação sem resultado guardada no aparelho. Nada muda até saber.
+  final bool restoring;
+
+  /// A dúvida veio de antes de o app abrir: há só os identificadores, sem as linhas.
+  bool get restoredDoubt => attempt != null && batch?.lines == null;
+
   DraftPreview get preview => DraftPreview.of(text);
   bool get hasDraft => text.trim().isNotEmpty || batch != null;
   bool get busy =>
@@ -258,7 +270,7 @@ class AddressEntryState {
   /// Lote, linhas, destino e intenção não podem mudar agora (CTO REVIEW 014-A-R1): o lote pode já estar numa rota, ou
   /// uma decisão foi pedida e o servidor ainda não mostrou o resultado. Só a consulta ao mesmo lote
   /// ([AddressEntryController.resyncBatch]) ou o descarte explícito liberam. Vale para toda entrada.
-  bool get draftLocked => commitLocked || decision != null;
+  bool get draftLocked => commitLocked || decision != null || restoring;
 
   /// O ponto atual da linha é o que o servidor avisou estar longe da rua?
   bool snapFlagged(LineResponse line) => snapFlags[line.lineNo]?.appliedTo(line) ?? false;
@@ -330,6 +342,7 @@ class AddressEntryState {
     Map<int, ChooseCandidate>? snapFlags,
     CommitOutcome? outcome,
     bool clearOutcome = false,
+    bool? restoring,
   }) => AddressEntryState(
     text: text ?? this.text,
     phase: phase ?? this.phase,
@@ -352,6 +365,7 @@ class AddressEntryState {
     decisionNotice: clearBatch || clearNotice ? null : decisionNotice ?? this.decisionNotice,
     snapFlags: clearBatch ? const {} : snapFlags ?? this.snapFlags,
     outcome: clearOutcome ? null : outcome ?? this.outcome,
+    restoring: restoring ?? this.restoring,
   );
 }
 
@@ -363,7 +377,7 @@ const pollMaxDelay = Duration(seconds: 5);
 const pollGiveUpAfter = Duration(minutes: 3);
 
 /// Rascunho e lote em andamento. Vive enquanto a sessão vive (navegar não perde nada) e recomeça do zero ao sair da
-/// conta ou trocar de conta, porque observa a geração da sessão.
+/// conta ou trocar de conta, porque observa a geração da sessão. A confirmação sem resultado da conta é restaurada.
 final addressEntryProvider = NotifierProvider<AddressEntryController, AddressEntryState>(AddressEntryController.new);
 
 class AddressEntryController extends Notifier<AddressEntryState> {
@@ -380,8 +394,12 @@ class AddressEntryController extends Notifier<AddressEntryState> {
   /// Muda a cada correção ou consulta de conferência: só a resposta da mais recente vale.
   int _syncSeq = 0;
 
+  /// Conta da sessão atual (dona da tentativa guardada).
+  String? _account;
+
   ImportsRepository get _imports => ref.read(importsRepositoryProvider);
   RoutesRepository get _routes => ref.read(routesRepositoryProvider);
+  CommitAttemptStore get _attempts => ref.read(commitAttemptStoreProvider);
 
   @override
   AddressEntryState build() {
@@ -394,8 +412,60 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       _lifecycle = null;
       _epoch++;
     });
-    _epoch++;
-    return const AddressEntryState();
+    final epoch = ++_epoch;
+    _account = null;
+    Future.microtask(() => _restore(epoch));
+    return const AddressEntryState(restoring: true);
+  }
+
+  // ---- confirmação que sobrevive ao fechamento do app (US-1220) ----
+
+  /// Traz de volta a confirmação sem resultado da conta, sem rede: a lista fica bloqueada até a pessoa conferir ou
+  /// descartar. Se a leitura falhar, o app segue; [confirm] lê de novo e não envia nada sem conseguir.
+  Future<void> _restore(int epoch) async {
+    if (epoch != _epoch) {
+      return;
+    }
+    CommitAttempt? pending;
+    try {
+      pending = await _pendingAttempt(epoch);
+    } on Object {
+      // sem detalhe em log: o erro pode trazer conteúdo do armazenamento
+    }
+    if (epoch == _epoch) {
+      state = pending == null ? state.copyWith(restoring: false) : _doubt(pending);
+    }
+  }
+
+  /// Lê a conta da sessão e a tentativa guardada dela. Lança se o armazenamento não responder.
+  Future<CommitAttempt?> _pendingAttempt(int epoch) async {
+    final tokens = ref.read(tokenStoreProvider);
+    final attempts = _attempts;
+    final account = (await tokens.read())?.tokens.accountId;
+    if (epoch != _epoch) {
+      return null;
+    }
+    _account = account;
+    return account == null ? null : await attempts.load(account);
+  }
+
+  static AddressEntryState _doubt(CommitAttempt pending) => AddressEntryState(
+    phase: EntryPhase.reviewed,
+    batch: BatchResponse(id: pending.batchId, version: pending.version),
+    lineNos: const [], // o rascunho se perdeu: a recuperação o refaz com as linhas do servidor
+    target: ExistingRouteTarget(pending.routeId),
+    commitUncertain: true,
+    attempt: pending,
+  );
+
+  /// A tentativa atual tem resultado (ou a pessoa a descartou): apaga o registro dela. Se apagar falhar, o pior caso é
+  /// o app pedir uma conferência a mais ao abrir de novo.
+  void _forgetAttempt() {
+    final attempt = state.attempt;
+    final account = _account;
+    if (attempt != null && account != null) {
+      _attempts.remove(account, key: attempt.key).ignore();
+    }
   }
 
   // ---- rascunho (só no aparelho) ----
@@ -490,6 +560,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
 
   /// Descarta tudo (rascunho, lote e consulta). O lote não usado fica no servidor até a retenção apagá-lo.
   void discard() {
+    _forgetAttempt();
     _invalidateBatch();
     state = const AddressEntryState();
   }
@@ -1091,6 +1162,20 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
     final epoch = _epoch;
     state = state.copyWith(phase: EntryPhase.committing, clearFailure: true, clearNotice: true);
+    try {
+      final pending = await _pendingAttempt(epoch);
+      if (epoch != _epoch) {
+        return;
+      }
+      if (pending != null) {
+        // Só acontece se a leitura falhou ao abrir: a dúvida anterior vem primeiro, e nada novo é enviado.
+        state = _doubt(pending);
+        return;
+      }
+    } on Object {
+      _notStored(epoch);
+      return;
+    }
     final String routeId;
     switch (target) {
       case ExistingRouteTarget():
@@ -1103,6 +1188,21 @@ class AddressEntryController extends Notifier<AddressEntryState> {
         routeId = created;
     }
     final attempt = CommitAttempt(key: newCommitKey(), batchId: batch!.id!, routeId: routeId, version: version);
+    // Guardada antes do envio: se o app morrer daqui em diante, a dúvida reaparece ao abrir. Sem guardar, nada é enviado.
+    final account = _account;
+    try {
+      if (account == null) {
+        throw StateError('sessão sem conta');
+      }
+      await _attempts.save(account, attempt);
+    } on Object {
+      _notStored(epoch);
+      return;
+    }
+    if (epoch != _epoch) {
+      _attempts.remove(account, key: attempt.key).ignore(); // a sessão mudou antes do envio
+      return;
+    }
     state = state.copyWith(attempt: attempt);
     try {
       final result = await _routes.commit(
@@ -1132,8 +1232,15 @@ class AddressEntryController extends Notifier<AddressEntryState> {
     }
   }
 
+  void _notStored(int epoch) {
+    if (epoch == _epoch) {
+      state = state.copyWith(phase: EntryPhase.reviewed, decisionNotice: DecisionNotice.commitNotStored);
+    }
+  }
+
   /// Sucesso comprovado: nada do rascunho fica (texto, lote, destino, tentativa). Só o resultado da mensagem.
   void _finish(CommitOutcome outcome) {
+    _forgetAttempt();
     _invalidateBatch();
     state = AddressEntryState(phase: EntryPhase.done, outcome: outcome);
     ref.invalidate(todayRoutesProvider);
@@ -1179,6 +1286,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       await _settleCommit(epoch, failure);
       return;
     }
+    _forgetAttempt();
     var next = state.copyWith(phase: EntryPhase.reviewed, failure: failure, clearAttempt: true);
     if (failure is NotFoundFailure) {
       // A rota sumiu (arquivada em outro aparelho): esquece a escolha; o lote continua intacto.
@@ -1254,6 +1362,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
           return;
         }
         if (decided.outcome == RecoveryResponseOutcome.notApplied && fresh!.committedRouteId == null) {
+          _forgetAttempt();
           state = state.copyWith(commitUncertain: false, clearAttempt: true);
           _reconcile(fresh);
           state = state.copyWith(decisionNotice: DecisionNotice.commitNotApplied);
@@ -1326,6 +1435,7 @@ class AddressEntryController extends Notifier<AddressEntryState> {
       );
       return;
     }
+    _forgetAttempt();
     state = state.copyWith(
       batch: batch,
       phase: EntryPhase.reviewed,

@@ -16,11 +16,12 @@ void main() {
   late ProviderContainer container;
   late InMemoryTokenStore store;
 
-  setUp(() {
+  setUp(() async {
     store = InMemoryTokenStore(const SessionTokens(accessToken: 'a', refreshToken: 'ra'));
     container = ProviderContainer(overrides: [tokenStoreProvider.overrideWithValue(store)]);
     container.listen(scanSessionProvider, (_, _) {});
     container.listen(addressEntryProvider, (_, _) {});
+    await pumpEventQueue(); // o app lê se há confirmação sem resultado antes de aceitar endereços (US-1220)
   });
   tearDown(() => container.dispose());
 

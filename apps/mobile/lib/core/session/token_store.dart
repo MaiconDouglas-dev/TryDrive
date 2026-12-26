@@ -10,6 +10,21 @@ class SessionTokens {
   final String accessToken;
   final String refreshToken;
 
+  /// Identificador da conta (`sub` do access token), lido no aparelho, sem rede. Só separa dados locais por conta: não
+  /// prova identidade, quem confere o token é o servidor. Null se o token não tiver o formato esperado.
+  String? get accountId {
+    final parts = accessToken.split('.');
+    if (parts.length != 3) {
+      return null;
+    }
+    try {
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return claims is Map && claims['sub'] is String && claims['sub'] != '' ? claims['sub'] as String : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// Nunca expõe os valores (evita vazar em log por `toString`).
   @override
   String toString() => 'SessionTokens([REDACTED])';

@@ -289,7 +289,7 @@
   "privacyDataProfile": "Perfil e veículos: nome de exibição, cidade, aplicativo de navegação, veículos e custos. Servem para calcular rotas e custos.",
   "privacyDataRoutes": "Rotas e entregas: paradas, encomendas e eventos de entrega. Servem para planejar e acompanhar o seu dia.",
   "privacyDataRecipients": "Endereços e nomes de destinatários são dados de outras pessoas. Ficam só na sua conta e servem para a entrega acontecer.",
-  "privacyDataDevice": "Neste aparelho: o acesso à sessão fica no armazenamento seguro do sistema; tema e vibração ficam no armazenamento comum do app.",
+  "privacyDataDevice": "Neste aparelho: o acesso à sessão fica no armazenamento seguro do sistema; tema, vibração e a identificação de uma lista enviada e ainda sem resposta (sem endereços) ficam no armazenamento comum do app.",
   "privacyDataCamera": "Câmera: usada só quando você lê uma etiqueta. A foto é lida neste aparelho e apagada logo depois. Só o endereço que você confirmar vai para a sua conta.",
   "privacyNotUsed": "O app ainda não usa sua localização.",
   "privacyManageHeader": "Seus direitos",
@@ -339,6 +339,8 @@
       }
     }
   },
+  "homeDoubtTitle": "Lista sem resposta",
+  "homeDoubtBody": "Pode já estar na rota. Toque para conferir.",
   "homeDraftTitle": "Endereços em conferência",
   "homeDraftBody": "{count, plural, =1{1 endereço aguardando} other{{count} endereços aguardando}}",
   "@homeDraftBody": {
@@ -614,6 +616,9 @@
   "entryCommitUncertain": "Não deu para saber se esta lista já entrou na rota. Os endereços ficam guardados aqui, sem alteração. Confira antes de continuar.",
   "entryCommitNotApplied": "A lista não entrou na rota, e o pedido anterior não vale mais. Confira as linhas e adicione de novo.",
   "entryCommitNotSent": "A lista ainda não entrou na rota. Toque em adicionar de novo.",
+  "entryCommitNotStored": "Não foi possível guardar a confirmação neste aparelho, e nada foi enviado. Tente de novo.",
+  "entryCommitRestored": "O app ainda não sabe se a última lista que você enviou entrou na rota. Confira antes de adicionar outros endereços.",
+  "entryCommitBatchGone": "O servidor não encontrou esta lista. Veja suas rotas antes de descartar e enviar de novo.",
   "entryLinked": "Esta lista já está na rota “{route}”. Nada foi adicionado de novo.",
   "@entryLinked": { "placeholders": { "route": { "type": "String" } } },
   "entryLinkedUnnamed": "Esta lista já está em uma rota. Nada foi adicionado de novo.",

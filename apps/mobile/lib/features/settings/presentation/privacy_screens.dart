@@ -3,10 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
+import '../../../core/api/api_providers.dart' show tokenStoreProvider;
 import '../../../core/design/design.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/session/app_session.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../address_entry/data/commit_attempt_store.dart';
 import '../../diagnostics/failure_messages.dart';
 import '../data/account_repository.dart';
 import '../data/file_sharer.dart';
@@ -183,6 +185,19 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     super.dispose();
   }
 
+  /// Conta excluída: apaga também a identificação da lista sem resposta que ela deixou neste aparelho (US-1220).
+  Future<void> _forgetAccount() async {
+    final attempts = ref.read(commitAttemptStoreProvider);
+    try {
+      final account = (await ref.read(tokenStoreProvider).read())?.tokens.accountId;
+      if (account != null) {
+        await attempts.remove(account);
+      }
+    } on Object {
+      // Não impede sair da conta: o registro não tem endereço e vence sozinho.
+    }
+  }
+
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
     if (_confirmation.text.trim() != AccountRepository.deletionConfirmation) {
@@ -222,6 +237,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         return;
       }
       final apple = AppleRevocationOutcome.fromJson(result.appleRevocation?.toJson());
+      await _forgetAccount();
       ref
           .read(accountClosureNoticeProvider.notifier)
           .set(

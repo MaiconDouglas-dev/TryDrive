@@ -638,6 +638,8 @@ void main() {
       unawaited(c.read(addressEntryProvider.notifier).resyncBatch());
       await tester.pump();
       c.invalidate(addressEntryProvider);
+      c.read(addressEntryProvider);
+      await tester.pump(); // a sessão nova lê primeiro se tem confirmação sem resultado (US-1220)
       c.read(addressEntryProvider.notifier).setText('Rua da outra conta, 5');
       hold.complete();
       await settle(tester);

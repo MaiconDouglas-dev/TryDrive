@@ -101,7 +101,7 @@ class ImportsRepository {
       body: RecoveryRequest(
         routeId: attempt.routeId,
         version: attempt.version,
-        onDuplicateParcel: RecoveryRequestOnDuplicateParcel.reject, // o mesmo de RoutesRepository.commit
+        onDuplicateParcel: RecoveryRequestOnDuplicateParcel.fromJson(attempt.policy),
       ),
     ),
   );

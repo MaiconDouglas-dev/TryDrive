@@ -15,6 +15,7 @@ import 'package:delivery_intelligence/core/session/auth_interceptor.dart';
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/commit_attempt.dart';
+import 'package:delivery_intelligence/features/address_entry/data/commit_attempt_store.dart';
 import 'package:delivery_intelligence/features/address_entry/data/imports_repository.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/address_input.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/correction_match.dart';
@@ -492,16 +493,25 @@ void main() {
       ),
       RetryInterceptor(client: flaky),
     ]);
-    final container = ProviderContainer(
-      overrides: [
-        deliveryApiProvider.overrideWithValue(DeliveryApi(flaky)),
-        tokenStoreProvider.overrideWithValue(InMemoryTokenStore()),
-      ],
-    );
-    addTearDown(container.dispose);
-    final subscription = container.listen(addressEntryProvider, (_, _) {});
-    addTearDown(subscription.close);
-    final entry = container.read(addressEntryProvider.notifier);
+    final device = InMemoryCommitAttemptStore();
+    Future<ProviderContainer> open() async {
+      final container = ProviderContainer(
+        overrides: [
+          deliveryApiProvider.overrideWithValue(DeliveryApi(flaky)),
+          commitAttemptStoreProvider.overrideWithValue(device),
+          tokenStoreProvider.overrideWithValue(
+            InMemoryTokenStore(SessionTokens(accessToken: token, refreshToken: 'sem-uso')),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(addressEntryProvider, (_, _) {});
+      await pumpEventQueue();
+      return container;
+    }
+
+    var container = await open();
+    var entry = container.read(addressEntryProvider.notifier);
     AddressEntryState state() => container.read(addressEntryProvider);
 
     String line(int number, String unit) =>
@@ -557,6 +567,28 @@ void main() {
     expect(other.outcome, RecoveryResponseOutcome.committed);
     expect((other.committedRouteId, other.attempt), (third, RecoveryResponseAttempt.other));
     expect((await routes.get(third)).progress!.parcels, 1);
+
+    // 4. O servidor gravou, nada respondeu e o app foi fechado: ao abrir, recupera sem reenviar (US-1220).
+    entry.discard();
+    network
+      ..arrives = true
+      ..recoveryAnswers = false;
+    final fourth = (await routes.create(today)).id!;
+    await review([line(1912, 'Sala 9')], fourth);
+    await entry.confirm(today);
+    expect((state().commitUncertain, device.records.length), (true, 1));
+    container.dispose();
+    network.recoveryAnswers = true;
+    final sent = network.commits.length;
+
+    container = await open();
+    entry = container.read(addressEntryProvider.notifier);
+    expect((state().commitUncertain, state().draftLocked), (true, true));
+    await entry.checkCommit();
+    await pumpEventQueue(); // o registro é apagado sem segurar a tela
+    expect((state().phase, state().outcome?.routeId, state().outcome?.reconciled), (EntryPhase.done, fourth, true));
+    expect((network.commits.length, device.records.length), (sent, 0));
+    expect((await routes.get(fourth)).progress!.parcels, 1);
   });
 }
 
@@ -566,11 +598,15 @@ class _LossyCommitAdapter implements HttpClientAdapter {
   final List<RequestOptions> commits = [];
   int recoveries = 0;
   bool arrives = true;
+  bool recoveryAnswers = true;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? body, Future<void>? cancel) async {
     if (options.path.endsWith('/commit-recovery')) {
       recoveries++;
+      if (!recoveryAnswers) {
+        throw DioException(requestOptions: options, type: DioExceptionType.receiveTimeout);
+      }
     }
     if (!options.path.endsWith('/commit')) {
       return _real.fetch(options, body, cancel);

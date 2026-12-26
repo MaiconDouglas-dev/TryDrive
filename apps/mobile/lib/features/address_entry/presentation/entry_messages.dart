@@ -123,6 +123,7 @@ String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (no
   DecisionNotice.groupChanged => l10n.reviewNoticeGroupChanged,
   DecisionNotice.commitNotApplied => l10n.entryCommitNotApplied,
   DecisionNotice.commitNotSent => l10n.entryCommitNotSent,
+  DecisionNotice.commitNotStored => l10n.entryCommitNotStored,
 };
 
 String blockerMessage(AppLocalizations l10n, String code) => switch (code) {

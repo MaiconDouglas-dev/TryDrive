@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:delivery_intelligence/app/app.dart';
+import 'package:delivery_intelligence/features/address_entry/data/commit_attempt_store.dart';
 import 'package:dio/dio.dart';
 import 'package:delivery_intelligence/core/api/api_providers.dart';
 import 'package:delivery_intelligence/core/config/app_config.dart';
@@ -11,7 +14,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_adapter.dart';
 
-const testTokens = SessionTokens(accessToken: 'access-t', refreshToken: 'refresh-t');
+/// Token de acesso falso de uma conta, no formato do servidor (JWT com a conta em `sub`), sem assinatura válida.
+String testAccessToken(String account) {
+  String part(Object value) => base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+  return '${part({'alg': 'none'})}.${part({'sub': account})}.teste';
+}
+
+final testTokens = SessionTokens(accessToken: testAccessToken('conta-t'), refreshToken: 'refresh-t');
 
 final devConfig = AppConfig(environment: AppEnvironment.dev, apiBaseUrl: Uri.parse('http://10.0.2.2:8080'));
 final prodConfig = AppConfig(environment: AppEnvironment.prod, apiBaseUrl: Uri.parse('https://api.invalid'));
@@ -39,8 +48,10 @@ Override get followSystemTheme =>
 Future<FakeAdapter> pumpApp(
   WidgetTester tester, {
   TokenStore? store,
+  bool signedIn = false,
   AppConfig? config,
   DevicePreferencesStore? preferences,
+  CommitAttemptStore? attempts,
   List<Override> overrides = const [],
   Size size = const Size(390, 844),
   double textScale = 1,
@@ -58,8 +69,9 @@ Future<FakeAdapter> pumpApp(
     ProviderScope(
       overrides: [
         appConfigProvider.overrideWithValue(config ?? devConfig),
-        tokenStoreProvider.overrideWithValue(store ?? InMemoryTokenStore()),
+        tokenStoreProvider.overrideWithValue(store ?? InMemoryTokenStore(signedIn ? testTokens : null)),
         devicePreferencesStoreProvider.overrideWithValue(preferences ?? InMemoryDevicePreferencesStore()),
+        commitAttemptStoreProvider.overrideWithValue(attempts ?? InMemoryCommitAttemptStore()),
         dioProvider.overrideWithValue(fakeDio(adapter)),
         ...overrides,
       ],

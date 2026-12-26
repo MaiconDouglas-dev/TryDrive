@@ -223,8 +223,8 @@ class _DraftCard extends ConsumerWidget {
       children: [
         TdSettingsTile(
           icon: Icons.pending_actions_outlined,
-          title: l10n.homeDraftTitle,
-          subtitle: l10n.homeDraftBody(count),
+          title: state.commitUncertain ? l10n.homeDoubtTitle : l10n.homeDraftTitle,
+          subtitle: state.commitUncertain ? l10n.homeDoubtBody : l10n.homeDraftBody(count),
           onTap: () => context.push(AppRoutes.entryReview),
         ),
         TdSettingsTile(

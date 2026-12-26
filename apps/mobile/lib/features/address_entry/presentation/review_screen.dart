@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/routes.dart';
 import '../../../core/api/generated/delivery_api.dart';
 import '../../../core/design/design.dart';
+import '../../../core/network/api_failure.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../routes/application/home_providers.dart';
 import '../../routes/presentation/home_screen.dart' show confirmDiscard;
@@ -511,13 +512,21 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         liveRegion: true,
         child: TdInlineMessage.warning(
           linked == null
-              ? l10n.entryCommitUncertain
+              ? state.restoredDoubt
+                    ? l10n.entryCommitRestored
+                    : l10n.entryCommitUncertain
               : linked.name == null
               ? l10n.entryLinkedUnnamed
               : l10n.entryLinked(linked.name!),
         ),
       ),
       const SizedBox(height: TdSpace.md),
+      if (state.restoredDoubt && state.failure != null) ...[
+        TdInlineMessage.error(
+          state.failure is NotFoundFailure ? l10n.entryCommitBatchGone : entryFailureMessage(l10n, state.failure!),
+        ),
+        const SizedBox(height: TdSpace.md),
+      ],
       if (linked == null)
         TdPrimaryButton(
           label: l10n.entryBatchCheckAgain,
