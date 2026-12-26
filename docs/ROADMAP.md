@@ -50,7 +50,7 @@ OCR saiu da Fase 4 e entrou na Fase 3. Login com Google e com Apple entram no MV
 | 3.2.1 | Home e inserção manual de endereços | ✅ na `main`, com as correções 011-R1 e 012 |
 | 3.2.2 | Câmera e reconhecimento OCR (no aparelho), uma etiqueta por vez | 🟡 em revisão (CTO REVIEW 012 e 012-R1); falta aparelho físico (US-1211) |
 | 3.2.3 | Leitura contínua de etiquetas | 🟡 na `main` (`9ef0e88`); correções da CTO REVIEW 013-R1 também (`90cf672`); falta aparelho físico (US-1211) |
-| 3.2.4 | Revisão e organização das paradas | 🟡 014-A (busca, local e grupos) na `main` (`549933e`); correções 014-A-R1 também (`c811b04`); US-1218 (ADR-0011) na `main` (`e39b280`); US-1220 (tentativa guardada no aparelho) em branch local, aguarda revisão; falta o pino (014-B), que depende do provedor de mapa |
+| 3.2.4 | Revisão e organização das paradas | 🟡 014-A (busca, local e grupos) na `main` (`549933e`); correções 014-A-R1 também (`c811b04`); US-1218 (ADR-0011) na `main` (`e39b280`); US-1220 (tentativa guardada no aparelho) na `main` (`62f8665`), com correções da revisão em branch local; falta o pino (014-B), que depende do provedor de mapa |
 | 3.3 | Mapas e otimização | ⏳ |
 | 3.4 | Execução, navegação externa e offline | ⏳ |
 | 3.5 | Reotimização | ⏳ |

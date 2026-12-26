@@ -26,8 +26,9 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | na `main` (`549933e`); o pino é a 014-B | `SESSION_2026-12-24_CTO_REVIEW_014_A.md` |
 | Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
 | US-1218, investigação e provas (R1) | na `main` pelo PR #3 (`bf6ee28`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_US_1218_R1.md` |
-| US-1218, correção (ADR-0011): servidor e app | na `main` (`e39b280`), com envio único da confirmação; revisão do CTO pendente | `SESSION_2026-12-26_US_1218_ENVIO_UNICO.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
-| US-1220, confirmação sobrevive ao fechamento do app | implementada na branch local `feat/us-1220-tentativa-persistida`; **em revisão pelo CTO** | `LAST_SESSION.md` |
+| US-1218, correção (ADR-0011): servidor e app | na `main` (`e39b280`), com envio único da confirmação; protocolo do servidor e envio único aceitos pelo CTO | `SESSION_2026-12-26_US_1218_ENVIO_UNICO.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
+| US-1220, confirmação sobrevive ao fechamento do app | na `main` (`17dc7a7`, `62f8665`) | `SESSION_2026-12-26_US_1220.md` |
+| US-1218/US-1220, revisão do CTO: resposta incoerente e registro ilegível | corrigida na branch local `fix/us-1220-r1-recuperacao`; **aceite do CTO pendente** | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -39,7 +40,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 - **ADRs:** 0001–0009 aceitas (0009 com aceite técnico na CTO REVIEW 010). **0010 (sessões revogáveis, exportação e
   exclusão): aceite técnico do CTO, aceite do PO pendente.** **0011 (confirmação vinculada à versão revisada): aceita
-  pelo CTO e pelo PO, na `main`; a persistência da tentativa (US-1220) está em branch local.**
+  pelo CTO e pelo PO, na `main`; também a persistência da tentativa (US-1220); as correções da revisão estão em branch local.**
 - **Roteamento self-hosted:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google);
   ver `docs/architecture/COST_MODEL.md`. Mapa carregado: recorte SP + Campinas.
 - **Geocodificação:** CNEFE de São Paulo + Campinas, carregado localmente e fora do Git (`infrastructure/geocoding/`).
@@ -59,7 +60,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
 - Provedor de mapa para o pino (014-B).
-- US-1220: confirmar as regras propostas (registro vence em 30 dias; sair da conta não apaga; lote removido só sai com
+- US-1220: definir o prazo do registro junto com a retenção do servidor (30 dias é proposta; vencer não prova que o envio
+  falhou) e se a garantia de gravação em disco exige outro armazenamento (ADR-0011). Regras em uso (sair da conta não apaga; lote removido só sai com
   descarte da pessoa). **O piloto continua não liberado até a revisão do CTO.**
 - Aceite da ADR-0010; credenciais Google/Apple; provedor de e-mail; domínio para links.
 - Retenção: mecanismo do servidor pronto e desligado; lotes abandonados na US-1209. Pendências jurídicas em
@@ -69,7 +71,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão da US-1220 pelo CTO; depois, push e merge com autorização do PO. A 014-B e a 3.3 não foram iniciadas.
+Aceite das correções da US-1220 pelo CTO; depois, push e merge com autorização do PO. A 014-B e a 3.3 não foram iniciadas.
 
 ## Mapa de documentos
 

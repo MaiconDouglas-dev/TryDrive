@@ -2,7 +2,7 @@
 
 - **Status:** **Aceita** — alternativa A aprovada tecnicamente pelo CTO (CTO REVIEW US-1218-R1) e autorizada pelo PO em
   2026-12-24 (contrato, migração aditiva, versão e chave obrigatórias desde a primeira entrega). **Na `main`
-  (`e39b280`); a persistência da tentativa (US-1220) está em branch local, aguardando a revisão do CTO.**
+  (`e39b280`); a persistência da tentativa (US-1220) também (`62f8665`), com correções da revisão do CTO em branch local.**
 - **Data:** 2026-12-24
 - **Origem:** US-1218 (CTO REVIEW 014-A, investigação US-1218 e CTO REVIEW US-1218-R1)
 - **Evidência:** `LateCommitIT` e `CommitRecoveryIT` (`services/backend/src/test/java/br/dev/deliveryintelligence/routes/api/`);
@@ -164,17 +164,39 @@ token, lido sem rede.
 |---|---|
 | Não deu para gravar, ou para ler o que já existe | nada é enviado; o app avisa e a pessoa tenta de novo |
 | App aberto de novo | a lista volta bloqueada, sem chamar o servidor; a pessoa confere (mesma recuperação) ou descarta |
+| Registro corrompido ou de formato desconhecido | não prova nada e não é apagado: entrada bloqueada, com aviso, atalho para as rotas e descarte confirmado pela pessoa. O app não inventa uma chave para recuperar |
+| Leitura falhou ao abrir e há registro | aparece ao confirmar, antes de qualquer envio. A lista nova é posta de lado e volta depois, exigindo conferência e destino |
+| Resposta de recuperação incompleta ou contraditória | não prova nada: o registro fica (critérios abaixo) |
 | `COMMITTED`, `NOT_APPLIED` ou recusa comprovada | o registro é apagado. Em `NOT_APPLIED`, o rascunho é refeito com as linhas do servidor |
 | Falta de rede, 409 ambíguo ou 503 | o registro fica |
 | Lote removido (404) | não prova nada: continua bloqueado, com a orientação de ver as rotas; só a pessoa descarta |
 | Sair da conta ou sessão encerrada | o registro fica e só volta para a mesma conta |
-| Outra conta no aparelho | não vê nem altera o registro |
+| Outra conta no aparelho | não lê nem altera o registro, nem vencido nem ilegível |
 | Conta excluída pelo app | o registro é apagado junto |
-| Ninguém resolveu | vence em 30 dias (proposta) e é apagado na abertura seguinte |
+| Ninguém resolveu | vence em 30 dias (proposta) e é apagado quando a mesma conta abre o app |
+
+**O que o app aceita como prova.** `NOT_APPLIED`: mesmo lote, sem rota no envelope nem no lote, sem autoria, versão maior
+que a enviada e linhas presentes. `COMMITTED`: mesmo lote, a mesma rota no envelope e no lote, e autoria conhecida; `OWN`
+só vale para a rota pedida. `OTHER` e `UNKNOWN` podem mostrar outra rota, sem dar sucesso a esta tentativa.
+
+**Durabilidade.** O `shared_preferences` avisa que a conclusão da escrita não garante a gravação em disco. No emulador
+Android, o registro sobreviveu a `kill -9` nos dois cenários, logo após o envio. Isso cobre a morte do processo, não falta
+de energia, falha do sistema nem iOS. Alternativas, se o PO e o CTO quiserem garantia durável:
+
+| Alternativa | Ganho | Custo |
+|---|---|---|
+| A. Manter como está | nenhum trabalho | resta a janela entre a escrita e o disco |
+| B. Arquivo próprio com `flush` e troca atômica | usa só `dart:io`; reduz a janela | código e testes próprios; no iOS, `fsync` não garante tudo |
+| C. SQLite transacional | serve também ao offline da 3.4 | dependência nova; migração do registro |
+| D. O servidor informa lotes gravados há pouco ao abrir o app | funciona mesmo sem registro, após reinstalar e em outro aparelho | muda o contrato; exige decidir o que mostrar |
+
+Recomendação: A no teste interno; D avaliada antes do piloto, por ser a única que cobre a perda do registro; C junto da 3.4.
 
 Se apagar o registro falhar, o pior caso é uma conferência a mais. Desinstalar o app ou limpar os dados dele apaga o
 registro, e outro aparelho não o conhece.
 
 ## Decisões pendentes do PO
 
-- Confirmar o prazo de 30 dias e a regra de manter o registro ao sair da conta (US-1220).
+- Prazo do registro, junto com a retenção do servidor. Vencer não prova que o envio falhou. O CTO recomenda manter o
+  registro ao sair da conta, restrito ao mesmo titular.
+- Tecnologia de armazenamento ou reconciliação no servidor (tabela de durabilidade acima).
