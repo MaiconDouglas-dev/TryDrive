@@ -22,7 +22,8 @@ String issueMessage(AppLocalizations l10n, IssueCode? code) => switch (code) {
 };
 
 String? geoMessage(AppLocalizations l10n, GeoStatus? status) => switch (status) {
-  GeoStatus.located || GeoStatus.manual => l10n.entryGeoLocated,
+  GeoStatus.located => l10n.entryGeoLocated,
+  GeoStatus.manual => l10n.entryGeoManual,
   GeoStatus.pending || GeoStatus.processing => l10n.entryGeoPending,
   GeoStatus.needsReview => l10n.entryGeoNeedsReview,
   GeoStatus.ambiguous => l10n.entryGeoAmbiguous,
@@ -120,6 +121,8 @@ String lockedMessage(AppLocalizations l10n, AddressEntryState state) =>
 String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (notice) {
   DecisionNotice.saved => l10n.reviewNoticeSaved,
   DecisionNotice.notSaved => l10n.reviewNoticeNotSaved,
+  DecisionNotice.pointUnconfirmed => l10n.adjustUnconfirmed,
+  DecisionNotice.pointOutdated => l10n.adjustOutdated,
   DecisionNotice.groupChanged => l10n.reviewNoticeGroupChanged,
   DecisionNotice.commitNotApplied => l10n.entryCommitNotApplied,
   DecisionNotice.commitNotSent => l10n.entryCommitNotSent,
@@ -159,6 +162,7 @@ String entryFailureMessage(AppLocalizations l10n, ApiFailure failure) => switch 
   ConflictFailure(code: 'IDEMPOTENCY_KEY_REUSED') => l10n.entryErrorIntentReused,
   ForbiddenFailure(code: 'ENTITLEMENT_EXCEEDED', :final limit?) => l10n.entryErrorPlanLimit(limit),
   ForbiddenFailure(code: 'ENTITLEMENT_EXCEEDED') => l10n.entryErrorPlanLimitGeneric,
+  RuleViolationFailure(code: 'OUTSIDE_COVERAGE') => l10n.adjustOutsideCoverage,
   RuleViolationFailure(code: 'LOCATION_NOT_ROUTABLE') => l10n.reviewErrorNotRoutable,
   UnavailableFailure(code: 'ROUTING_UNAVAILABLE') => l10n.reviewErrorRoutingDown,
   NotFoundFailure() => l10n.entryErrorRouteGone,

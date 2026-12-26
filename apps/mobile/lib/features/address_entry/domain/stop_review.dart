@@ -1,5 +1,6 @@
 import '../../../core/api/generated/delivery_api.dart';
 import 'correction_match.dart';
+import 'delivery_point.dart';
 
 /// Regras da conferência de paradas (CTO REVIEW 014-A). O servidor decide o agrupamento e o que falta; aqui só se lê
 /// o que ele devolveu.
@@ -20,6 +21,14 @@ bool needsLocation(LineResponse line) =>
       GeoStatus.outOfCoverage ||
       GeoStatus.failed => true,
       _ => false,
+    };
+
+/// Dá para apontar o local da linha no mapa? Vale também para a já localizada. Enquanto o servidor localiza, não.
+bool canAdjustLocation(LineResponse line) =>
+    isActive(line) &&
+    switch (line.geo?.status) {
+      GeoStatus.located || GeoStatus.manual => true,
+      _ => needsLocation(line),
     };
 
 /// O servidor aceita a linha como está? Todas as ocorrências precisam permitir. Uma linha longa corrigida à mão
@@ -114,6 +123,23 @@ final class ChooseCandidate extends LineDecision {
         location?.source == LocationSource.candidate &&
         location?.lat == candidate.lat &&
         location?.lng == candidate.lng;
+  }
+}
+
+/// Ponto escolhido pela pessoa no mapa.
+final class PlacePoint extends LineDecision {
+  const PlacePoint(super.lineNo, this.point);
+
+  final DeliveryPoint point;
+
+  @override
+  bool appliedTo(LineResponse? line) {
+    final location = line?.geo?.location;
+    return line != null &&
+        isActive(line) &&
+        line.geo?.status == GeoStatus.manual &&
+        location?.source == LocationSource.manual &&
+        DeliveryPoint.tryFrom(location?.lat, location?.lng) == point;
   }
 }
 

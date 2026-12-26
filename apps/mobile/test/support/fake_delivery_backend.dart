@@ -236,6 +236,20 @@ class FakeDeliveryBackend {
       }
       final target = _line(b, lineNo);
       final geo = target['geo'] as Map;
+      if (body['lat'] != null) {
+        double stored(String key) => double.parse((body[key]! as num).toStringAsFixed(6));
+        target['geo'] = {
+          ...geo,
+          'status': 'MANUAL',
+          'reasons': ['USER_PIN'],
+          'location': {'lat': stored('lat'), 'lng': stored('lng'), 'precision': 'MANUAL', 'source': 'MANUAL'},
+        };
+        b['version'] = (b['version'] as int) + 1;
+        return jsonBody(200, {
+          'location': {'lineNo': lineNo, 'geoStatus': 'MANUAL', 'source': 'MANUAL', 'batchVersion': b['version']},
+          'warnings': locationWarnings,
+        });
+      }
       final chosen = (geo['candidates'] as List? ?? const [])
           .cast<Map<String, Object?>>()
           .where((c) => c['rank'] == body['candidateRank'])

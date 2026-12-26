@@ -5,6 +5,7 @@ import '../../../core/api/api_providers.dart';
 import '../../../core/api/generated/delivery_api.dart';
 import '../../../core/network/api_failure.dart';
 import '../domain/commit_attempt.dart';
+import '../domain/delivery_point.dart';
 
 final importsRepositoryProvider = Provider<ImportsRepository>(
   (ref) => ImportsRepository(ref.watch(deliveryApiProvider)),
@@ -89,6 +90,16 @@ class ImportsRepository {
       id: id,
       lineNo: lineNo,
       body: LocationRequest(candidateRank: rank, remember: false, version: version),
+    ),
+  );
+
+  /// Usa [point], escolhido no mapa, como local da linha, só neste lote. O servidor confere a área atendida e o acesso
+  /// pela rua antes de gravar. [version] é a da lista que a pessoa estava vendo.
+  Future<LocationResponse> placePoint(String id, int lineNo, DeliveryPoint point, {required int version}) => _guard(
+    () => _api.location.locationLocate(
+      id: id,
+      lineNo: lineNo,
+      body: LocationRequest(lat: point.lat, lng: point.lng, remember: false, version: version),
     ),
   );
 

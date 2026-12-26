@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../application/address_entry_controller.dart';
 import '../domain/stop_review.dart';
 import 'entry_messages.dart';
+import 'location_picker_screen.dart';
 
 /// O que a pessoa decidiu no painel de uma linha. Quem executa é a tela, depois que o painel fecha.
 sealed class LineChoice {
@@ -21,6 +22,10 @@ final class LineLocated extends LineChoice {
   const LineLocated(this.candidate);
 
   final CandidateView candidate;
+}
+
+final class LineAdjust extends LineChoice {
+  const LineAdjust();
 }
 
 final class LineRetryLocate extends LineChoice {
@@ -98,6 +103,14 @@ class _LineReviewSheetState extends ConsumerState<LineReviewSheet> {
           _Heading(l10n.reviewLocationHeading),
           ..._location(l10n, text, line, choose),
           const SizedBox(height: TdSpace.lg),
+        ],
+        if (ref.watch(mapSurfaceProvider) != null && canAdjustLocation(line)) ...[
+          TdSecondaryButton(
+            label: l10n.reviewAdjust,
+            icon: Icons.map_outlined,
+            onPressed: () => choose(const LineAdjust()),
+          ),
+          const SizedBox(height: TdSpace.sm),
         ],
         if (canCorrect) ...[
           TdSecondaryButton(
