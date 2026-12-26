@@ -69,6 +69,10 @@ Só `NOT_APPLIED` da conta, do lote e da tentativa ainda ativa libera a edição
 `GET` aberto, rede, sessão perdida, 404, 409 e 503 não bastam. Com `COMMITTED`, mostra o destino efetivo. Nunca repete a
 confirmação sozinho.
 
+**Regra do transporte (2026-12-26).** A confirmação leva chave, mas é de envio único (`ReplayPolicy`): não é repetida por
+falha de rede, 503 ou renovação da sessão. Um 401 prova que nada foi gravado; a sessão é renovada e a pessoa toca de novo.
+A recuperação pode ser repetida pelo transporte até 2 vezes, com os mesmos dados. As demais operações com chave não mudam.
+
 **Por que a tentativa antiga não grava depois de `NOT_APPLIED`:** se já leu V, o `@Version` a recusa; se ainda não
 chegou, a comparação de versão a recusa; se já gravou, a trava espera o fim dela e a resposta é `COMMITTED`. A versão só
 cresce, então V nunca volta a valer. Avançar a versão sem o pedido informar a revisada não basta.
@@ -85,6 +89,7 @@ cresce, então V nunca volta a valer. Avançar a versão sem o pedido informar a
 | Trava ocupada além de 1 s: 503 próprio, `Retry-After: 2`, lote igual, limite não fica na conexão do pool | provado com a configuração padrão |
 | Localização obrigatória: o ponto que chega depois não muda a versão nem traz V de volta | provado com o worker real |
 | App: resposta perdida, pedido atrasado, recuperação inconclusiva, troca de conta, respostas atrasadas | provado com servidor falso; os dois primeiros também contra o servidor real |
+| Envio único atravessando os interceptores do app, com a chamada real do repositório | provado com respostas simuladas e contra o servidor real |
 | Queda real do processo ou do banco no meio da gravação | **não testado** |
 | Latência da recuperação e ocupação do pool sob carga | **não medido**; fazer antes do piloto |
 

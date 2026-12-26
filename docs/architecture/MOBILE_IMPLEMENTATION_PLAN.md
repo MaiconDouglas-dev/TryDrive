@@ -66,7 +66,7 @@ funcionalidade, sem estruturas vazias. Versões e estrutura: `apps/mobile/README
 | Isolamento | um único `TokenStore`; trocar de conta = logout + limpeza; nenhum dado de outro usuário fica em memória/disco |
 | Sem tokens em log | `AppLogger` mascara Bearer/JWT e chaves sensíveis; log HTTP só com método, caminho sem query, status e tempo; nada em release |
 | Dados de destinatários | endereço, texto colado e coordenadas são chaves mascaradas; a UI nunca mostra `detail` cru do servidor |
-| Timeouts e retries | conexão 10 s, envio/recebimento 20 s; até 2 repetições (0,5 s, 1 s) só em GET/HEAD ou com `Idempotency-Key`, em falha de rede/timeout/503 com `Retry-After` ≤ 5 s; 429 e 4xx nunca |
+| Timeouts e retries | conexão 10 s, envio/recebimento 20 s; até 2 repetições (0,5 s, 1 s) só em GET/HEAD ou com `Idempotency-Key` (menos a confirmação do lote, de envio único, ADR-0011), em falha de rede/timeout/503 com `Retry-After` ≤ 5 s; 429 e 4xx nunca |
 | Idempotência | `newIdempotencyKey()` (128 bits); uma chave por ação do usuário, reutilizada em todas as tentativas |
 | Transporte | `AppConfig` exige HTTPS em staging/prod; HTTP só em dev e só para host local; Android libera HTTP só no build de debug |
 

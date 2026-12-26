@@ -26,7 +26,7 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | na `main` (`549933e`); o pino é a 014-B | `SESSION_2026-12-24_CTO_REVIEW_014_A.md` |
 | Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
 | US-1218, investigação e provas (R1) | na `main` pelo PR #3 (`bf6ee28`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_US_1218_R1.md` |
-| US-1218, correção (ADR-0011): servidor e app | implementada na branch local `feat/us-1218-confirmacao-versionada`; **aguarda a revisão do CTO** | `LAST_SESSION.md` |
+| US-1218, correção (ADR-0011): servidor e app | implementada na branch local `fix/us-1218-confirmacao-segura`, com envio único da confirmação; **em revisão pelo CTO** | `LAST_SESSION.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
