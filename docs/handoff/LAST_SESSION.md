@@ -25,7 +25,7 @@ a US-1206 continuam abertas.
 **O PO autorizou em 26/12/2026** o uso da Stadia (avaliação interna, US$ 0, dados sintéticos) e do aparelho físico. **O PO só
 tem iPhone.** Seguem impedindo a matriz física:
 
-1. **Chave:** `config/map.local.json` existe em branco; o PO ainda vai preencher.
+1. **Falha no app com a Stadia real:** o mapa não abre (seção seguinte).
 2. **Assinatura:** o Mac não tem certificado de desenvolvimento da Apple, e o projeto não tem equipe definida.
 3. **Caminho até o backend:** no iPhone, `localhost` é o próprio telefone, e o app só aceita HTTP para host local. Não há
    endereço HTTPS de desenvolvimento autorizado. A API não foi publicada, e as restrições de transporte não mudaram.
@@ -36,9 +36,27 @@ tem iPhone.** Seguem impedindo a matriz física:
 
 | Opção | O que cobre | O que falta |
 |---|---|---|
-| A. Simulador iOS com a Stadia real (recomendada agora) | chave no cabeçalho, estilo, blocos, créditos e o redirecionamento no iOS, com servidor e banco locais | só a chave. Não conta como aparelho físico |
+| A. Simulador iOS com a Stadia real (recomendada agora) | chave no cabeçalho, estilo, blocos, créditos e o redirecionamento no iOS, com servidor e banco locais | a correção abaixo. Não conta como aparelho físico |
 | B. Android emprestado por USB | a matriz inteira, no roteiro atual | aparelho e chave |
 | C. iPhone do PO | a matriz inteira no iOS | assinatura, chave e **decisão do CTO** sobre o caminho HTTPS |
+
+## Stadia real no simulador iOS (opção A), 26/12/2026
+
+O PO preencheu a chave local. **O mapa real não abriu.** Etapa: leitura do estilo, no app, antes do mapa nativo.
+
+| Verificação | Resultado |
+|---|---|
+| Chave no cabeçalho, pedido direto | bloco 200 com chave, 401 sem; estilo, fontes e imagens 200, claro e escuro |
+| Origem dos recursos | todos em `https://tiles.stadiamaps.com`; nenhum redirecionamento |
+| App no simulador | "O mapa não abriu"; botão bloqueado, nada gravado, Cancelar e correção pelo texto disponíveis |
+
+**Causa:** defeito nosso em `StadiaMapSource._get`. O retorno está tipado como `Response<Object?>`, e o Dio, com tipo diferente
+de `dynamic` ou `String`, troca o formato pedido (texto) por JSON. A Stadia responde `application/json`, o estilo chega já
+convertido em mapa e o app o recusa. Os testes e o servidor sintético não enviavam esse cabeçalho, por isso não acusaram.
+
+**Correção proposta, não aplicada:** `_dio.getUri<dynamic>(…)`, uma linha, com teste de regressão usando
+`Content-Type: application/json`. Em cópia descartável, o teste falha no código atual e passa com a mudança, e o estilo real
+carrega nos dois temas (51 camadas). O mapa nativo com blocos reais, os créditos e o consumo seguem sem verificação.
 
 ## Matriz da validação física
 
@@ -61,8 +79,8 @@ lista de destinos da chave por tentativa.
 
 ## Próxima ação
 
-1. PO: preencher a chave local e confirmar o iOS 15.5.
-2. Claude: rodar a opção A e registrar os resultados à parte da matriz física.
+1. PO/CTO: autorizar a correção de uma linha; PO: confirmar o iOS 15.5.
+2. Claude: corrigir com regressão e repetir a opção A, com resultados à parte da matriz física.
 3. CTO: decidir entre B e C para a matriz física e, na C, qual caminho HTTPS é aceitável.
 
 Limites conhecidos e detalhes das correções: `SESSION_2026-12-26_CTO_REVIEW_014_B_2_R1.md`.
