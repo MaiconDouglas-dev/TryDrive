@@ -1,7 +1,12 @@
 # HANDOFF — CHATGPT CTO · 014-B.1, ajuste manual do ponto
 
-_Sessão de 2026-12-26 · branch local `feat/014-b1-ajuste-manual`, sobre a `main` em `f0c7bb8` · **sem push, PR nem merge**.
+_Sessão de 2026-12-26 · branch `feat/014-b1-ajuste-manual`, sobre a `main` em `f0c7bb8` · em pull request, **sem merge**.
 Servidor, contrato, banco e cliente gerado não mudaram. Nenhuma dependência, conta ou serviço externo._
+
+## Aceite
+
+**Aprovada tecnicamente pelo CTO em 26/12/2026** (código `9df9ba3`, documentos `2eda59d`). O PO autorizou o push e o pull
+request. O aceite não inclui o merge, a 014-B.2 nem a liberação do piloto.
 
 ## O que foi feito
 
@@ -59,6 +64,6 @@ avaliar Protomaps antes do piloto.
 
 ## Decisões pendentes
 
-1. CTO: revisão da 014-B.1.
+1. PO: autorização do merge da 014-B.1, depois do CI.
 2. PO: provedor, orçamento e autorização para conta ou download. Libera a 014-B.2.
 3. Da US-1220, antes do piloto: prazo do registro, perda do registro e reinício em aparelho físico.

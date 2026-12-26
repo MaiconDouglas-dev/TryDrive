@@ -29,7 +29,7 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | US-1218, correção (ADR-0011): servidor e app | na `main` (`e39b280`), com envio único da confirmação; protocolo do servidor e envio único aceitos pelo CTO | `SESSION_2026-12-26_US_1218_ENVIO_UNICO.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
 | US-1220, confirmação sobrevive ao fechamento do app | na `main` (`17dc7a7`, `62f8665`) | `SESSION_2026-12-26_US_1220.md` |
 | US-1218/US-1220, revisão do CTO: resposta incoerente e registro ilegível | na `main` (`94e23e5`, `f0c7bb8`); **aprovadas para o alpha interno** (CTO REVIEW 014-B.1), não para entregas reais | `SESSION_2026-12-26_US_1220_R1.md` |
-| 3.2.4, 014-B.1: ajuste manual do ponto na conferência, sem mapa real | na branch local `feat/014-b1-ajuste-manual`; **aguarda revisão do CTO** | `LAST_SESSION.md` |
+| 3.2.4, 014-B.1: ajuste manual do ponto na conferência, sem mapa real | `9df9ba3`, na branch `feat/014-b1-ajuste-manual`; aprovada tecnicamente pelo CTO em 26/12/2026; em pull request, **sem merge** | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -74,7 +74,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão da 014-B.1 pelo CTO; depois, push e merge com autorização do PO. A 014-B.2 espera a escolha do provedor. A 3.3 não
+CI do pull request da 014-B.1; depois, merge com autorização do PO. A 014-B.2 espera a escolha do provedor. A 3.3 não
 foi iniciada.
 
 ## Mapa de documentos
