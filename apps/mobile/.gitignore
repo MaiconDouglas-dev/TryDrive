@@ -52,3 +52,6 @@ app.*.map.json
 
 # Chave de desenvolvimento do mapa (modelo em config/map.example.json)
 /config/*.local.json
+
+# Equipe Apple pessoal
+/ios/Flutter/Local.xcconfig

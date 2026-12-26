@@ -30,6 +30,26 @@ void main() {
     expect(defaults.apiBaseUrl.host, '10.0.2.2');
   });
 
+  test('certificado local: só em dev, em depuração e com HTTPS num IP privado', () {
+    AppConfig local(AppEnvironment env, String url, {bool debug = true}) =>
+        AppConfig(environment: env, apiBaseUrl: Uri.parse(url), devApiCertificate: const [1], debugBuild: debug);
+    for (final ip in ['192.168.0.10', '10.1.2.3', '172.20.10.2']) {
+      expect(local(AppEnvironment.dev, 'https://$ip:8443').devApiCertificate, isNotNull);
+    }
+    expect(() => local(AppEnvironment.dev, 'https://192.168.0.10:8443', debug: false), throwsStateError);
+    expect(() => local(AppEnvironment.staging, 'https://192.168.0.10:8443'), throwsStateError);
+    expect(() => local(AppEnvironment.prod, 'https://192.168.0.10:8443'), throwsStateError);
+    for (final url in [
+      'https://api.example.com',
+      'https://172.32.0.1',
+      'https://10.evil.com',
+      'http://localhost:8080',
+    ]) {
+      expect(() => local(AppEnvironment.dev, url), throwsStateError);
+    }
+    expect(AppConfig.fromEnvironment().devApiCertificate, isNull);
+  });
+
   test('mapa: chave só em dev; provedor é a Stadia ou um servidor local de testes', () {
     AppConfig map(AppEnvironment env, {String? key, String? url}) => AppConfig(
       environment: env,

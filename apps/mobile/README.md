@@ -83,6 +83,19 @@ adb reverse tcp:8080 tcp:8080
 flutter run --dart-define-from-file=config/dev-ios.json --dart-define-from-file=config/map.local.json
 ```
 
+**iPhone na mesma rede Wi-Fi (ADR-0012):** backend com `SERVER_ADDRESS=127.0.0.1` e o proxy temporário, com `D` numa pasta fora do
+repositório. O proxy só atende o IP do celular e fecha sozinho. O build é de depuração, com `--dart-define-from-file=D/app.json`.
+
+```bash
+scripts/dev-https-proxy.py cert --dir D --listen IP_DO_MAC
+```
+
+```bash
+scripts/dev-https-proxy.py serve --dir D --listen IP_DO_MAC --client IP_DO_IPHONE
+```
+
+A equipe Apple vai em `ios/Flutter/Local.xcconfig` (`DEVELOPMENT_TEAM = …`), ignorado pelo Git.
+
 **Roteiro da validação física (014-B.2), só com endereços de teste:** ajustar a segunda de duas entregas e conferir que a
 primeira não mudou; arrastar e aproximar sem escolher; escolher; cancelar; toque duplo; desligar a rede antes e durante;
 tentar de novo; crédito visível; claro e escuro; texto 200%; animação reduzida; leitor de tela. Anotar aparelho, sistema,

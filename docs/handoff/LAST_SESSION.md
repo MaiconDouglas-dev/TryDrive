@@ -21,24 +21,26 @@ a US-1206 continuam abertas.
 | `config/map.local.json` | ausente naquele momento; depois preenchido pelo PO. Ignorado pelo Git |
 | Aparelhos físicos | nenhum Android ou iPhone conectado |
 
-## Autorização e impedimentos
+## Opção C: iPhone do PO, em preparação
 
-**O PO autorizou em 26/12/2026** o uso da Stadia (avaliação interna, US$ 0, dados sintéticos) e do aparelho físico. **O PO só
-tem iPhone.** Seguem impedindo a matriz física:
+O CTO aprovou a correção do estilo (`4fb2cf1`) e escolheu a opção C. O PO confirmou o **iOS 15.5** e autorizou o acesso HTTPS
+privado temporário (US$ 0, dados sintéticos). Decisão e limites: ADR-0012.
 
-1. **Assinatura:** o Mac não tem certificado de desenvolvimento da Apple, e o projeto não tem equipe definida.
-2. **Caminho até o backend:** no iPhone, `localhost` é o próprio telefone, e o app só aceita HTTP para host local. Não há
-   endereço HTTPS de desenvolvimento autorizado. A API não foi publicada, e as restrições de transporte não mudaram.
-3. **Conexão:** nenhum iPhone detectado no Mac.
-4. **iOS 15.5:** falta a confirmação do PO.
+| Verificação, 26/12/2026 | Resultado |
+|---|---|
+| Endpoint HTTPS privado já existente | nenhum; firewall do Mac desligado |
+| Backend na rede | porta 8080 recusada pelo IP do Mac |
+| Só o celular | IP diferente do autorizado é desligado antes do TLS. Simulado no Mac; falta repetir com outro aparelho |
+| Só a API | `/actuator`, documentação, raiz e travessias de caminho devolvem 404 |
+| TLS | sem confiar no certificado, recusado; outra autoridade, outro IP e vencido, recusados pelo app |
+| Testes detectam confiança frouxa | sim: aceitar qualquer certificado faz 3 deles falharem |
+| App no simulador iOS pelo proxy | 401, renovação 200 e nova tentativa 200, todos pelo HTTPS privado |
+| Encerramento | porta 8443 fechada; nenhum processo restante |
+| Release | sem texto de rede local, Bonjour ou exceção de transporte no Info.plist |
+| App | análise limpa; 640 testes (633 + 7) |
 
-**Opções**
-
-| Opção | O que cobre | O que falta |
-|---|---|---|
-| A. Simulador iOS com a Stadia real (**feita**) | chave no cabeçalho, estilo, blocos, créditos e o redirecionamento no iOS, com servidor e banco locais | nada. Não conta como aparelho físico |
-| B. Android emprestado por USB | a matriz inteira, no roteiro atual | aparelho |
-| C. iPhone do PO | a matriz inteira no iOS | assinatura e **decisão do CTO** sobre o caminho HTTPS |
+**Falta para a matriz física:** certificado de desenvolvimento da Apple, iPhone conectado e em Modo de Desenvolvedor, IP do
+iPhone na mesma rede Wi-Fi. São passos do PO.
 
 ## Stadia real no simulador iOS (opção A), 26/12/2026
 
@@ -91,8 +93,8 @@ lista de destinos da chave por tentativa.
 
 ## Próxima ação
 
-1. PO: ler no painel da Stadia os créditos usados em 26/12/2026 e confirmar o iOS 15.5.
-2. CTO: revisar a correção do estilo.
-3. CTO: decidir entre B e C para a matriz física e, na C, qual caminho HTTPS é aceitável.
+1. PO: criar o certificado no Xcode, conectar o iPhone e ler os créditos da Stadia de 26/12/2026 no painel.
+2. Claude: instalar o app, abrir o proxy só para o iPhone e executar a matriz com o PO.
+3. Ao terminar: fechar o proxy, apagar o certificado e confirmar a porta fechada.
 
 Limites conhecidos e detalhes das correções: `SESSION_2026-12-26_CTO_REVIEW_014_B_2_R1.md`.

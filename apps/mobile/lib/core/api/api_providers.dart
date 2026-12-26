@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../logging/app_logger.dart';
+import '../network/dev_certificate.dart';
 import '../network/logging_interceptor.dart';
 import '../network/retry_interceptor.dart';
 import '../session/app_session.dart';
@@ -26,13 +27,23 @@ BaseOptions _baseOptions(AppConfig config) => BaseOptions(
   sendTimeout: config.sendTimeout,
 );
 
+/// Cliente HTTP da API; a principal e a de renovação de sessão saem daqui, com a mesma confiança.
+Dio _apiClient(AppConfig config) {
+  final dio = Dio(_baseOptions(config));
+  final certificate = config.devApiCertificate;
+  if (certificate != null) {
+    trustOnly(dio, certificate);
+  }
+  return dio;
+}
+
 /// Dio da API: log seguro → sessão Bearer → repetição limitada.
 final dioProvider = Provider<Dio>((ref) {
   final config = ref.watch(appConfigProvider);
   final logger = ref.watch(appLoggerProvider);
-  final dio = Dio(_baseOptions(config));
+  final dio = _apiClient(config);
   // Cliente sem interceptor de sessão, só para o refresh (evita recursão de 401).
-  final refreshApi = DeliveryApi(Dio(_baseOptions(config))..interceptors.add(LoggingInterceptor(logger)));
+  final refreshApi = DeliveryApi(_apiClient(config)..interceptors.add(LoggingInterceptor(logger)));
   final auth = AuthInterceptor(
     store: ref.watch(tokenStoreProvider),
     retryClient: dio,

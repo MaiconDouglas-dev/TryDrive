@@ -1,1 +1,3 @@
 #include "Generated.xcconfig"
+// Equipe Apple de cada pessoa; arquivo ignorado pelo Git.
+#include? "Local.xcconfig"
