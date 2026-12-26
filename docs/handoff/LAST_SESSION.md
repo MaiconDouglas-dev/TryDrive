@@ -1,68 +1,64 @@
-# HANDOFF — CHATGPT CTO · Revisão da US-1218 e da US-1220
+# HANDOFF — CHATGPT CTO · 014-B.1, ajuste manual do ponto
 
-_Sessão de 2026-12-26 · branch local `fix/us-1220-r1-recuperacao`, sobre a `main` em `62f8665` · **sem push, PR nem merge**.
-Só o app mudou: servidor, contrato e banco são os mesmos, sem dependência nova._
+_Sessão de 2026-12-26 · branch local `feat/014-b1-ajuste-manual`, sobre a `main` em `f0c7bb8` · **sem push, PR nem merge**.
+Servidor, contrato, banco e cliente gerado não mudaram. Nenhuma dependência, conta ou serviço externo._
 
-## 1. Patch do CTO, antes e depois
+## O que foi feito
 
-`git apply --check` limpo. Na base, **os 7 casos falharam**; os controles passaram. Agora os 7 passam.
+- **Seletor substituível:** `mapSurfaceProvider` (`location_picker_screen.dart`) desenha o mapa e devolve um toque. É nulo no
+  app, e por isso **"Ajustar no mapa" não aparece para ninguém**. O seletor simulado só existe nos testes.
+- **Tela do ajuste:** endereço e número à vista, "Usar este ponto" e "Cancelar". O mapa abre no local atual ou no primeiro
+  candidato, mas isso só enquadra: sem toque, o botão fica desligado. Não pede GPS.
+- **Linha já localizada:** com mapa configurado, tocar nela abre o painel com ajuste, correção pelo texto e retirada.
+- **Referência de quando o mapa abriu:** `PointRequest` guarda a etapa da sessão, o lote, a versão e a linha. Mudou a conta ou
+  o rascunho: o ponto é ignorado. Mudou a lista: nada é enviado e o app pede nova conferência.
+- **Uma decisão a mais, não outra máquina de estados:** `PlacePoint` usa o mesmo `_decide` dos candidatos. O pedido leva
+  `lat`, `lng`, `version` e `remember: false`, sem `candidateRank` nem `entrance`.
+- **Precisão:** `DeliveryPoint` arredonda para 6 casas **antes** do envio. O valor pedido é o gravado; a câmera nunca é
+  comparada bruta. Só reconhece com origem e estado manuais, na linha certa.
+- **Resposta perdida:** consulta o lote, sem reenviar. Se a versão ainda é a mesma, o app diz que não dá para saber, em vez de
+  afirmar que falhou. Se o pedido atrasado gravar depois, a versão recusa um segundo ponto feito sobre a lista antiga.
+- **Aviso de distância:** preso ao ponto que o causou; some quando ele muda, aqui ou em outro aparelho.
 
-| Caso | Antes | Agora |
-|---|---|---|
-| Registro ilegível após resposta perdida | novo `POST` de confirmação enviado | nenhum envio; entrada bloqueada |
-| Abrir B com registro desconhecido de A | registro de A apagado | intacto; A continua bloqueada |
-| `NOT_APPLIED` sem versão nem linhas | lista liberada | dúvida mantida |
-| `NOT_APPLIED` com a versão original | lista liberada | dúvida mantida |
-| `NOT_APPLIED` sem linhas | lista liberada | dúvida mantida |
-| `NOT_APPLIED` com rota no envelope | lista liberada | dúvida mantida |
-| `OWN` em rota diferente da pedida | sucesso falso | dúvida mantida |
+## Critério de aceite
 
-## 2. Correções
-
-- **Prova antes de esquecer:** `provesNotApplied` e `provesCommitted` (`commit_attempt.dart`) validam lote, versão, linhas,
-  rota e autoria. Sem prova, a tentativa e "Conferir de novo" continuam, sem repetir a confirmação.
-- **Leitura por conta:** `StoredAttempt` separa ausente, pendente e ilegível; erro do aparelho lança. Só o registro vencido
-  da própria conta é apagado.
-- **Registro ilegível:** aviso, "Ver minhas rotas" e descarte com aviso de duplicação. Só libera depois de apagar de fato.
-- **Leitura que falhou ao abrir:** o rascunho novo não se perde. Volta depois da dúvida, sem destino e pedindo conferência,
-  porque pode ser a mesma lista.
-- **Exclusão de conta:** a conta é identificada antes do pedido; antes, o registro podia ficar sem dono se a sessão caísse.
-- **Troca de sessão:** a resposta tardia da recuperação não apaga o registro da conta anterior (teste novo).
-
-## 3. Encerramento real (emulador Android, armazenamento nativo)
-
-App de depuração, servidor local e um proxy que descarta a resposta. Dados sintéticos. Processo morto com `kill -9` assim
-que o proxy viu a confirmação. Evidência em `evidence/us-1220-r1/`.
-
-| Cenário | Confirmações | Recuperações | Rota no servidor |
-|---|---|---|---|
-| 1. Servidor gravou, resposta perdida | 1 | 1 | 2 encomendas, 2 paradas |
-| 2. Pedido não chegou | 1 barrada + 1 após conferência | 1 | de 2 para 4 encomendas (a segunda lista entrou uma vez) |
-
-No cenário 2, o registro foi alterado para um formato desconhecido: o app bloqueou e preservou; restaurado, recuperou. Nos
-dois casos, reabrir o app não enviou nada sozinho. Executado uma vez por cenário.
+| Critério | Prova |
+|---|---|
+| Duas linhas: ajustar a segunda preserva a primeira | teste de tela e contrato com o servidor real |
+| Um único pedido, com a versão conferida | teste de tela, inclusive toque duplo |
+| O lote volta com o local manual correto | contrato real, com ponto de mais de 6 casas |
+| Lista mudou com o seletor aberto: pedido descartado | teste de tela; se o app ainda não sabe, o servidor recusa pela versão |
+| Cancelar ou voltar: zero gravações | teste de tela |
 
 ## Validação
 
 | Verificação | Resultado |
 |---|---|
 | `flutter analyze` | sem avisos |
-| App | 570 testes (eram 557) e 6 goldens, sem atualizar imagens |
-| Contrato com servidor real | 12 aprovados |
-| Build Android de depuração | aprovado |
-| Log do servidor | sem endereço nem chave |
-| `./mvnw verify` | não executado: o servidor não mudou |
+| App | 595 testes (eram 570) e 6 goldens, sem atualizar imagens |
+| Contrato com servidor e OSRM locais | 13 aprovados (1 novo: ponto na segunda linha, versão antiga, lat/lng trocadas fora da área) |
+| Falhas introduzidas de propósito | 7 de 7 detectadas; duas escaparam na primeira rodada e os testes foram reforçados |
+| Acessibilidade | 320 pt, texto 200%, claro e escuro, sem animação |
+| Log do servidor | sem endereço, coordenada nem chave |
+| `./mvnw verify` e builds nativos | não executados: servidor e código nativo não mudaram |
 
-## Não verificado e limites
+Os testes foram escritos junto com a implementação, não antes; as falhas propositais cobrem essa diferença.
 
-- Aparelho físico, iOS, falta de energia e falha do sistema. O `kill -9` não prova gravação em disco.
-- Registro vencido de uma conta que não volta a abrir o app fica no aparelho (só identificadores).
-- Se, depois de uma leitura que falhou ao abrir, a pessoa sair da tela de sucesso pelo "Voltar" e já colar outra lista, a
-  lista posta de lado é substituída.
-- Dois lotes independentes ainda podem repetir entregas. **O piloto continua não liberado.**
+## Limites
+
+- Não há mapa: gestos, crédito na tela, carregamento, leitor de tela sobre o mapa e desempenho ficam para a 014-B.2.
+- Se a resposta se perde, o aviso de distância também: o lote não o devolve para ponto manual (igual aos candidatos).
+- Acesso ou entrada (`entrance`) e guardar o local para a próxima vez (`remember`) não são oferecidos.
+- A US-1206 continua aberta. O piloto continua não liberado.
+
+## Provedores de mapa
+
+`docs/research/MAP_PROVIDERS.md`: **Stadia Maps** (hospedado; grátis só para teste, US$ 20/mês em uso comercial) ou
+**Protomaps** em servidor próprio (dados abertos, melhor privacidade, operação nossa). Recomendo Stadia no alpha interno e
+avaliar Protomaps antes do piloto.
 
 ## Decisões pendentes
 
-1. PO: prazo do registro, junto com a retenção do servidor. Nada mudou no prazo nem no logout.
-2. PO e CTO: durabilidade (ADR-0011). Recomendo manter no teste interno e avaliar a reconciliação no servidor antes do piloto.
-3. CTO: aceite integrado do app. 014-B e 3.3 não foram iniciadas.
+1. CTO: revisão da 014-B.1.
+2. PO: provedor, orçamento e autorização para conta ou download. Libera a 014-B.2.
+3. Da US-1220, antes do piloto: prazo do registro, perda do registro e reinício em aparelho físico.

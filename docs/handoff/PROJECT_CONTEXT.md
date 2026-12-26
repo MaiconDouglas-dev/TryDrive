@@ -28,7 +28,8 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | US-1218, investigação e provas (R1) | na `main` pelo PR #3 (`bf6ee28`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_US_1218_R1.md` |
 | US-1218, correção (ADR-0011): servidor e app | na `main` (`e39b280`), com envio único da confirmação; protocolo do servidor e envio único aceitos pelo CTO | `SESSION_2026-12-26_US_1218_ENVIO_UNICO.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
 | US-1220, confirmação sobrevive ao fechamento do app | na `main` (`17dc7a7`, `62f8665`) | `SESSION_2026-12-26_US_1220.md` |
-| US-1218/US-1220, revisão do CTO: resposta incoerente e registro ilegível | corrigida na branch local `fix/us-1220-r1-recuperacao`; **aceite do CTO pendente** | `LAST_SESSION.md` |
+| US-1218/US-1220, revisão do CTO: resposta incoerente e registro ilegível | na `main` (`94e23e5`, `f0c7bb8`); **aprovadas para o alpha interno** (CTO REVIEW 014-B.1), não para entregas reais | `SESSION_2026-12-26_US_1220_R1.md` |
+| 3.2.4, 014-B.1: ajuste manual do ponto na conferência, sem mapa real | na branch local `feat/014-b1-ajuste-manual`; **aguarda revisão do CTO** | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -40,7 +41,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 - **ADRs:** 0001–0009 aceitas (0009 com aceite técnico na CTO REVIEW 010). **0010 (sessões revogáveis, exportação e
   exclusão): aceite técnico do CTO, aceite do PO pendente.** **0011 (confirmação vinculada à versão revisada): aceita
-  pelo CTO e pelo PO, na `main`; também a persistência da tentativa (US-1220); as correções da revisão estão em branch local.**
+  pelo CTO e pelo PO, na `main`; com a persistência da tentativa (US-1220) e as correções da revisão.**
 - **Roteamento self-hosted:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google);
   ver `docs/architecture/COST_MODEL.md`. Mapa carregado: recorte SP + Campinas.
 - **Geocodificação:** CNEFE de São Paulo + Campinas, carregado localmente e fora do Git (`infrastructure/geocoding/`).
@@ -50,6 +51,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
   a recuperação da tentativa decidir (`NOT_APPLIED` ou a rota); o `GET` do lote não libera (ADR-0011). O limite de paradas no app é estimativa: só o excesso certo bloqueia.
 - **Conferência:** local, grupo e separação só com decisão da pessoa. Cada gravação usa a versão atual; resposta incerta
   leva a uma consulta ao mesmo lote, nunca a reenvio. Sem resultado comprovado, lote, linhas e destino ficam bloqueados (`draftLocked`). A busca é local e não muda o lote.
+- **Ajuste no mapa (014-B.1):** só aparece com `mapSurfaceProvider` configurado, e hoje ele é nulo. O ponto vale para a conta, o lote, a
+  versão e a linha de quando o mapa abriu; vai com 6 casas e `remember: false`. O centro do mapa nunca é uma escolha.
 - **Etiqueta:** OCR no aparelho, foto apagada após a leitura, dúvida vira pergunta e nunca palpite. Na sequência, cada
   encomenda é aceita uma a uma e a sessão só entra no rascunho ao revisar; com pendência na conferência, a câmera não abre.
 - **Login:** Google e Apple entram no MVP, desligados até haver credenciais. Tema claro por padrão.
@@ -59,10 +62,10 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
-- Provedor de mapa para o pino (014-B).
+- Provedor de mapa para a 014-B.2: opções e recomendação em `docs/research/MAP_PROVIDERS.md`.
 - US-1220: definir o prazo do registro junto com a retenção do servidor (30 dias é proposta; vencer não prova que o envio
   falhou) e se a garantia de gravação em disco exige outro armazenamento (ADR-0011). Regras em uso (sair da conta não apaga; lote removido só sai com
-  descarte da pessoa). **O piloto continua não liberado até a revisão do CTO.**
+  descarte da pessoa). **O piloto não está liberado:** falta reinício em aparelho físico (e iOS, se entrar no piloto).
 - Aceite da ADR-0010; credenciais Google/Apple; provedor de e-mail; domínio para links.
 - Retenção: mecanismo do servidor pronto e desligado; lotes abandonados na US-1209. Pendências jurídicas em
   `docs/security/PRIVACY_BY_DESIGN.md` §7.
@@ -71,7 +74,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Aceite das correções da US-1220 pelo CTO; depois, push e merge com autorização do PO. A 014-B e a 3.3 não foram iniciadas.
+Revisão da 014-B.1 pelo CTO; depois, push e merge com autorização do PO. A 014-B.2 espera a escolha do provedor. A 3.3 não
+foi iniciada.
 
 ## Mapa de documentos
 

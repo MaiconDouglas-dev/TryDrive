@@ -2,7 +2,8 @@
 
 - **Status:** **Aceita** — alternativa A aprovada tecnicamente pelo CTO (CTO REVIEW US-1218-R1) e autorizada pelo PO em
   2026-12-24 (contrato, migração aditiva, versão e chave obrigatórias desde a primeira entrega). **Na `main`
-  (`e39b280`); a persistência da tentativa (US-1220) também (`62f8665`), com correções da revisão do CTO em branch local.**
+  (`e39b280`); a persistência da tentativa (US-1220) e as correções da revisão do CTO também
+  (`62f8665`, `f0c7bb8`), aprovadas para o alpha interno em 2026-12-26.**
 - **Data:** 2026-12-24
 - **Origem:** US-1218 (CTO REVIEW 014-A, investigação US-1218 e CTO REVIEW US-1218-R1)
 - **Evidência:** `LateCommitIT` e `CommitRecoveryIT` (`services/backend/src/test/java/br/dev/deliveryintelligence/routes/api/`);
