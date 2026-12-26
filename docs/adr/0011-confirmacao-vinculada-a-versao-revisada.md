@@ -1,8 +1,8 @@
 # ADR-0011 — Confirmação do lote vinculada à versão revisada, com recuperação que encerra a tentativa
 
 - **Status:** **Aceita** — alternativa A aprovada tecnicamente pelo CTO (CTO REVIEW US-1218-R1) e autorizada pelo PO em
-  2026-12-24 (contrato, migração aditiva, versão e chave obrigatórias desde a primeira entrega). **Implementada em branch
-  local, aguardando a revisão do CTO.**
+  2026-12-24 (contrato, migração aditiva, versão e chave obrigatórias desde a primeira entrega). **Na `main`
+  (`e39b280`); a persistência da tentativa (US-1220) está em branch local, aguardando a revisão do CTO.**
 - **Data:** 2026-12-24
 - **Origem:** US-1218 (CTO REVIEW 014-A, investigação US-1218 e CTO REVIEW US-1218-R1)
 - **Evidência:** `LateCommitIT` e `CommitRecoveryIT` (`services/backend/src/test/java/br/dev/deliveryintelligence/routes/api/`);
@@ -133,7 +133,7 @@ consultar de novo** (não prova nada); **`GET` com trava ou que altera o lote** 
 **Continua possível:**
 - Dois lotes independentes com as mesmas entregas, por exemplo em dois aparelhos ou refazendo a lista por vontade
   própria. O código da encomenda barra só dentro da mesma rota. Avisar sobre lista parecida é outra decisão de produto.
-- Se o sistema encerrar o app durante a dúvida, a tentativa se perde (ver "Decisões pendentes do PO").
+- Se o app for desinstalado, ou os dados dele apagados, durante a dúvida, a tentativa se perde.
 - O geocodificador grava pontos sem avançar a versão. Isso não afeta um lote já pronto, em que nada está pendente, mas o
   app só pode confirmar a versão de uma leitura que já veio com `readyToCommit`.
 
@@ -154,9 +154,27 @@ retira a garantia de `NOT_APPLIED`.
   tipo errado. Ausente ou negativa recebe `VALIDATION_FAILED`.
 - Arquivar a rota não solta o lote: ele continua usado, e a recuperação informa a rota arquivada.
 
+## Reinício do app durante a dúvida (US-1220)
+
+O app grava a tentativa no armazenamento comum do aparelho **antes** de enviar a confirmação: chave, lote, rota, versão,
+política e hora. Nenhum endereço, foto, texto da lista ou token. Um registro por conta, identificada pelo `sub` do access
+token, lido sem rede.
+
+| Situação | Regra |
+|---|---|
+| Não deu para gravar, ou para ler o que já existe | nada é enviado; o app avisa e a pessoa tenta de novo |
+| App aberto de novo | a lista volta bloqueada, sem chamar o servidor; a pessoa confere (mesma recuperação) ou descarta |
+| `COMMITTED`, `NOT_APPLIED` ou recusa comprovada | o registro é apagado. Em `NOT_APPLIED`, o rascunho é refeito com as linhas do servidor |
+| Falta de rede, 409 ambíguo ou 503 | o registro fica |
+| Lote removido (404) | não prova nada: continua bloqueado, com a orientação de ver as rotas; só a pessoa descarta |
+| Sair da conta ou sessão encerrada | o registro fica e só volta para a mesma conta |
+| Outra conta no aparelho | não vê nem altera o registro |
+| Conta excluída pelo app | o registro é apagado junto |
+| Ninguém resolveu | vence em 30 dias (proposta) e é apagado na abertura seguinte |
+
+Se apagar o registro falhar, o pior caso é uma conferência a mais. Desinstalar o app ou limpar os dados dele apaga o
+registro, e outro aparelho não o conhece.
+
 ## Decisões pendentes do PO
 
-- **Reinício do app durante a dúvida, antes do piloto.** Hoje o rascunho e o bloqueio somem, também quando a
-  sessão termina. O PO deixou para uma etapa própria (2026-12-24), e o piloto não está liberado sem ela. O CTO recomenda guardar, antes
-  do envio, só os identificadores e a política, por conta, sem endereços, fotos ou tokens. Faltam regras de limpeza,
-  expiração, troca de conta e lote removido.
+- Confirmar o prazo de 30 dias e a regra de manter o registro ao sair da conta (US-1220).

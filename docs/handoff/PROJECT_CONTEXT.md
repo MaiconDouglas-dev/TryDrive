@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-24. Só estado atual, decisões ativas, bloqueios e próxima ação. O que já passou está em
+_Atualizado: 2026-12-26. Só estado atual, decisões ativas, bloqueios e próxima ação. O que já passou está em
 `docs/history/`, `docs/handoff/PHASE1_REVIEW.md`, `PHASE2_REVIEW.md` e nos `SESSION_*.md`._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório), copiloto logístico para entregadores autônomos brasileiros
@@ -26,7 +26,8 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | 3.2.4, primeira parte (CTO REVIEW 014-A): busca, local e grupos | na `main` (`549933e`); o pino é a 014-B | `SESSION_2026-12-24_CTO_REVIEW_014_A.md` |
 | Correções 014-A-R1 (decisão em dúvida e aviso de local) | na `main` (`c811b04`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_014_A_R1.md` |
 | US-1218, investigação e provas (R1) | na `main` pelo PR #3 (`bf6ee28`), aprovadas tecnicamente pelo CTO | `SESSION_2026-12-24_CTO_REVIEW_US_1218_R1.md` |
-| US-1218, correção (ADR-0011): servidor e app | implementada na branch local `fix/us-1218-confirmacao-segura`, com envio único da confirmação; **em revisão pelo CTO** | `LAST_SESSION.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
+| US-1218, correção (ADR-0011): servidor e app | na `main` (`e39b280`), com envio único da confirmação; revisão do CTO pendente | `SESSION_2026-12-26_US_1218_ENVIO_UNICO.md`, `SESSION_2026-12-24_US_1218_ADR_0011.md` |
+| US-1220, confirmação sobrevive ao fechamento do app | implementada na branch local `feat/us-1220-tentativa-persistida`; **em revisão pelo CTO** | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -38,12 +39,12 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 - **ADRs:** 0001–0009 aceitas (0009 com aceite técnico na CTO REVIEW 010). **0010 (sessões revogáveis, exportação e
   exclusão): aceite técnico do CTO, aceite do PO pendente.** **0011 (confirmação vinculada à versão revisada): aceita
-  pelo CTO e pelo PO, implementada em branch local.**
+  pelo CTO e pelo PO, na `main`; a persistência da tentativa (US-1220) está em branch local.**
 - **Roteamento self-hosted:** matriz cobrada por elemento é inviável (100 paradas ≈ US$ 51 por otimização no Google);
   ver `docs/architecture/COST_MODEL.md`. Mapa carregado: recorte SP + Campinas.
 - **Geocodificação:** CNEFE de São Paulo + Campinas, carregado localmente e fora do Git (`infrastructure/geocoding/`).
 - **Otimização:** proposta assíncrona, nunca aplicada sozinha; reotimização não relaxa restrição obrigatória sem decisão.
-- **Entrada de endereços:** rascunho só em memória; a rota criada usa `Idempotency-Key`; a conferência só confirma o lote
+- **Entrada de endereços:** rascunho só em memória; no aparelho fica só a tentativa de confirmação sem resultado, por conta e sem endereço, gravada antes do envio (US-1220); a rota criada usa `Idempotency-Key`; a conferência só confirma o lote
   que a pessoa revisou; conflito entre aparelhos é decidido por ela. Lote que pode já estar numa rota fica bloqueado até
   a recuperação da tentativa decidir (`NOT_APPLIED` ou a rota); o `GET` do lote não libera (ADR-0011). O limite de paradas no app é estimativa: só o excesso certo bloqueia.
 - **Conferência:** local, grupo e separação só com decisão da pessoa. Cada gravação usa a versão atual; resposta incerta
@@ -58,8 +59,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
 - Provedor de mapa para o pino (014-B).
-- ADR-0011: guardar a tentativa no aparelho para sobreviver ao reinício durante a dúvida. Etapa própria; **o piloto não está
-  liberado sem ela**.
+- US-1220: confirmar as regras propostas (registro vence em 30 dias; sair da conta não apaga; lote removido só sai com
+  descarte da pessoa). **O piloto continua não liberado até a revisão do CTO.**
 - Aceite da ADR-0010; credenciais Google/Apple; provedor de e-mail; domínio para links.
 - Retenção: mecanismo do servidor pronto e desligado; lotes abandonados na US-1209. Pendências jurídicas em
   `docs/security/PRIVACY_BY_DESIGN.md` §7.
@@ -68,7 +69,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Revisão da implementação da ADR-0011 pelo CTO; depois, push e merge com autorização do PO. A 014-B e a 3.3 não foram iniciadas.
+Revisão da US-1220 pelo CTO; depois, push e merge com autorização do PO. A 014-B e a 3.3 não foram iniciadas.
 
 ## Mapa de documentos
 
