@@ -22,7 +22,15 @@ void main() {
   StadiaMapSource source() => StadiaMapSource(
     key: 'chave-de-teste',
     base: Uri.parse(provider),
-    adapter: FakeAdapter((_) async => ResponseBody.fromString(style, 200)),
+    adapter: FakeAdapter(
+      (_) async => ResponseBody.fromString(
+        style,
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
+      ),
+    ),
   );
 
   group('mapa nativo', () {

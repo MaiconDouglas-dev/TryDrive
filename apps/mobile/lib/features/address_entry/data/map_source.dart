@@ -91,7 +91,8 @@ class StadiaMapSource implements MapSource {
     }
   }
 
-  Future<Response<Object?>> _get(String path, ResponseType type) => _dio.getUri(
+  /// `dynamic` de propósito: com outro tipo, o Dio ignora [type] e converte o estilo em JSON.
+  Future<Response<dynamic>> _get(String path, ResponseType type) => _dio.getUri<dynamic>(
     base.resolve(path),
     // Sem seguir redirecionamento: o destino poderia ser outro e receber a chave.
     options: Options(headers: _headers, responseType: type, followRedirects: false),

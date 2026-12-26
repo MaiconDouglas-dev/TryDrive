@@ -45,12 +45,20 @@ void main() {
       base: Uri.parse('https://tiles.stadiamaps.com'),
       adapter: server = FakeAdapter(handler),
     );
-    ResponseBody style([String body = json]) => ResponseBody.fromString(body, 200);
+    // Como a Stadia: o cliente HTTP trata JSON declarado de outro jeito.
+    ResponseBody style([String body = json]) => ResponseBody.fromString(
+      body,
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
     bool isTile(RequestOptions r) => r.uri.path.endsWith('.pbf');
 
     test('chave só no cabeçalho; nada de endereço, lote ou sessão; camadas com dados', () async {
       final loaded = await source((_) async => style()).load(dark: false, around: around);
       expect(loaded.layers, ['ruas']);
+      expect(loaded.json, json, reason: 'o texto do provedor, sem conversão');
       expect(loaded.headers, {'Authorization': 'Stadia-Auth chave-de-teste'});
       expect(loaded.json, isNot(contains('chave')));
       expect('$loaded', isNot(contains('chave')));

@@ -162,7 +162,9 @@ class _Destination {
     } else if (failing && native) {
       response.statusCode = HttpStatus.internalServerError;
     } else if (kind == 'styles') {
-      response.write(_style());
+      response
+        ..headers.contentType = ContentType.json
+        ..write(_style());
     } else if (kind == 'sprite') {
       response.statusCode = HttpStatus.notFound;
     } else if (kind == 'bloco' && !key) {
