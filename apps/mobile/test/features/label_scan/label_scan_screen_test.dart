@@ -92,6 +92,27 @@ void main() {
     return tester.widget<ButtonStyleButton>(button.first).onPressed != null;
   }
 
+  testWidgets('sair da leitura devolve a memória do reconhecedor, só se houve leitura', (tester) async {
+    await pumpHome(tester);
+    await openScanner(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(ocr.released, 0);
+    await openScanner(tester);
+    await tap(tester, 'Ler');
+    expect(ocr.released, 0);
+    while (find.text('Adicionar endereços').evaluate().isEmpty && ocr.released == 0) {
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      final leave = find.text('Descartar');
+      if (leave.evaluate().isNotEmpty) {
+        await tester.tap(leave.last);
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(ocr.released, 1);
+  });
+
   testWidgets('câmera só depois do toque; lê, confere e adiciona ao rascunho sem enviar nada', (tester) async {
     final server = await pumpHome(tester);
     expect(cameras.opened, 0, reason: 'nenhuma câmera antes da ação');

@@ -10,6 +10,9 @@ abstract interface class LabelOcr {
   /// Linhas lidas na imagem, de cima para baixo. Lança [LabelOcrFailure].
   Future<List<String>> recognize(String imagePath);
 
+  /// Fim das leituras: devolve a memória do reconhecedor. Outra leitura pode vir depois.
+  Future<void> release();
+
   /// Apaga fotos que o plugin de câmera deixou para trás (app fechado no meio de uma leitura).
   Future<void> purgeCaptures();
 
@@ -35,6 +38,15 @@ class ChannelLabelOcr implements LabelOcr {
       throw const LabelOcrFailure();
     } on MissingPluginException {
       throw const LabelOcrFailure();
+    }
+  }
+
+  @override
+  Future<void> release() async {
+    try {
+      await _channel.invokeMethod<void>('release');
+    } on Exception {
+      // No iOS o reconhecedor já vive só durante a leitura.
     }
   }
 

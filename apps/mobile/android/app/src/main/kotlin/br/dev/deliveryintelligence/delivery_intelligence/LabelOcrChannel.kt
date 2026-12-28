@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.Settings
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -17,7 +18,8 @@ import java.io.File
  * A imagem e o texto não saem do aparelho; nada é registrado em log.
  */
 class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) {
-    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    /** Criado na primeira leitura e fechado ao sair da tela: os modelos ocupam memória enquanto ele existir. */
+    private var recognizer: TextRecognizer? = null
 
     /**
      * Ordem de leitura pela direção do próprio texto: a etiqueta pode estar girada na foto. O ângulo e a altura vêm da
@@ -54,7 +56,9 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
                         result.error("IMAGE_UNREADABLE", null, null)
                         return@setMethodCallHandler
                     }
-                    recognizer.process(image)
+                    val reader = recognizer
+                        ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also { recognizer = it }
+                    reader.process(image)
                         .addOnSuccessListener { text ->
                             val lines = try {
                                 readingOrder(text.textBlocks.flatMap { it.lines })
@@ -66,6 +70,11 @@ class LabelOcrChannel(private val context: Context, messenger: BinaryMessenger) 
                             result.success(lines)
                         }
                         .addOnFailureListener { result.error("OCR_FAILED", null, null) }
+                }
+                "release" -> {
+                    recognizer?.close()
+                    recognizer = null
+                    result.success(null)
                 }
                 // Fotos que o plugin de câmera deixou no cache (ex.: app fechado no meio da leitura).
                 "purgeCaptures" -> {

@@ -50,6 +50,9 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
   _Phase _phase = _Phase.opening;
   CameraIssue? _issue;
   bool _ocrFailed = false;
+
+  /// Houve leitura: há memória do reconhecedor a devolver na saída.
+  bool _recognized = false;
   LabelReading? _reading;
   int? _chosen;
   bool _added = false;
@@ -93,6 +96,9 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
     _seq++;
     _stopWaitingFrame();
     _closeCamera();
+    if (_recognized) {
+      unawaited(_ocr.release());
+    }
     super.dispose();
   }
 
@@ -235,6 +241,7 @@ class _LabelScanScreenState extends ConsumerState<LabelScanScreen> with WidgetsB
         return;
       }
       final watch = Stopwatch()..start();
+      _recognized = true;
       final lines = await _ocr.recognize(path);
       LabelScanScreen.onTiming?.call('ocr', watch.elapsed);
       if (seq != _seq || !mounted) {
