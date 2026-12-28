@@ -53,6 +53,14 @@ final todayRoutesProvider = FutureProvider.autoDispose<List<RouteSummary>>(retry
   return ref.watch(routesRepositoryProvider).listDay(day);
 });
 
+/// Uma rota com paradas e encomendas. A Home já a pede, e a tela da rota abre sem espera. É relida quando a lista do dia
+/// é relida (atualização, paradas novas) e some ao sair da conta.
+final routeDetailsProvider = FutureProvider.autoDispose.family<RouteDetails, String>(retry: (_, _) => null, (ref, id) {
+  ref.watch(sessionGenerationProvider);
+  ref.watch(todayRoutesProvider.select((routes) => routes.value));
+  return ref.watch(routesRepositoryProvider).get(id);
+});
+
 /// Rota escolhida na Home para receber novas paradas. Com uma rota só, ela é a escolhida; com várias, o usuário
 /// escolhe (nada entra em silêncio na primeira).
 final selectedRouteProvider = NotifierProvider<SelectedRoute, String?>(SelectedRoute.new);

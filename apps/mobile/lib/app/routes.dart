@@ -12,6 +12,10 @@ abstract final class AppRoutes {
   static const signedOut = {login, register, forgotPassword, resetPassword};
   static const home = '/';
 
+  /// Rota de trabalho do dia.
+  static const routePattern = '/route/:id';
+  static String route(String id) => '/route/${Uri.encodeComponent(id)}';
+
   /// Entrada de endereços (ciclo 3.2.1): digitar, colar e conferir.
   static const entryForm = '/entry/address';
   static const entryPaste = '/entry/paste';

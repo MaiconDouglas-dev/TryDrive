@@ -10,6 +10,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../address_entry/application/address_entry_controller.dart';
 import '../../diagnostics/failure_messages.dart';
 import '../application/home_providers.dart';
+import 'route_screen.dart' show RouteProgressSummary, nextStop, stopTitle;
 
 /// Início de quem entrou (ciclo 3.2.1): rotas do dia local e a entrada de endereços. Abre na hora; as rotas chegam
 /// depois, com carregamento, lista vazia e erro distintos. Abrir a tela nunca cria rota.
@@ -119,30 +120,79 @@ class _RoutesList extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final selected = effectiveRouteId(routes, ref.watch(selectedRouteProvider));
     final several = routes.length > 1;
+    final current = routes.where((r) => r.id == selected).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TdGroupedSection(
-          header: several ? l10n.homeChooseRoute : null,
-          children: [
-            for (final route in routes)
-              several
-                  ? TdChoiceTile(
-                      title: route.name ?? '',
-                      subtitle: routeSubtitle(l10n, route),
-                      selected: route.id == selected,
-                      onTap: () => ref.read(selectedRouteProvider.notifier).select(route.id),
-                    )
-                  : TdSettingsTile(
-                      icon: Icons.route_outlined,
-                      title: route.name ?? '',
-                      subtitle: routeSubtitle(l10n, route),
-                    ),
-          ],
-        ),
+        if (several) ...[
+          TdGroupedSection(
+            header: l10n.homeChooseRoute,
+            children: [
+              for (final route in routes)
+                TdChoiceTile(
+                  title: route.name ?? '',
+                  subtitle: routeSubtitle(l10n, route),
+                  selected: route.id == selected,
+                  onTap: () => ref.read(selectedRouteProvider.notifier).select(route.id),
+                ),
+            ],
+          ),
+          if (current != null) const SizedBox(height: TdSpace.xl),
+        ],
+        if (current != null) _TodayCard(route: current, named: !several),
         const SizedBox(height: TdSpace.xl),
         _AddStopButton(routeId: selected),
       ],
+    );
+  }
+}
+
+/// O dia num relance: quanto já foi entregue, o que falta e a entrada para a rota.
+class _TodayCard extends ConsumerWidget {
+  const _TodayCard({required this.route, required this.named});
+
+  final RouteSummary route;
+
+  /// Mostra nome e estado; com várias rotas, a lista acima já mostra.
+  final bool named;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final id = route.id;
+    final details = id == null ? null : ref.watch(routeDetailsProvider(id)).value;
+    final next = details == null ? null : nextStop(details);
+    return TdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (named) ...[
+            Text(route.name ?? '', style: text.titleLarge),
+            const SizedBox(height: TdSpace.xxs),
+            Text(
+              routeSubtitle(l10n, route),
+              style: text.bodyMedium?.copyWith(color: TdTheme.of(context).colors.textSecondary),
+            ),
+            const SizedBox(height: TdSpace.lg),
+          ],
+          RouteProgressSummary(progress: route.progress),
+          if (next != null) ...[
+            const SizedBox(height: TdSpace.lg),
+            Text(l10n.routeNext, style: text.bodyMedium?.copyWith(color: TdTheme.of(context).colors.accentText)),
+            const SizedBox(height: TdSpace.xxs),
+            Text(stopTitle(l10n, next), style: text.titleLarge),
+          ],
+          if (id != null) ...[
+            const SizedBox(height: TdSpace.lg),
+            TdPrimaryButton(
+              label: l10n.homeOpenRoute,
+              icon: Icons.route_outlined,
+              onPressed: () => context.push(AppRoutes.route(id)),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -200,7 +250,7 @@ class _AddStopButtonState extends ConsumerState<_AddStopButton> {
           child: Text(l10n.homeReadLabel),
         ),
       ],
-      builder: (context, controller, child) => TdPrimaryButton(
+      builder: (context, controller, child) => TdSecondaryButton(
         label: l10n.homeAddStop,
         icon: Icons.add,
         focusNode: _focus,

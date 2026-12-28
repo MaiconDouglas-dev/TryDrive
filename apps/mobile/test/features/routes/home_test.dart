@@ -109,7 +109,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byType(MenuItemButton), findsNothing);
-    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Adicionar parada'));
+    final button = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Adicionar parada'));
     expect(button.focusNode?.hasFocus, isTrue);
   });
 

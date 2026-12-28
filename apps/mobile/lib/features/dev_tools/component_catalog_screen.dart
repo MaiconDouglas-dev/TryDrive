@@ -98,6 +98,8 @@ class CatalogContent extends StatelessWidget {
               ),
           ],
         ),
+        section('Progresso'),
+        const TdCard(highlighted: true, child: TdProgressBar(value: 0.4)),
         section('Botões'),
         TdPrimaryButton(label: 'Otimizar rota', onPressed: () {}),
         const SizedBox(height: TdSpace.sm),
