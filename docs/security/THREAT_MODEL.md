@@ -101,3 +101,13 @@ herdado do limite global; medir o custo do validador em carga antes do beta.
 | Chave do mapa vazar (014-B.2) | fora do Git e recusada fora de `dev`; vai no cabeçalho, nunca na URL, e só para a origem exata do provedor (filtro no SDK antes do estilo, sem seguir redirecionamento no cliente HTTP; provado com dois destinos em Android e iOS, 014-B.2-R1); ausente dos logs do app, do servidor e do iOS. No aparelho é extraível: antes de distribuir o app, usar chave própria, com limite de consumo |
 | Provedor do mapa conhecer a entrega (014-B.2) | mapa só carrega ao abrir o ajuste; o provedor recebe IP e região, nunca endereço, lote ou sessão. **Risco residual:** a região é a vizinhança da entrega, e o número do bloco aparece no log do aparelho |
 | Ponto gravado sem a pessoa ver (014-B.2) | só vale toque em área desenhada e de perto; perda do mapa ou qualquer novo toque desfaz a escolha na hora, e o ponto só vale com o pino aplicado; o centro nunca é escolha |
+
+## 9. Telefone do cliente e aviso pelo WhatsApp (ADR-0013)
+
+| Ameaça | Controle |
+|---|---|
+| Telefone vazar pelo servidor, exportação ou log | nunca é enviado nem registrado; erro ao abrir o WhatsApp é tratado sem registrar o endereço, que contém o número |
+| Telefone ficar no aparelho depois do uso, ou passar a outra conta | armazenamento seguro, um registro por conta e dia; apagado ao sair, ao excluir a conta e na virada do dia |
+| Número parar no navegador ou no histórico | só o esquema `whatsapp:`; sem o aplicativo, o app avisa e não abre nada |
+| Mensagem para o cliente errado | número por encomenda; com várias na parada, a pessoa escolhe; ela confere e envia no WhatsApp |
+| Outro aplicativo registrar o esquema `whatsapp:` | risco residual do sistema: receberia o número e a mensagem, sem endereço |

@@ -69,6 +69,7 @@ flowchart LR
 | Leitura de etiquetas pela câmera, uma a uma ou em sequência, processada no próprio aparelho | 🟡 falta testar em celular físico | n/a |
 | Localização do endereço no mapa (São Paulo e Campinas) | ✅ | ✅ |
 | Várias encomendas do mesmo endereço em uma só parada | ✅ | ✅ |
+| Rota do dia: progresso, próxima parada e aviso ao cliente pelo WhatsApp | 🟡 em revisão | ✅ |
 | Entrar com Google e Apple; recuperar senha por e-mail | 🔑 falta configurar | 🔑 falta configurar |
 | Perfil, veículos e custo por km | ⏳ | ✅ |
 | Otimização e reotimização da rota | ⏳ | ✅ |
@@ -486,6 +487,7 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | **Isolamento entre usuários** | Recurso de outra pessoa responde 404; testes automáticos cobrem o acesso cruzado |
 | **Senhas e sessões** | Argon2id, token de 15 minutos, renovação rotativa com detecção de reuso e limite de tentativas |
 | **Etiquetas** | Foto lida no aparelho e apagada em seguida; nome, documento e telefone são retirados do endereço |
+| **Telefone do cliente** | Opcional; fica só no aparelho e é apagado no dia seguinte ou ao sair |
 | **Registros** | Sem endereço completo, dado pessoal, token ou senha |
 | **Controle da pessoa** | Exportar os dados e excluir a conta pelo app |
 
@@ -501,10 +503,10 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 
 | Suíte | Última execução | Comando |
 |---|---|---|
-| **Backend** | 287 unitários e 225 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 627 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **Backend** | 287 unitários e 227 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
+| **App** | 658 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Execução local de 26/12/2026, com a 014-B.2-R1 no app; o servidor não mudou desde a ADR-0011.</sub>
+<sub>Execução local de 28/12/2026, na branch da rota do dia.</sub>
 
 | Workflow | Quando roda |
 |---|---|

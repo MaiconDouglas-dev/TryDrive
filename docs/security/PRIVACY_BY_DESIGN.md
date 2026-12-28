@@ -87,7 +87,8 @@ definidos pelo jurídico.
 
 ## 6. Destinatários das entregas
 São titulares que não usam o app. O entregador informa endereço (e, no futuro, nome da etiqueta). Minimizar: não pedir
-nome nem telefone no MVP; o OCR extrai só endereço e identificador da encomenda; nada vai para serviços de IA.
+nome no MVP; o telefone é opcional, digitado para avisar pelo WhatsApp, fica só no aparelho e é apagado no dia seguinte ou ao
+sair da conta (ADR-0013, pedido do PO em 28/12/2026); o OCR extrai só endereço e identificador da encomenda; nada vai para serviços de IA.
 
 ## 7. Pontos que exigem avaliação jurídica
 Base legal para endereços de destinatários; papéis (controlador/operador) entre entregador, plataforma de origem e

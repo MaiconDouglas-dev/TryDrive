@@ -3,7 +3,7 @@
 - **Status:** **Aceita** — opção C proposta pelo CTO e autorizada pelo PO em 2026-12-26. Só desenvolvimento.
 - **Data:** 2026-12-26
 - **Origem:** US-1206, 014-B.2 (validação física no iPhone do PO)
-- **Evidência:** `dev_certificate_test.dart`, `app_config_test.dart`, `docs/handoff/LAST_SESSION.md`
+- **Evidência:** `dev_certificate_test.dart`, `app_config_test.dart`, `docs/handoff/SESSION_2026-12-28_VALIDACAO_IPHONE.md`
 
 ## Contexto
 

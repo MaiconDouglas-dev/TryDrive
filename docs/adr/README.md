@@ -17,3 +17,4 @@ Status possíveis: **Proposta** (aguarda PO/CTO) · Aceita · Substituída · Re
 | 0010 | Sessões revogáveis, autenticação recente, exportação e exclusão de conta | **Aceita pelo CTO** (aceite do PO pendente) |
 | 0011 | Confirmação do lote vinculada à versão revisada, com recuperação que encerra a tentativa | Aceita (US-1218; CTO e PO, 2026-12-24); implementada em branch local, aguarda revisão |
 | 0012 | Acesso HTTPS privado e temporário do celular de testes ao backend local | Aceita (CTO e PO, 2026-12-26); só desenvolvimento |
+| 0013 | Telefone do cliente só no aparelho, para avisar pelo WhatsApp | Proposta (pedido do PO, 2026-12-28); falta o CTO |

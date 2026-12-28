@@ -1,6 +1,6 @@
 # Contexto do Projeto (para novas sessões de IA)
 
-_Atualizado: 2026-12-26. Só estado atual, decisões ativas, bloqueios e próxima ação. O que já passou está em
+_Atualizado: 2026-12-28. Só estado atual, decisões ativas, bloqueios e próxima ação. O que já passou está em
 `docs/history/`, `docs/handoff/PHASE1_REVIEW.md`, `PHASE2_REVIEW.md` e nos `SESSION_*.md`._
 
 **O quê:** SaaS "Delivery Intelligence" (nome provisório), copiloto logístico para entregadores autônomos brasileiros
@@ -31,7 +31,8 @@ executa com estados auditáveis e lembra endereços difíceis. Offline e lucro r
 | US-1218/US-1220, revisão do CTO: resposta incoerente e registro ilegível | na `main` (`94e23e5`, `f0c7bb8`); **aprovadas para o alpha interno** (CTO REVIEW 014-B.1), não para entregas reais | `SESSION_2026-12-26_US_1220_R1.md` |
 | 3.2.4, 014-B.1: ajuste manual do ponto na conferência, sem mapa real | na `main` pelo PR #4 (`9df9ba3`, `a2814c7`); aprovada tecnicamente pelo CTO em 26/12/2026 | `SESSION_2026-12-26_CTO_REVIEW_014_B_1.md` |
 | 3.2.4, 014-B.2: mapa real no ajuste (MapLibre + Stadia) | `0f159a6`, na branch `feat/014-b2-mapa-real`, **só local**; falta validar com chave real em celular físico | `SESSION_2026-12-26_CTO_REVIEW_014_B_2.md` |
-| 3.2.4, 014-B.2-R1: chave só ao provedor e troca segura do pino | `734b77e`, na mesma branch, **só local**; aprovada tecnicamente pelo CTO em 26/12/2026 para a validação física interna, autorizada pelo PO, pelo iPhone dele (opção C): caminho HTTPS privado pronto (ADR-0012); faltam assinatura e aparelho. Mapa real da Stadia abre no simulador iOS após corrigir a leitura do estilo (`4fb2cf1`) | `SESSION_2026-12-26_CTO_REVIEW_014_B_2_R1.md`; matriz em `LAST_SESSION.md` |
+| 3.2.4, 014-B.2-R1: chave só ao provedor e troca segura do pino | `734b77e`, na mesma branch, **só local**; aprovada tecnicamente pelo CTO em 26/12/2026 para a validação física interna, autorizada pelo PO, pelo iPhone dele (opção C): caminho HTTPS privado pronto (ADR-0012); faltam assinatura e aparelho. Mapa real da Stadia abre no simulador iOS após corrigir a leitura do estilo (`4fb2cf1`) | `SESSION_2026-12-26_CTO_REVIEW_014_B_2_R1.md`; matriz em `SESSION_2026-12-28_VALIDACAO_IPHONE.md` |
+| 3.2.5, rota do dia e aviso pelo WhatsApp (pedido do PO) | na `feat/rota-do-dia-whatsapp`, que contém a 014-B.2; aguarda o CTO | `LAST_SESSION.md` |
 
 Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, `routes`, `subscriptions`, `routing`,
 `optimization`, `geocoding`), 19 migrações Flyway, contrato em `docs/api/openapi.json`. App em `apps/mobile`.
@@ -57,6 +58,7 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
   versão e a linha de quando o mapa abriu; vai com 6 casas e `remember: false`. O centro do mapa nunca é uma escolha.
 - **Etiqueta:** OCR no aparelho, foto apagada após a leitura, dúvida vira pergunta e nunca palpite. Na sequência, cada
   encomenda é aceita uma a uma e a sessão só entra no rascunho ao revisar; com pendência na conferência, a câmera não abre.
+- **Telefone do cliente (ADR-0013, proposta):** só no aparelho, por conta e dia; a pessoa envia a mensagem no WhatsApp.
 - **Login:** Google e Apple entram no MVP, desligados até haver credenciais. Tema claro por padrão.
 - **Regras críticas:** `CLAUDE.md`.
 
@@ -64,7 +66,6 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 - Licença comercial do CNEFE a confirmar (bloqueia produção).
 - Aparelho físico e etiquetas autorizadas para a US-1211.
-- Confirmar o iOS 15.5 como mínimo (o MapLibre exige; 15.0 a 15.4 ficam de fora).
 - 014-B.2: conta e chave de desenvolvimento da Stadia, e celular físico para a validação. Plano pago antes de piloto
   (`docs/research/MAP_PROVIDERS.md`).
 - US-1220: definir o prazo do registro junto com a retenção do servidor (30 dias é proposta; vencer não prova que o envio
@@ -78,8 +79,8 @@ Backend: 10 módulos (`platform`, `identity`, `users`, `vehicles`, `addresses`, 
 
 ## Próxima ação
 
-Validação física da 014-B.2 com chave real, após autorização do PO (matriz em `LAST_SESSION.md`); push só com autorização do PO. A 3.3 não foi
-iniciada.
+CTO: revisar a branch `feat/rota-do-dia-whatsapp` e a ADR-0013. Depois, retomar a validação física da 014-B.2 no iPhone
+(`SESSION_2026-12-28_VALIDACAO_IPHONE.md`). A 3.3 não foi iniciada.
 
 ## Mapa de documentos
 

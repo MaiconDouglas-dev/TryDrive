@@ -9,6 +9,8 @@ _Não é parecer jurídico. Lista de questões que um(a) advogado(a) deve valida
 
 ## Requisitos de produto já incorporados (Privacy by Design)
 1. Minimização: nome/telefone de destinatário **opcionais**; endereço é o mínimo necessário.
+   O telefone fica só no aparelho, por um dia (ADR-0013). **Avaliar juridicamente:** base legal para o contato e a entrega do
+   número ao WhatsApp.
 2. Retenção: anonimização automática de dados de destinatário após N dias (padrão sugerido 30, configurável).
    **Desde o ciclo 4** `import_line` guarda endereços colados (texto e campos). **Mecanismo de expurgo pronto e
    DESLIGADO** (CTO REVIEW 002, item 6): `di.imports.retention.enabled` (padrão `false`), `uncommitted` (proposta 7 dias),
