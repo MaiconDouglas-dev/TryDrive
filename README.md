@@ -69,6 +69,7 @@ flowchart LR
 | Leitura de etiquetas pela câmera, uma a uma ou em sequência, processada no próprio aparelho | 🟡 falta testar em celular físico | n/a |
 | Localização do endereço no mapa (São Paulo e Campinas) | ✅ | ✅ |
 | Várias encomendas do mesmo endereço em uma só parada | ✅ | ✅ |
+| Rota do dia: progresso, próxima parada e aviso ao cliente pelo WhatsApp | 🟡 em revisão | ✅ |
 | Entrar com Google e Apple; recuperar senha por e-mail | 🔑 falta configurar | 🔑 falta configurar |
 | Perfil, veículos e custo por km | ⏳ | ✅ |
 | Otimização e reotimização da rota | ⏳ | ✅ |
@@ -125,7 +126,7 @@ entram na Fase 5. Detalhes em [Planos](docs/product/PLANS.md).
 ## 📍 Onde estamos
 
 **Fase 3, Mobile MVP.** Em revisão: conferência das paradas (3.2.4, primeira parte), com busca, escolha do local e
-confirmação ou separação de encomendas. Falta o ajuste do ponto no mapa, que depende da escolha do provedor.
+confirmação ou separação de encomendas. O ajuste do ponto no mapa está pronto no código e falta validar em celular físico.
 
 | Fase | Entrega | Status |
 |---|---|:---:|
@@ -152,7 +153,7 @@ confirmação ou separação de encomendas. Falta o ajuste do ponto no mapa, que
 | 3.2.1 | Início e entrada de endereços | ✅ |
 | 3.2.2 | Leitura de uma etiqueta pela câmera | 🟡 na `main`; faltam a revisão do CTO e o teste em aparelho físico |
 | 3.2.3 | Leitura contínua de etiquetas | 🟡 na `main`; falta o teste em aparelho físico |
-| 3.2.4 | Revisão e organização das paradas | 🟡 primeira parte em revisão; falta o pino no mapa |
+| 3.2.4 | Revisão e organização das paradas | 🟡 ajuste no mapa implementado; falta validar com o mapa real em aparelho físico |
 | 3.3 | Mapas e otimização no app | ⏳ |
 | 3.4 | Execução, navegação externa e offline | ⏳ |
 | 3.5 | Reotimização no app | ⏳ |
@@ -486,6 +487,7 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 | **Isolamento entre usuários** | Recurso de outra pessoa responde 404; testes automáticos cobrem o acesso cruzado |
 | **Senhas e sessões** | Argon2id, token de 15 minutos, renovação rotativa com detecção de reuso e limite de tentativas |
 | **Etiquetas** | Foto lida no aparelho e apagada em seguida; nome, documento e telefone são retirados do endereço |
+| **Telefone do cliente** | Opcional; fica só no aparelho e é apagado no dia seguinte ou ao sair |
 | **Registros** | Sem endereço completo, dado pessoal, token ou senha |
 | **Controle da pessoa** | Exportar os dados e excluir a conta pelo app |
 
@@ -501,10 +503,10 @@ O sistema lida com dados de **terceiros**, os destinatários. Por isso:
 
 | Suíte | Última execução | Comando |
 |---|---|---|
-| **Backend** | 287 unitários e 225 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
-| **App** | 595 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
+| **Backend** | 287 unitários e 227 de integração aprovados; 4 pulados, que exigem o OSRM real | `cd services/backend && ./mvnw verify` |
+| **App** | 658 aprovados | `cd apps/mobile && flutter test --exclude-tags backend,golden` |
 
-<sub>Execução local de 26/12/2026, com a US-1220 no app; o servidor não mudou desde a ADR-0011.</sub>
+<sub>Execução local de 28/12/2026, na branch da rota do dia.</sub>
 
 | Workflow | Quando roda |
 |---|---|

@@ -8,6 +8,8 @@ import '../core/api/api_providers.dart';
 import '../core/config/app_config.dart';
 import '../core/logging/app_logger.dart';
 import '../core/preferences/device_preferences.dart';
+import '../core/session/logout_marker.dart';
+import '../core/session/token_store.dart';
 import 'app.dart';
 
 /// Inicialização: valida a configuração, liga o tratamento central de erros e sobe o app com as dependências.
@@ -26,6 +28,8 @@ Future<void> bootstrap(AppConfig config) async {
     return true;
   };
   final store = SharedDevicePreferencesStore();
+  // A leitura mais lenta da abertura começa já, junto com as preferências. Se falhar, o app lê de novo e trata o erro.
+  final tokens = SecureTokenStore(null, PreferencesLogoutMarker())..read().ignore();
   var preferences = const DevicePreferences();
   try {
     preferences = await store.load();
@@ -36,6 +40,7 @@ Future<void> bootstrap(AppConfig config) async {
     ProviderScope(
       overrides: [
         appConfigProvider.overrideWithValue(config),
+        tokenStoreProvider.overrideWithValue(tokens),
         devicePreferencesStoreProvider.overrideWithValue(store),
         initialDevicePreferencesProvider.overrideWithValue(preferences),
       ],

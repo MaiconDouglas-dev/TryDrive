@@ -39,4 +39,16 @@ A confirmar antes de contratar: se entregadores reais no alpha ainda contam como
 Starter); se guardar o ponto marcado é aceito; e a base legal para enviar IP e região a outro país
 (`docs/security/PRIVACY_BY_DESIGN.md` §7).
 
+## Conferido na 014-B.2 (26/12/2026)
+
+- **O plano grátis tem uma ressalva.** Nos termos, a seção 1 libera desenvolvimento, teste e demonstração; a seção 13 limita o
+  grátis a fins não comerciais ou de avaliação, como prova de conceito. O TryDrive será comercial: usar o grátis só para
+  avaliar o mapa por dentro, com dados de teste. **Antes de qualquer piloto, plano pago ou resposta escrita da Stadia.**
+- Não há regra explícita sobre guardar o ponto que a pessoa marcou; segue a confirmar.
+- Restrição de chave por aplicativo móvel não é documentada: a chave instalada no celular deve ser tratada como extraível.
+- O estilo responde mesmo com chave inválida; só os blocos do mapa a recusam (401).
+- Chave no cabeçalho é documentada, e **funciona para os blocos** (confirmado com chave real em 26/12/2026: 200 com chave, 401 sem).
+- No SDK, `setHttpHeaders` manda a chave a qualquer origem; o app usa `setCustomHeaders` com filtro (014-B.2-R1). No iOS, um
+  redirecionamento dentro do próprio provedor segue sem a chave: se a Stadia redirecionar blocos, eles falham no iOS.
+
 **Decisões do PO:** provedor, orçamento e autorização para criar a conta (A) ou baixar o recorte e hospedar (B).

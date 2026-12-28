@@ -98,6 +98,7 @@ class TdSecondaryButton extends StatelessWidget {
     this.loading = false,
     this.icon,
     this.destructive = false,
+    this.focusNode,
     super.key,
   });
 
@@ -107,12 +108,16 @@ class TdSecondaryButton extends StatelessWidget {
   final IconData? icon;
   final bool destructive;
 
+  /// Para quem precisa devolver o foco ao botão (ex.: menu ancorado nele).
+  final FocusNode? focusNode;
+
   @override
   Widget build(BuildContext context) {
     final error = TdTheme.of(context).colors.error;
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton(
+        focusNode: focusNode,
         onPressed: loading ? null : onPressed,
         style: destructive
             ? OutlinedButton.styleFrom(

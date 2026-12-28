@@ -77,12 +77,16 @@ class FakeOcr implements LabelOcr {
   bool fail = false;
   Completer<void>? gate;
   int purged = 0;
+  int released = 0;
   int settingsOpened = 0;
   final seen = <String>[];
 
   /// Reconhecimentos ao mesmo tempo (o máximo visto).
   int running = 0;
   int maxRunning = 0;
+
+  @override
+  Future<void> release() async => released++;
 
   @override
   Future<List<String>> recognize(String imagePath) async {

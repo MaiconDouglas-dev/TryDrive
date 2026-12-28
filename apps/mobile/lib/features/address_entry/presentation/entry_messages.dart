@@ -122,6 +122,7 @@ String noticeMessage(AppLocalizations l10n, DecisionNotice notice) => switch (no
   DecisionNotice.saved => l10n.reviewNoticeSaved,
   DecisionNotice.notSaved => l10n.reviewNoticeNotSaved,
   DecisionNotice.pointUnconfirmed => l10n.adjustUnconfirmed,
+  DecisionNotice.pointRecovered => l10n.adjustRecovered,
   DecisionNotice.pointOutdated => l10n.adjustOutdated,
   DecisionNotice.groupChanged => l10n.reviewNoticeGroupChanged,
   DecisionNotice.commitNotApplied => l10n.entryCommitNotApplied,

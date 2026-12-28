@@ -2,6 +2,10 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- O app conversa com a API: necessário também no build de release. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- O SDK do mapa declara localização e Wi-Fi; o app não usa a posição do aparelho e não pede essas permissões. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- O plugin de câmera declara microfone e armazenamento externo para vídeo e galeria. A leitura de etiqueta não
          grava áudio nem acessa a galeria: a foto fica no cache do próprio app e é apagada logo depois. -->

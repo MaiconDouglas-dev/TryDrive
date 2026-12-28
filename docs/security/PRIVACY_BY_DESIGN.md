@@ -32,6 +32,7 @@ armazenamento e no transporte · isolamento entre usuários · transparência.
 | Endereços de entrega e identificadores de encomenda | entregador (digitação, colagem, CSV; OCR no 3.2) | montar e otimizar rotas | backend; no aparelho (offline, 3.4, criptografado) | essencial | OSRM e geocodificador são **próprios** (sem envio a terceiros) | proposta: 90 dias após a rota; lotes de importação já têm retenção configurável (`ImportRetentionJob`) |
 | Tentativa de confirmação sem resultado (US-1220): identificadores da conta, da chave, do lote e da rota, versão, política e hora | app | não duplicar entregas depois de fechar o app | armazenamento comum do app, só no aparelho; sem endereço nem token | essencial à função | nenhum | até o resultado ou o descarte; 30 dias (proposta), apagada quando a mesma conta abre o app; se ela não voltar a abrir, ou se o registro for ilegível, fica até o descarte ou a desinstalação |
 | Coordenadas e correções de pino | geocodificador / entregador | parar no lugar certo | backend (memória privada por usuário) | essencial | nenhum | proposta: 12 meses sem uso ⇒ apagar |
+| Região vista no mapa do ajuste (014-B.2; hoje só em desenvolvimento, com dados de teste) | app, quando a pessoa abre "Ajustar no mapa" | desenhar o mapa | não é guardada pelo TryDrive | essencial à função; há a correção pelo texto | Stadia Maps recebe IP e região (vizinhança da entrega); nunca endereço, nome ou lote | conforme o provedor; avaliar base legal e transferência internacional antes do piloto |
 | Localização atual | aparelho (com permissão, só em rota) | reotimizar a partir de onde o entregador está | enviada só no pedido de reotimização | essencial à função | nenhum | não armazenada como histórico no MVP |
 | Foto de etiqueta | câmera (3.2.2 e 3.2.3) | extrair texto | arquivo temporário do app, só no aparelho | transitória | nenhum (OCR local) | descartada após a leitura |
 | Eventos de entrega (entregue/falhou, motivo) | entregador | execução e histórico | backend | essencial | nenhum | junto com a rota |
@@ -86,7 +87,8 @@ definidos pelo jurídico.
 
 ## 6. Destinatários das entregas
 São titulares que não usam o app. O entregador informa endereço (e, no futuro, nome da etiqueta). Minimizar: não pedir
-nome nem telefone no MVP; o OCR extrai só endereço e identificador da encomenda; nada vai para serviços de IA.
+nome no MVP; o telefone é opcional, digitado para avisar pelo WhatsApp, fica só no aparelho e é apagado no dia seguinte ou ao
+sair da conta (ADR-0013, pedido do PO em 28/12/2026); o OCR extrai só endereço e identificador da encomenda; nada vai para serviços de IA.
 
 ## 7. Pontos que exigem avaliação jurídica
 Base legal para endereços de destinatários; papéis (controlador/operador) entre entregador, plataforma de origem e

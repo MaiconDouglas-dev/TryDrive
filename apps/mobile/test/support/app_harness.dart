@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:delivery_intelligence/app/app.dart';
 import 'package:delivery_intelligence/features/address_entry/data/commit_attempt_store.dart';
+import 'package:delivery_intelligence/features/customer_contact/data/customer_phone_store.dart';
 import 'package:dio/dio.dart';
 import 'package:delivery_intelligence/core/api/api_providers.dart';
 import 'package:delivery_intelligence/core/config/app_config.dart';
@@ -52,6 +53,7 @@ Future<FakeAdapter> pumpApp(
   AppConfig? config,
   DevicePreferencesStore? preferences,
   CommitAttemptStore? attempts,
+  CustomerPhoneStore? phones,
   List<Override> overrides = const [],
   Size size = const Size(390, 844),
   double textScale = 1,
@@ -72,6 +74,7 @@ Future<FakeAdapter> pumpApp(
         tokenStoreProvider.overrideWithValue(store ?? InMemoryTokenStore(signedIn ? testTokens : null)),
         devicePreferencesStoreProvider.overrideWithValue(preferences ?? InMemoryDevicePreferencesStore()),
         commitAttemptStoreProvider.overrideWithValue(attempts ?? InMemoryCommitAttemptStore()),
+        customerPhoneStoreProvider.overrideWithValue(phones ?? InMemoryCustomerPhoneStore()),
         dioProvider.overrideWithValue(fakeDio(adapter)),
         ...overrides,
       ],

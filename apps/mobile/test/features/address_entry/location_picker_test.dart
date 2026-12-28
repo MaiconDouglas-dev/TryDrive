@@ -7,10 +7,12 @@ import 'package:delivery_intelligence/core/api/api_providers.dart';
 import 'package:delivery_intelligence/core/api/generated/delivery_api.dart' hide GeoPoint;
 import 'package:delivery_intelligence/core/session/token_store.dart';
 import 'package:delivery_intelligence/features/address_entry/application/address_entry_controller.dart';
+import 'package:delivery_intelligence/features/address_entry/data/map_source.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/delivery_point.dart';
 import 'package:delivery_intelligence/features/address_entry/domain/stop_review.dart';
 import 'package:delivery_intelligence/features/address_entry/presentation/line_review_sheet.dart';
 import 'package:delivery_intelligence/features/address_entry/presentation/location_picker_screen.dart';
+import 'package:delivery_intelligence/features/address_entry/presentation/map_surface.dart';
 import 'package:delivery_intelligence/features/routes/application/home_providers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_delivery_backend.dart';
+import '../../support/fake_map_sdk.dart';
 
 /// CTO REVIEW 014-B.1: ajuste manual do ponto, com um seletor de teste no lugar do mapa. Servidor simulado, dados
 /// sintéticos.
@@ -31,6 +34,9 @@ void main() {
   /// O que a próxima marcação no seletor de teste indica.
   late (double, double) next;
 
+  /// O mapa de teste some.
+  late VoidCallback loseMap;
+
   setUp(() {
     backend = FakeDeliveryBackend();
     centers = [];
@@ -40,10 +46,11 @@ void main() {
   Widget surface(
     BuildContext context, {
     required DeliveryPoint? center,
-    required DeliveryPoint? picked,
     required void Function(double lat, double lng) onPicked,
+    required VoidCallback onLost,
   }) {
     centers.add(center);
+    loseMap = onLost;
     return Center(
       child: TextButton(onPressed: () => onPicked(next.$1, next.$2), child: const Text('marcar')),
     );
@@ -77,6 +84,7 @@ void main() {
     WidgetTester tester, {
     String text = 'Rua A, 1\nRua B, 2',
     bool withMap = true,
+    MapSource? native,
     Size size = const Size(390, 844),
     double textScale = 1,
     Brightness brightness = Brightness.light,
@@ -89,7 +97,10 @@ void main() {
       brightness: brightness,
       overrides: [
         clockProvider.overrideWithValue(() => DateTime(2026, 12, 26, 10)),
-        if (withMap) mapSurfaceProvider.overrideWithValue(surface),
+        if (native != null)
+          mapSourceProvider.overrideWithValue(native)
+        else if (withMap)
+          mapSurfaceProvider.overrideWithValue(surface),
         if (brightness == Brightness.dark) followSystemTheme,
       ],
       server: backend.handle,
@@ -165,6 +176,20 @@ void main() {
     });
   });
 
+  testWidgets('duas entregas ativas no mesmo ponto manual: a decisão da segunda não reconhece a primeira', (
+    tester,
+  ) async {
+    await review(tester);
+    await place(tester, 'Rua A, 1');
+    await place(tester, 'Rua B, 2');
+    final (first, second) = (line(tester, 1), line(tester, 2));
+    expect(first.geo!.location!.lat, second.geo!.location!.lat);
+    expect(first.geo!.location!.lng, second.geo!.location!.lng);
+    final decision = PlacePoint(2, DeliveryPoint.tryFrom(next.$1, next.$2)!);
+    expect(decision.appliedTo(second), isTrue);
+    expect(decision.appliedTo(first), isFalse);
+  });
+
   testWidgets('sem mapa configurado, nenhuma ação aparece e a linha localizada abre a correção', (tester) async {
     backend.finalGeo = (no) => no == 1 ? 'NOT_FOUND' : 'LOCATED';
     await review(tester, withMap: false);
@@ -218,6 +243,23 @@ void main() {
     // A correção pelo texto continua disponível.
     await tapOn(tester, find.text('Rua B, 2'));
     expect(find.text('Corrigir endereço'), findsOneWidget);
+  });
+
+  testWidgets('selecionar, perder o mapa e recuperar: só uma nova escolha habilita o envio', (tester) async {
+    await review(tester);
+    await openPicker(tester, 'Rua B, 2');
+    FilledButton use() => tester.widget(find.widgetWithText(FilledButton, 'Usar este ponto'));
+    await tapOn(tester, find.text('marcar'));
+    expect(use().onPressed, isNotNull);
+    loseMap();
+    await settle(tester);
+    expect(use().onPressed, isNull);
+    expect(find.textContaining('Toque no lugar da entrega'), findsOneWidget);
+    expect(puts(), isEmpty);
+    next = (-23.6, -46.7);
+    await tapOn(tester, find.text('marcar'));
+    await tapOn(tester, find.text('Usar este ponto'));
+    expect(body(puts().single), containsPair('lat', -23.6));
   });
 
   testWidgets('coordenada inválida do mapa não vira escolha', (tester) async {
@@ -381,7 +423,9 @@ void main() {
         return null;
       };
       await place(tester, 'Rua B, 2');
-      expect(state(tester).decisionNotice, DecisionNotice.saved);
+      expect(state(tester).decisionNotice, DecisionNotice.pointRecovered);
+      expect(find.text('Ponto recuperado. Confira o acesso pela rua.'), findsOneWidget);
+      expect(find.textContaining('um pouco longe da rua'), findsNothing, reason: 'o aviso não é inventado');
       expect(line(tester, 2).geo!.status, GeoStatus.manual);
       expect(puts(), hasLength(1));
     });
@@ -499,4 +543,219 @@ void main() {
       semantics.dispose();
     });
   }
+
+  /// CTO REVIEW 014-B.2-R1, seção 2: adaptador e plugin de verdade, com o SDK simulado por baixo. Nada de esperas fixas:
+  /// o teste decide quando cada chamada ao SDK responde.
+  group('troca do pino no mapa nativo', () {
+    const a = (-23.5611, -46.6551);
+    const b = (-23.5622, -46.6562);
+    const c = (-23.5633, -46.6573);
+    late FakeMapSdk sdk;
+
+    setUp(() => sdk = FakeMapSdk());
+
+    FilledButton use(WidgetTester tester) => tester.widget(find.widgetWithText(FilledButton, 'Usar este ponto'));
+    bool blocked(WidgetTester tester) => use(tester).onPressed == null;
+
+    Future<void> frames(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    /// O pino é desenhado pelo motor gráfico, fora do relógio do teste.
+    Future<void> untilDrawn(WidgetTester tester) async {
+      final loading = find.text('Carregando o mapa…');
+      for (var i = 0; i < 400 && loading.evaluate().isNotEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump();
+      }
+      expect(loading, findsNothing);
+      await frames(tester);
+    }
+
+    Future<void> open(WidgetTester tester) async {
+      await review(tester, native: const _NativeSource());
+      await tapOn(tester, find.text('Rua B, 2'));
+      await tester.tap(find.text('Ajustar no mapa'));
+      await frames(tester);
+      await untilDrawn(tester);
+      sdk.view.zoomTo(17);
+    }
+
+    Future<void> pick(WidgetTester tester, (double, double) at) async {
+      sdk.view.tap(at.$1, at.$2);
+      await frames(tester);
+    }
+
+    Future<void> openWithA(WidgetTester tester) async {
+      await open(tester);
+      expect(blocked(tester), isTrue);
+      await pick(tester, a);
+      expect(blocked(tester), isFalse);
+    }
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.tap(find.text('Usar este ponto'), warnIfMissed: false);
+      await frames(tester);
+    }
+
+    testWidgets('A escolhido, B em consulta: confirmar não grava; B concluído grava só B, uma vez', (tester) async {
+      await openWithA(tester);
+      final query = sdk.hold('queryTap');
+      sdk.view.tap(b.$1, b.$2);
+      await tester.pump();
+      await confirm(tester);
+      expect(puts(), isEmpty);
+      expect(find.byType(LocationPickerScreen), findsOneWidget);
+      expect(blocked(tester), isTrue);
+
+      final mark = sdk.hold('mark');
+      query.complete();
+      await frames(tester);
+      expect(blocked(tester), isTrue, reason: 'o pino de B ainda não foi aplicado');
+      mark.complete();
+      await frames(tester);
+      expect(blocked(tester), isFalse);
+      expect(sdk.view.markers.single.latitude, closeTo(b.$1, 1e-9));
+      expect(sdk.view.markers.single.longitude, closeTo(b.$2, 1e-9));
+      await confirm(tester);
+      await settle(tester);
+      expect(body(puts().single), allOf(containsPair('lat', b.$1), containsPair('lng', b.$2)));
+    });
+
+    testWidgets('B toca e a confirmação chega antes de a tela se redesenhar: nada é gravado', (tester) async {
+      await openWithA(tester);
+      sdk.hold('queryTap');
+      final press = use(tester).onPressed!;
+      sdk.view.tap(b.$1, b.$2);
+      press();
+      await frames(tester);
+      expect(puts(), isEmpty);
+      expect(find.byType(LocationPickerScreen), findsOneWidget);
+    });
+
+    for (final (name, method) in [('a consulta', 'queryTap'), ('a aplicação do pino', 'mark')]) {
+      testWidgets('$name de B falha no SDK: bloqueado até nova escolha válida', (tester) async {
+        await openWithA(tester);
+        sdk.failing.add(method);
+        await pick(tester, b);
+        expect(blocked(tester), isTrue);
+        await confirm(tester);
+        expect(puts(), isEmpty);
+        sdk.failing.clear();
+        await pick(tester, c);
+        expect(blocked(tester), isFalse);
+        expect(sdk.view.markers, hasLength(1));
+        await confirm(tester);
+        await settle(tester);
+        expect(body(puts().single), containsPair('lat', c.$1));
+      });
+    }
+
+    testWidgets('B com coordenada inválida ou zoom insuficiente: bloqueado', (tester) async {
+      await openWithA(tester);
+      await pick(tester, (double.nan, b.$2));
+      expect(blocked(tester), isTrue);
+      await pick(tester, a);
+      expect(blocked(tester), isFalse);
+      sdk.view.zoomTo(10);
+      await pick(tester, b);
+      expect(blocked(tester), isTrue);
+      expect(puts(), isEmpty);
+    });
+
+    testWidgets('o estilo volta na mesma instância durante a consulta: a resposta antiga não vale', (tester) async {
+      await openWithA(tester);
+      final query = sdk.hold('queryTap');
+      sdk.view.tap(b.$1, b.$2);
+      await tester.pump();
+      sdk.view.styleLoaded();
+      await frames(tester);
+      await untilDrawn(tester);
+      query.complete();
+      await frames(tester);
+      expect(blocked(tester), isTrue);
+      await pick(tester, c);
+      await confirm(tester);
+      await settle(tester);
+      expect(body(puts().single), containsPair('lat', c.$1));
+    });
+
+    testWidgets('o estilo volta com o pino de B sendo aplicado: B não vale', (tester) async {
+      await openWithA(tester);
+      final mark = sdk.hold('mark');
+      sdk.view.tap(b.$1, b.$2);
+      await frames(tester);
+      sdk.view.styleLoaded();
+      await frames(tester);
+      await untilDrawn(tester);
+      mark.complete();
+      await frames(tester);
+      expect(blocked(tester), isTrue);
+      expect(puts(), isEmpty);
+    });
+
+    testWidgets('dois toques com respostas fora de ordem: vale o último, com um pino só', (tester) async {
+      await openWithA(tester);
+      final first = sdk.hold('queryTap');
+      final second = sdk.hold('queryTap');
+      sdk.view.tap(b.$1, b.$2);
+      await tester.pump();
+      sdk.view.tap(c.$1, c.$2);
+      await tester.pump();
+      second.complete();
+      await frames(tester);
+      first.complete();
+      await frames(tester);
+      expect(sdk.view.markers, hasLength(1));
+      await confirm(tester);
+      await settle(tester);
+      expect(body(puts().single), containsPair('lat', c.$1));
+    });
+
+    testWidgets('o dedo no mapa já bloqueia, antes de o SDK avisar o toque; arrastar não muda a escolha', (
+      tester,
+    ) async {
+      await openWithA(tester);
+      final map = tester.getCenter(find.byType(MapSurface));
+      await tester.dragFrom(map, const Offset(80, 60));
+      await frames(tester);
+      expect(blocked(tester), isFalse);
+      expect(sdk.view.markers, hasLength(1));
+      await tester.tapAt(map);
+      await tester.pump();
+      expect(blocked(tester), isTrue);
+      await confirm(tester);
+      expect(puts(), isEmpty);
+      await frames(tester);
+      expect(sdk.view.markers, isEmpty, reason: 'sem escolha, sem pino');
+    });
+
+    testWidgets('sair com a consulta em andamento não grava nem deixa erro', (tester) async {
+      await openWithA(tester);
+      final query = sdk.hold('queryTap');
+      sdk.view.tap(b.$1, b.$2);
+      await tester.pump();
+      await tester.tap(find.text('Cancelar'));
+      await settle(tester);
+      query.complete();
+      await settle(tester);
+      expect(find.byType(LocationPickerScreen), findsNothing);
+      expect(puts(), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
+
+class _NativeSource implements MapSource {
+  const _NativeSource();
+
+  @override
+  Future<MapStyle> load({required bool dark, required DeliveryPoint around}) async => MapStyle(
+    json: '{"version":8,"sources":{},"layers":[]}',
+    layers: const ['ruas'],
+    headers: const {},
+    origin: Uri.parse('https://tiles.stadiamaps.com'),
+  );
 }

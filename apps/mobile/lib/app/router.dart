@@ -20,6 +20,7 @@ import '../features/settings/presentation/security_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/settings/presentation/sign_in_methods_screen.dart';
 import '../features/routes/presentation/home_screen.dart';
+import '../features/routes/presentation/route_screen.dart';
 import '../features/start/start_screen.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
@@ -67,6 +68,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             _page(context, state, ResetPasswordScreen(token: state.uri.queryParameters['token'])),
       ),
       GoRoute(path: AppRoutes.home, pageBuilder: (context, state) => _page(context, state, const HomeScreen())),
+      GoRoute(
+        path: AppRoutes.routePattern,
+        pageBuilder: (context, state) => _page(context, state, RouteScreen(routeId: state.pathParameters['id']!)),
+      ),
       GoRoute(
         path: AppRoutes.entryForm,
         pageBuilder: (context, state) => _page(context, state, switch (state.extra) {

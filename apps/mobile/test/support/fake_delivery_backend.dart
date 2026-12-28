@@ -411,7 +411,8 @@ class FakeDeliveryBackend {
   Map<String, Object?> _details(Map<String, Object?> route) => {
     ..._summary(route),
     'endMode': 'OPEN',
-    'stops': <Object?>[],
+    'nextStopId': route['nextStopId'],
+    'stops': route['stopList'] ?? <Object?>[],
     'version': 0,
     'revision': 1,
   };

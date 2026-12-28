@@ -49,3 +49,9 @@ app.*.map.json
 
 # Gerado por `flutter gen-l10n` (generate: true) a cada pub get.
 /lib/l10n/app_localizations*.dart
+
+# Chave de desenvolvimento do mapa (modelo em config/map.example.json)
+/config/*.local.json
+
+# Equipe Apple pessoal
+/ios/Flutter/Local.xcconfig

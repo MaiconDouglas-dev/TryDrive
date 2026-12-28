@@ -57,6 +57,8 @@ server:
   error:
     include-stacktrace: never
     include-message: never
+  compression:
+    enabled: true          # rotas e listas grandes chegam menores na rede móvel (só respostas a partir de 2 KB)
 
 management:
   endpoints:

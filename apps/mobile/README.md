@@ -1,8 +1,7 @@
 # App mobile — Delivery Intelligence (nome interno provisório)
 
-Flutter para Android e iOS (ADR-0006). Ciclo 3.1.1: só a **fundação técnica** — configuração por ambiente,
-rede, sessão, erros, log seguro, cliente gerado da API e uma tela técnica temporária. Sem telas de produto,
-sem identidade visual definitiva, sem mapas e sem banco local ainda.
+Flutter para Android e iOS (ADR-0006). Conta, ajustes, entrada de endereços, leitura de etiqueta e
+conferência das paradas. Identidade visual provisória; sem banco local ainda. O que está pronto: README da raiz.
 
 ## Versões
 
@@ -12,6 +11,7 @@ sem identidade visual definitiva, sem mapas e sem banco local ainda.
 | flutter_riverpod | ^3.5.0 | providers sem geração de código |
 | dio | ^5.11.1 | HTTP + interceptors |
 | flutter_secure_storage | ^11.2.0 | Keychain / Keystore; Android minSdk 23+ |
+| maplibre_gl | 0.28.1 exato | mapa do ajuste do ponto; exige iOS 15.5; localização removida no manifesto Android |
 | swagger_parser (dev) | 2.4.0 exato | gera o cliente da API |
 
 Drift/SQLite entra no ciclo da execução offline (3.4), não agora.
@@ -49,6 +49,63 @@ flutter run --dart-define-from-file=config/dev-ios.json
 
 Nenhum arquivo de configuração contém segredo. `AppConfig` recusa HTTP fora de `dev` e, em `dev`, só aceita HTTP para
 host local; o Android libera HTTP apenas no build de debug (`src/debug/res/xml/network_security_config.xml`).
+
+## Mapa do ajuste (opcional, só em `dev`)
+
+Sem chave, "Ajustar no mapa" não aparece e o resto funciona igual. Para ligar, copie o modelo e escreva a chave de
+desenvolvimento da Stadia Maps no arquivo, que o Git ignora:
+
+```bash
+cp config/map.example.json config/map.local.json
+```
+
+```bash
+flutter run --dart-define-from-file=config/dev.json --dart-define-from-file=config/map.local.json
+```
+
+| Variável | Para quê |
+|---|---|
+| `STADIA_API_KEY` | chave de desenvolvimento; recusada fora de `dev`. No aparelho é extraível: não use chave de produção |
+| `MAP_BASE_URL` | opcional: servidor de mapa local para testes |
+
+**Celular Android por USB:** ligue o backend só para o próprio Mac (em `services/backend`), libere o acesso pelo cabo e use a
+configuração de `localhost`:
+
+```bash
+SERVER_ADDRESS=127.0.0.1 ./mvnw spring-boot:run
+```
+
+```bash
+adb reverse tcp:8080 tcp:8080
+```
+
+```bash
+flutter run --dart-define-from-file=config/dev-ios.json --dart-define-from-file=config/map.local.json
+```
+
+**iPhone na mesma rede Wi-Fi (ADR-0012):** backend com `SERVER_ADDRESS=127.0.0.1` e o proxy temporário, com `D` numa pasta fora do
+repositório. O proxy só atende o IP do celular e fecha sozinho. O build é de depuração, com `--dart-define-from-file=D/app.json`.
+
+```bash
+scripts/dev-https-proxy.py cert --dir D --listen IP_DO_MAC
+```
+
+```bash
+scripts/dev-https-proxy.py serve --dir D --listen IP_DO_MAC --client IP_DO_IPHONE
+```
+
+A equipe Apple vai em `ios/Flutter/Local.xcconfig` (`DEVELOPMENT_TEAM = …`), ignorado pelo Git.
+
+**Roteiro da validação física (014-B.2), só com endereços de teste:** ajustar a segunda de duas entregas e conferir que a
+primeira não mudou; arrastar e aproximar sem escolher; escolher; cancelar; toque duplo; desligar a rede antes e durante;
+tentar de novo; crédito visível; claro e escuro; texto 200%; animação reduzida; leitor de tela. Anotar aparelho, sistema,
+tempo até o mapa ficar utilizável e créditos gastos no painel da Stadia.
+
+**Destino da chave do mapa** (chave fictícia, dois servidores dentro do aparelho; Android e iOS):
+
+```bash
+flutter test integration_test/map_key_scope_test.dart -d ID_DO_APARELHO
+```
 
 ## Testes e verificações
 

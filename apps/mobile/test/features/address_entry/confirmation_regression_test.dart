@@ -566,6 +566,7 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         for (final item in ['Colar lista', 'Digitar endereço', 'Ler etiqueta']) {
+          await reveal(tester, find.text('Adicionar parada'));
           await tester.tap(find.text('Adicionar parada'));
           await tester.pumpAndSettle();
           await tester.tap(find.widgetWithText(MenuItemButton, item));
